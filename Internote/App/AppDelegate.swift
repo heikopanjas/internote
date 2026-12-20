@@ -47,6 +47,16 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.onClose = { [weak self] in
             self?.saveNotes(nil)
         }
+        self.mainWindow.list.now = environment.now
+        self.mainWindow.onNewNote = { [unowned self] context in
+            self.capture.show(context: context)
+        }
+        self.mainWindow.onToggle = { [unowned self] todo in
+            self.toggle(todo)
+        }
+        self.mainWindow.onDelete = { [unowned self] path in
+            self.moveToTrash(path)
+        }
     }
 
     internal func applicationDidFinishLaunching(_ notification: Notification) -> Void {
@@ -111,7 +121,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let previous = self.library
         let library = NotesLibrary(folder: folder, configuration: self.environment.library)
         self.library = library
-        self.mainWindow.showNoteCount(0)
         let indexFile = self.environment.library.indexFile
         let waiting = self.libraryTask
         self.libraryTask = Task {
@@ -120,11 +129,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             await self.indexer?.shutDown()
             let indexer = await Self.openIndex(at: indexFile, discardingExisting: previous != nil).map { NoteIndexer(library: library, store: $0) }
             self.indexer = indexer
-            library.onEvent = { [weak self, weak library, weak indexer] event in
+            self.mainWindow.store = indexer?.store
+            indexer?.onChange = { [weak self] in
+                self?.mainWindow.scheduleReload()
+            }
+            library.onEvent = { [weak indexer] event in
                 indexer?.handle(event)
-                if let self = self, let library = library {
-                    self.mainWindow.showNoteCount(library.noteCount)
-                }
             }
             await library.start()
             await indexer?.reconcile()
@@ -169,9 +179,37 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
-    /// Opens the main window until phase B5 brings the search field.
+    /// Opens the main window with the focus in the search field.
     @objc internal func find(_ sender: Any?) -> Void {
-        self.mainWindow.show()
+        self.mainWindow.focusSearch()
+    }
+
+    /// Ticks an open item in its note; the index change then removes it from the list. A failed tick reloads the list.
+    @discardableResult
+    internal func toggle(_ todo: OpenTodo) -> Task<Void, Never>? {
+        guard let library = self.library else {
+            return nil
+        }
+        return Task {
+            do {
+                try await library.toggleTodo(in: library.folder.appending(path: todo.path), at: todo.todo.offset)
+            }
+            catch {
+                self.mainWindow.scheduleReload()
+            }
+        }
+    }
+
+    /// Moves a note to the Trash; the folder watcher then takes it out of the library and the index.
+    @discardableResult
+    internal func moveToTrash(_ path: String) -> Task<Void, Never>? {
+        guard let library = self.library else {
+            return nil
+        }
+        let recycler = self.environment.recycler
+        return Task {
+            _ = try? await recycler.recycle([library.folder.appending(path: path)])
+        }
     }
 
     @objc internal func showMainWindow(_ sender: Any?) -> Void {

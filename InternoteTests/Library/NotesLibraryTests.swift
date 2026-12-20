@@ -1,6 +1,7 @@
 import Foundation
 import IntertextEditor
 import IntertextHost
+import IntertextWorkspace
 import Testing
 
 @testable import Internote
@@ -224,6 +225,112 @@ struct NotesLibraryTests {
             try self.notes.write(name.name(attempt: attempt), "taken")
         }
         #expect(await self.makeLibrary().createNote(text: "x", fileName: name) == nil)
+    }
+
+    // MARK: - Ticking
+
+    static let groceries = "* Groceries [1/3]\n- [X] Bread\n- [ ] Milk\n- [-] Fruit [0/1]\n  - [ ] Apples\n* TODO Call back\n"
+
+    func offset(of marker: String, in text: String) throws -> Int {
+        let range = try #require(text.range(of: marker))
+        return text.utf8.distance(from: text.startIndex, to: range.lowerBound)
+    }
+
+    @Test func tickingAClosedNoteChangesOnlyTheCheckboxAndItsCounters() async throws {
+        let url = try self.notes.write("list.org", Self.groceries)
+        let library = self.makeLibrary()
+        await library.scan()
+        try await library.toggleTodo(in: url, at: try self.offset(of: "[ ] Milk", in: Self.groceries))
+        #expect(try self.notes.read("list.org") == Self.groceries.replacingOccurrences(of: "[1/3]", with: "[2/3]").replacingOccurrences(of: "[ ] Milk", with: "[X] Milk"))
+        try await library.toggleTodo(in: url, at: try self.offset(of: "[ ] Apples", in: Self.groceries))
+        #expect(try self.notes.read("list.org").contains("- [X] Fruit [1/1]\n  - [X] Apples") == true)
+        #expect(self.recorder.events.last == .indexed(url))
+        #expect(library.openNotes.isEmpty == true)
+    }
+
+    @Test func tickingATodoHeadingFlipsItsKeyword() async throws {
+        let url = try self.notes.write("list.org", Self.groceries)
+        let library = self.makeLibrary()
+        await library.scan()
+        let keyword = try self.offset(of: "TODO", in: Self.groceries)
+        try await library.toggleTodo(in: url, at: keyword)
+        #expect(try self.notes.read("list.org").hasSuffix("* DONE Call back\n") == true)
+        try await library.toggleTodo(in: url, at: keyword)
+        #expect(try self.notes.read("list.org") == Self.groceries)
+    }
+
+    @Test(arguments: ["* NEXT Plan\n", "* TODO Call\n", "Plain text\n"])
+    func placesWithoutAnythingToTickThrow(source: String) async throws {
+        let url = try self.notes.write("a.org", source)
+        let library = self.makeLibrary()
+        await library.scan()
+        await #expect(throws: WorkspaceError.self) {
+            try await library.toggleTodo(in: url, at: source.hasPrefix("* TODO") ? 3 : 2)
+        }
+        #expect(try self.notes.read("a.org") == source)
+    }
+
+    @Test func unknownNotesThrow() async throws {
+        let library = self.makeLibrary()
+        let outside = URL(filePath: "/elsewhere/a.org")
+        await #expect(throws: LibraryError.unknownNote(outside)) {
+            try await library.toggleTodo(in: outside, at: 0)
+        }
+        let missing = self.notes.url("missing.org")
+        await #expect(throws: LibraryError.unknownNote(missing)) {
+            try await library.toggleTodo(in: missing, at: 0)
+        }
+    }
+
+    @Test func changedNotesAreReindexedInsteadOfEdited() async throws {
+        let url = try self.notes.write("list.org", Self.groceries)
+        let library = self.makeLibrary()
+        await library.scan()
+        try self.notes.write("list.org", "- [ ] Changed in Emacs\n" + Self.groceries)
+        await #expect(throws: LibraryError.noteChanged(url)) {
+            try await library.toggleTodo(in: url, at: try self.offset(of: "[ ] Milk", in: Self.groceries))
+        }
+        #expect(try self.notes.read("list.org").hasPrefix("- [ ] Changed in Emacs") == true)
+        #expect(library.live.diskVersion(of: url) == NoteFiles.version(of: url))
+    }
+
+    @Test func removedNotesLeaveTheIndexInsteadOfBeingWritten() async throws {
+        let url = try self.notes.write("list.org", Self.groceries)
+        let library = self.makeLibrary()
+        await library.scan()
+        try self.notes.remove("list.org")
+        await #expect(throws: LibraryError.noteChanged(url)) {
+            try await library.toggleTodo(in: url, at: try self.offset(of: "[ ] Milk", in: Self.groceries))
+        }
+        #expect(self.recorder.events.last == .removed(url))
+    }
+
+    @Test func failedWritesThrow() async throws {
+        let url = try self.notes.write("list.org", Self.groceries)
+        let library = self.makeLibrary()
+        await library.scan()
+        let folder = self.notes.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        await #expect(throws: LibraryError.self) {
+            try await library.toggleTodo(in: url, at: try self.offset(of: "[ ] Milk", in: Self.groceries))
+        }
+        #expect(try self.notes.read("list.org") == Self.groceries)
+    }
+
+    @Test func openNotesGetAnUndoableEditAndAreSaved() async throws {
+        let url = try self.notes.write("list.org", Self.groceries)
+        let library = self.makeLibrary()
+        await library.scan()
+        let view = try await self.edit(url, in: library, typing: "- [ ] Eggs\n")
+        // The first edit inserted the note's ID at the top, so offsets count in the current text.
+        let current = try #require(self.text(of: url, in: library))
+        let expected = current.replacingOccurrences(of: "[1/3]", with: "[2/3]").replacingOccurrences(of: "[ ] Milk", with: "[X] Milk")
+        try await library.toggleTodo(in: url, at: try self.offset(of: "[ ] Milk", in: current))
+        #expect(self.text(of: url, in: library) == expected)
+        #expect(try self.notes.read("list.org") == expected)
+        _ = try library.perform(.undo, in: view)
+        #expect(self.text(of: url, in: library) == current)
     }
 
     // MARK: - Disk changes and conflicts

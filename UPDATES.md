@@ -4,6 +4,21 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.6.0, phase b5 acceptance 19:50)
+
+- the maintainer ran the signed debug build of phase b5 and found it fine for now
+
+### 2026-12-20 (v0.6.0, phase b5 main window 19:40)
+
+- the main window is a split view: a source-list sidebar with library entries, contexts, and tags with counts; the note list with title, excerpt, and details; and a note pane that shows the selected title until the editor arrives in b6
+- the toolbar searches within the sidebar selection and starts a new note in the selected context; find focuses the search field
+- open todos lists the open items under their notes with working checkboxes; ticking one writes only the checkbox and its parents and counters, or flips a todo heading to done, and the item leaves the list once the index follows
+- closed notes are edited only while the file is at the version the index read; otherwise the index catches up and the tick is refused
+- delete moves the selected note to the trash; the watcher then removes it from the library and the index
+- reloads coalesce over 100 ms, because a folder scan reports every note
+- tests: 235 tests, 2628 of 2628 app lines covered
+- version bump: 0.5.0 to 0.6.0 (MINOR - phase b5)
+
 ### 2026-12-20 (v0.5.0, phase b4 acceptance 19:10)
 
 - the maintainer captured a note on the signed debug build (20261220T190409-this-is-my-first-note.org in the notes folder) and approved the commit

@@ -89,8 +89,8 @@ struct AppDelegateTests {
         #expect(delegate.isStarted == true)
         #expect(self.test.application.activationCount == 1)
         #expect(delegate.library?.noteCount == 1)
-        #expect(delegate.mainWindow.window.subtitle == "1 note")
         #expect(try await delegate.indexer?.store.paths() == ["a.org"])
+        #expect(delegate.mainWindow.store != nil)
         await self.finish(delegate)
     }
 
@@ -101,7 +101,7 @@ struct AppDelegateTests {
         let (delegate, _) = try await self.launchWithNote()
         #expect(delegate.indexer == nil)
         #expect(delegate.library?.noteCount == 1)
-        #expect(delegate.mainWindow.window.subtitle == "1 note")
+        #expect(delegate.mainWindow.store == nil)
         await self.finish(delegate)
     }
 
@@ -185,6 +185,55 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    @Test func tickingAnOpenItemWritesTheNote() async throws {
+        let folder = try self.test.chooseNotesFolder()
+        let source = "#+TITLE: Einkauf\n- [ ] Milch\n"
+        try Data(source.utf8).write(to: folder.appending(path: "list.org"))
+        let delegate = self.launch()
+        await delegate.libraryTask?.value
+        await delegate.mainWindow.reloadTask?.value
+        await delegate.mainWindow.reload()
+        delegate.mainWindow.sidebar.outlineView.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
+        await delegate.mainWindow.reload()
+        guard case .todo(let todo) = delegate.mainWindow.list.rows.last else {
+            Issue.record("expected an open item, got \(delegate.mainWindow.list.rows)")
+            return
+        }
+        delegate.mainWindow.onToggle(todo)
+        #expect(await waitUntil { (try? String(contentsOf: folder.appending(path: "list.org"), encoding: .utf8)) == "#+TITLE: Einkauf\n- [X] Milch\n" })
+        #expect(await waitUntil { delegate.mainWindow.list.rows.isEmpty })
+        // Nothing to tick at the title line: the failure only reloads the list.
+        let stale = OpenTodo(path: todo.path, noteTitle: todo.noteTitle, todo: NoteTodo(offset: 0, text: "", state: .open))
+        await delegate.toggle(stale)?.value
+        #expect(delegate.mainWindow.reloadTask != nil)
+        await delegate.mainWindow.reloadTask?.value
+        await self.finish(delegate)
+    }
+
+    @Test func deletingANoteMovesItToTheTrash() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        delegate.mainWindow.onDelete("a.org")
+        #expect(await waitUntil { self.test.recycler.recycled.map(\.lastPathComponent) == [url.lastPathComponent] })
+        #expect(await waitUntil { delegate.library?.noteCount == 0 })
+        await self.finish(delegate)
+    }
+
+    @Test func newNoteFromTheWindowOpensTheCapturePanelInItsContext() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        defer { delegate.capture.panel.orderOut(nil) }
+        delegate.mainWindow.onNewNote("Arbeit")
+        #expect(delegate.capture.panel.isVisible == true)
+        #expect(delegate.capture.contextBox.stringValue == "Arbeit")
+        await self.finish(delegate)
+    }
+
+    @Test func tickingAndDeletingNeedALibrary() {
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        #expect(delegate.toggle(OpenTodo(path: "a.org", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open))) == nil)
+        #expect(delegate.moveToTrash("a.org") == nil)
+    }
+
     @Test func capturingBeforeAFolderIsChosenFails() async {
         let delegate = self.launch()
         defer { self.close(delegate) }
@@ -247,7 +296,6 @@ struct AppDelegateTests {
         #expect(delegate.library !== previous)
         #expect(delegate.library?.folder == NoteFiles.canonical(other))
         #expect(delegate.library?.noteCount == 2)
-        #expect(delegate.mainWindow.window.subtitle == "2 notes")
         #expect(self.saved(url) == true)
         #expect(try await delegate.indexer?.store.paths() == ["b.org", "c.org"])
         await self.finish(delegate)

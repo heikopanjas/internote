@@ -11,6 +11,7 @@ final class TestEnvironment {
     let terminator = TerminatorSpy()
     let panel = FolderPanelStub()
     let shortcuts = ShortcutRegistrySpy()
+    let recycler = RecyclerSpy()
     var screens = ScreenLocatorStub(visibleFrame: NSRect(x: 0, y: 0, width: 1200, height: 900))
     /// 2026-12-20 15:27:00 in the current time zone.
     static let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 15, minute: 27)) ?? Date()
@@ -38,7 +39,7 @@ final class TestEnvironment {
     var environment: AppEnvironment {
         return AppEnvironment(
             preferences: self.preferences, application: self.application, menuHost: self.menuHost, terminator: self.terminator,
-            folderChooser: self.panel.chooser, library: self.library, shortcuts: self.shortcuts.registry, screens: self.screens,
+            folderChooser: self.panel.chooser, library: self.library, shortcuts: self.shortcuts.registry, screens: self.screens, recycler: self.recycler,
             now: { Self.now }, makeID: { Self.noteID })
     }
 

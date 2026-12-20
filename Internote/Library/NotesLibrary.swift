@@ -150,6 +150,71 @@ internal final class NotesLibrary {
         return nil
     }
 
+    // MARK: - Ticking
+
+    /// Ticks the checklist item or `TODO` heading at `offset` of the note, with its parents and cookies in org files, and
+    /// saves at once. An open note gets the change as one undoable edit; a closed one is written only while it is still at
+    /// the version the index read, so the edit never lands on changed text.
+    /// - Throws: `LibraryError.unknownNote` for a note the library doesn't have, `WorkspaceError.noCheckbox` when nothing at
+    ///   `offset` can be ticked, `LibraryError.noteChanged` when the file changed since it was indexed, and the errors of
+    ///   applying or writing the change.
+    internal func toggleTodo(in url: URL, at offset: Int) async throws -> Void {
+        let url = url.standardizedFileURL
+        if self.live.pendingIndexUpdates.contains(url) == true {
+            self.live.updateIndex()
+        }
+        guard let key = self.live.fileKey(for: url), let document = self.live.workspace.files[key]?.document else {
+            throw LibraryError.unknownNote(url)
+        }
+        let edit = try Self.todoEdit(in: self.live.workspace, document: document, file: key, at: offset)
+        let changeSet = try self.live.changeSet(for: [edit])
+        if changeSet.transactions.isEmpty == false {
+            _ = try self.live.apply(changeSet.transactions)
+            await self.save(url)
+        }
+        for edit in changeSet.closedFileEdits {
+            try await self.write(edit)
+        }
+    }
+
+    /// The edit that ticks the checklist item at `offset`, or else flips the `TODO` or `DONE` keyword of the heading whose
+    /// keyword starts there.
+    private static func todoEdit(in workspace: Workspace, document: Document, file: FileKey, at offset: Int) throws -> FileEdit {
+        do {
+            return try workspace.toggleCheckbox(in: file, at: offset)
+        }
+        catch {
+            // The keyword follows the stars and one space, on the heading's own line.
+            for case .heading(let heading) in document.blocks {
+                if let start = heading.span?.start, start.utf8Offset + heading.level + 1 == offset, let keyword = heading.todoKeyword,
+                    let flipped = ["TODO": "DONE", "DONE": "TODO"][keyword]
+                {
+                    let from = SourceLocation(utf8Offset: offset, line: start.line, column: start.column + heading.level + 1)
+                    let to = SourceLocation(utf8Offset: offset + keyword.utf8.count, line: start.line, column: from.column + keyword.count)
+                    return FileEdit(file: file, edit: SourceEdit(range: SourceSpan(start: from, end: to), replacement: flipped))
+                }
+            }
+            throw error
+        }
+    }
+
+    /// Applies an edit to a closed note on disk, only while the file is at the version the edit was computed from; a stale
+    /// edit brings the index up to date instead, so the next try works.
+    private func write(_ edit: ClosedFileEdit) async throws -> Void {
+        switch await NoteFiles.apply(edit) {
+            case .applied(let content):
+                self.report(content)
+            case .stale(let content?):
+                self.report(content)
+                throw LibraryError.noteChanged(edit.file)
+            case .stale(nil):
+                self.reportRemoval(of: edit.file)
+                throw LibraryError.noteChanged(edit.file)
+            case .failed(let reason):
+                throw LibraryError.writeFailed(reason)
+        }
+    }
+
     // MARK: - Editing
 
     /// Opens a view on the note for editing, reading it from disk first when it isn't open yet.

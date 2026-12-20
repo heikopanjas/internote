@@ -134,6 +134,24 @@ internal enum NoteFiles {
         return .created(Self.writtenVersion(of: url))
     }
 
+    /// Applies an engine edit to a closed note, only while the file is at the version the edit was computed from.
+    @concurrent
+    internal static func apply(_ edit: ClosedFileEdit) async -> NoteEditResult {
+        guard let content = Self.read(edit.file) else {
+            return .stale(nil)
+        }
+        guard content.version == edit.expectedVersion, let text = edit.applied(to: content.text) else {
+            return .stale(content)
+        }
+        do {
+            try Data(text.utf8).write(to: edit.file, options: .atomic)
+        }
+        catch {
+            return .failed(error.localizedDescription)
+        }
+        return .applied(NoteFileContent(url: edit.file, text: text, version: Self.writtenVersion(of: edit.file)))
+    }
+
     /// Writes `text` atomically, but only while the file is still at `expectedVersion`; nil expects no file.
     @concurrent
     internal static func write(_ text: String, to url: URL, expecting expectedVersion: DiskVersion?) async -> NoteWriteResult {
