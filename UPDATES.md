@@ -4,6 +4,22 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.3.0, phase b2 acceptance 19:15)
+
+- the maintainer ran the signed debug build of phase b2 and approved the commit
+- seeing an emacs edit in the note's text and recovering after a kill mid-edit need the editor; until b6 they are covered only by the automated tests, which use real files and fsevents
+
+### 2026-12-20 (v0.3.0, phase b2 intertext host 19:00)
+
+- added notesLibrary, the intertext host for one notes folder: folder scan, fsevents watcher, saves checked against the disk version, conflicts, id insertion before the first edit, and recovery journals, with notefiles, recoverystore, and filewatcher in library/
+- the app starts a library once a folder is known, saves every note on ⌘s, on closing the main window, and before quitting, and switches libraries when the folder changes in settings; the main window subtitle counts the notes until b5
+- added the conflict banner component for b6
+- decisions: the id is inserted before the first edit instead of on opening, so opening and closing a note leaves it byte for byte unchanged; recovery journals are throttled to once per second instead of debounced, so continuous typing is journaled; failed journals are kept
+- found and fixed with tests: paths under /private/var lost their prefix only while the file existed, which broke removals there, and a waiting save spun on the main actor when two saves of one note overlapped
+- intertext did not compile under xcode's build system; fixed in intertext 0.16.1 with the maintainer's approval
+- tests: 1035 of 1035 app lines covered; 1000 notes index well under 2 s in the debug test build
+- version bump: 0.2.0 to 0.3.0 (MINOR - phase b2)
+
 ### 2026-12-20 (v0.2.0, phase b1 acceptance 18:00)
 
 - manual acceptance on the signed debug build passed: the first start shows only the welcome window, choosing a folder opens the main window, and the folder, capture shortcut, and default context survive a relaunch

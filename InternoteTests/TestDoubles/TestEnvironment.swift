@@ -11,17 +11,24 @@ final class TestEnvironment {
     let terminator = TerminatorSpy()
     let panel = FolderPanelStub()
     let folders: TemporaryFolder
+    let recovery: TemporaryFolder
 
     lazy var preferences = Preferences(store: self.store)
 
     init() throws {
         self.folders = try TemporaryFolder()
+        self.recovery = try TemporaryFolder()
+    }
+
+    /// Short delays, so tests wait milliseconds instead of seconds.
+    var library: LibraryConfiguration {
+        return .testing(recovery: self.recovery.url)
     }
 
     var environment: AppEnvironment {
         return AppEnvironment(
             preferences: self.preferences, application: self.application, menuHost: self.menuHost, terminator: self.terminator,
-            folderChooser: self.panel.chooser)
+            folderChooser: self.panel.chooser, library: self.library)
     }
 
     var notesFolder: NotesFolder {

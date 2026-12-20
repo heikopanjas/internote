@@ -6,12 +6,17 @@ import Foundation
 @MainActor
 final class MenuActionsSpy: NSObject, AppMenuActions {
     private(set) var newNoteCount = 0
+    private(set) var saveCount = 0
     private(set) var findCount = 0
     private(set) var showMainWindowCount = 0
     private(set) var showSettingsCount = 0
 
     func newNote(_ sender: Any?) {
         self.newNoteCount += 1
+    }
+
+    func saveNotes(_ sender: Any?) {
+        self.saveCount += 1
     }
 
     func find(_ sender: Any?) {

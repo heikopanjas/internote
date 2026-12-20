@@ -4,6 +4,7 @@ import Foundation
 @MainActor
 @objc internal protocol AppMenuActions {
     func newNote(_ sender: Any?)
+    func saveNotes(_ sender: Any?)
     func find(_ sender: Any?)
     func showMainWindow(_ sender: Any?)
     func showSettings(_ sender: Any?)

@@ -1,0 +1,120 @@
+import Foundation
+import IntertextHost
+
+/// Reads and writes note files. Every function is nonisolated and async ones run off the main actor, so disk access never blocks
+/// the interface.
+internal enum NoteFiles {
+    /// Whether `url`, a file inside `folder`, is a note: an `.org` file whose path below the folder has no hidden component, so
+    /// Emacs lock files (`.#name.org`) and anything in hidden folders such as `.git` are skipped, as are backups (`name.org~`).
+    internal static func isNote(_ url: URL, in folder: URL) -> Bool {
+        let components = url.pathComponents.dropFirst(folder.pathComponents.count)
+        guard url.pathExtension == "org", url.lastPathComponent.hasSuffix("~") == false, components.isEmpty == false else {
+            return false
+        }
+        return components.allSatisfy { $0.hasPrefix(".") == false }
+    }
+
+    /// The folder's real path, with symbolic links resolved by `realpath`, then ``normalized(_:)``.
+    internal static func canonical(_ folder: URL) -> URL {
+        let path = folder.withUnsafeFileSystemRepresentation { representation -> String? in
+            guard let representation = representation, let resolved = realpath(representation, nil) else {
+                return nil
+            }
+            defer { free(resolved) }
+            return String(cString: resolved)
+        }
+        return Self.normalized(URL(filePath: path ?? folder.path(percentEncoded: false), directoryHint: .isDirectory))
+    }
+
+    /// `url` without the `/private` of `/private/var`, `/private/tmp`, and `/private/etc`. Real paths, as FSEvents and directory
+    /// listings report them, carry it, but `URL.standardizedFileURL`, which Intertext applies to every URL, drops it only while the
+    /// file exists; a removed note would no longer match its folder. Without the prefix, standardizing never changes the path.
+    internal static func normalized(_ url: URL) -> URL {
+        let path = url.path(percentEncoded: false)
+        for prefix in ["/private/var/", "/private/tmp/", "/private/etc/"] where path.hasPrefix(prefix) == true {
+            return URL(filePath: String(path.dropFirst("/private".count)), directoryHint: url.hasDirectoryPath ? .isDirectory : .notDirectory)
+        }
+        return url
+    }
+
+    /// The version of the regular file at `url`: its modification time in nanoseconds and its size, as `"<mtime>-<size>"`. Nil
+    /// when there is no regular file.
+    internal static func version(of url: URL) -> DiskVersion? {
+        var info = stat()
+        guard stat(url.path(percentEncoded: false), &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            return nil
+        }
+        return Self.version(from: info)
+    }
+
+    /// The version of a file that was just written. Should it vanish at once, the zero version never matches, and the watcher's
+    /// event for the removal corrects it.
+    private static func writtenVersion(of url: URL) -> DiskVersion {
+        var info = stat()
+        _ = stat(url.path(percentEncoded: false), &info)
+        return Self.version(from: info)
+    }
+
+    private static func version(from info: stat) -> DiskVersion {
+        let nanoseconds = Int64(info.st_mtimespec.tv_sec) * 1_000_000_000 + Int64(info.st_mtimespec.tv_nsec)
+        return DiskVersion("\(nanoseconds)-\(info.st_size)")
+    }
+
+    /// The note's text and version; nil when the file is missing, unreadable, or not UTF-8. The version is taken before reading,
+    /// so a change during the read leaves an older version that the next watcher event corrects.
+    internal static func read(_ url: URL) -> NoteFileContent? {
+        guard let version = Self.version(of: url), let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else {
+            return nil
+        }
+        return NoteFileContent(url: url, text: text, version: version)
+    }
+
+    /// Reads one note off the main actor, like `read(_:)`.
+    @concurrent
+    internal static func load(_ url: URL) async -> NoteFileContent? {
+        return Self.read(url)
+    }
+
+    /// Reads every note under `folder`.
+    @concurrent
+    internal static func readNotes(in folder: URL) async -> [NoteFileContent] {
+        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
+        var contents: [NoteFileContent] = []
+        while let listed = enumerator?.nextObject() as? URL {
+            let url = Self.normalized(listed)
+            if Self.isNote(url, in: folder) == true, let content = Self.read(url) {
+                contents.append(content)
+            }
+        }
+        return contents
+    }
+
+    /// Reads each file; nil for a file that is gone or unreadable.
+    @concurrent
+    internal static func read(_ urls: [URL]) async -> [URL: NoteFileContent?] {
+        var contents: [URL: NoteFileContent?] = [:]
+        for url in urls {
+            contents[url] = Self.read(url)
+        }
+        return contents
+    }
+
+    /// Writes `text` atomically, but only while the file is still at `expectedVersion`; nil expects no file.
+    @concurrent
+    internal static func write(_ text: String, to url: URL, expecting expectedVersion: DiskVersion?) async -> NoteWriteResult {
+        let current = Self.version(of: url)
+        if current != expectedVersion {
+            guard let content = Self.read(url) else {
+                return .removed
+            }
+            return .changed(content)
+        }
+        do {
+            try Data(text.utf8).write(to: url, options: .atomic)
+        }
+        catch {
+            return .failed(error.localizedDescription)
+        }
+        return .saved(Self.writtenVersion(of: url))
+    }
+}

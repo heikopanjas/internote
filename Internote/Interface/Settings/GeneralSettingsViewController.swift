@@ -9,6 +9,8 @@ internal final class GeneralSettingsViewController: NSViewController, SettingsPa
     internal let folderErrorLabel = SettingsLayout.note("")
     internal let shortcutRecorder = KeyboardShortcuts.RecorderCocoa(for: .capture)
     internal let contextField = NSTextField(string: "")
+    /// Called with the new notes folder once it was chosen and stored.
+    internal var onFolderChange: (URL) -> Void = { _ in }
 
     private var grid: NSGridView?
     private let notesFolder: NotesFolder
@@ -88,6 +90,7 @@ internal final class GeneralSettingsViewController: NSViewController, SettingsPa
         do {
             try self.notesFolder.choose(url)
             self.showFolderError(nil)
+            self.onFolderChange(url)
         }
         catch {
             self.showFolderError(String(localized: "Internote cannot use this folder: \(error.localizedDescription)"))

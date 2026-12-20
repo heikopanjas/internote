@@ -27,7 +27,7 @@ struct MainMenuTests {
     }
 
     @Test(arguments: [
-        ("Settings…", ","), ("New Note", "n"), ("Find…", "f"), ("Notes", "0"), ("Quit Internote", "q"), ("Close", "w"), ("Copy", "c"),
+        ("Settings…", ","), ("New Note", "n"), ("Save", "s"), ("Find…", "f"), ("Notes", "0"), ("Quit Internote", "q"), ("Close", "w"), ("Copy", "c"),
         ("Paste", "v"), ("Select All", "a"), ("Undo", "z"), ("Minimize", "m")
     ])
     func itemHasItsKeyEquivalent(title: String, key: String) throws {
@@ -43,13 +43,14 @@ struct MainMenuTests {
     }
 
     @Test func appActionsTargetTheDelegate() throws {
-        for title in ["Settings…", "New Note", "Find…", "Notes"] {
+        for title in ["Settings…", "New Note", "Save", "Find…", "Notes"] {
             let item = try #require(self.item(title))
             #expect(item.target === self.actions)
             _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
         }
         #expect(self.actions.showSettingsCount == 1)
         #expect(self.actions.newNoteCount == 1)
+        #expect(self.actions.saveCount == 1)
         #expect(self.actions.findCount == 1)
         #expect(self.actions.showMainWindowCount == 1)
     }

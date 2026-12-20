@@ -38,6 +38,7 @@ internal enum MainMenu {
         menu.addItem(Self.item(String(localized: "New Note"), action: #selector(AppMenuActions.newNote(_:)), key: "n", target: actions))
         menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), key: "w"))
+        menu.addItem(Self.item(String(localized: "Save"), action: #selector(AppMenuActions.saveNotes(_:)), key: "s", target: actions))
         return menu
     }
 

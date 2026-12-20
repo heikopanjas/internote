@@ -34,6 +34,9 @@ settings:
     SWIFT_VERSION: "6.0"
 
 packages:
+  Intertext:
+    url: https://github.com/heikopanjas/intertext
+    branch: develop
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
     exactVersion: 3.1.0
@@ -45,6 +48,8 @@ targets:
     sources:
       - Internote
     dependencies:
+      - package: Intertext
+        product: Intertext
       - package: KeyboardShortcuts
     settings:
       base:

@@ -15,8 +15,8 @@ internal final class WelcomeWindowController: NSObject {
     internal let errorLabel = NSTextField(wrappingLabelWithString: "")
     internal let chooseButton = NSButton(title: String(localized: "Choose Notes Folder…"), target: nil, action: nil)
     internal let quitButton = NSButton(title: String(localized: "Quit"), target: nil, action: nil)
-    /// Called once a folder was chosen and stored.
-    internal var onFolderChosen: () -> Void = {}
+    /// Called with the folder once it was chosen and stored.
+    internal var onFolderChosen: (URL) -> Void = { _ in }
 
     private let content = NSView()
     private let notesFolder: NotesFolder
@@ -108,7 +108,7 @@ internal final class WelcomeWindowController: NSObject {
             return
         }
         self.window.orderOut(nil)
-        self.onFolderChosen()
+        self.onFolderChosen(url)
     }
 
     @objc internal func quit(_ sender: Any?) -> Void {

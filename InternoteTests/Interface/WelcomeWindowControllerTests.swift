@@ -35,15 +35,15 @@ struct WelcomeWindowControllerTests {
     }
 
     @Test func chosenFolderIsStoredAndHidesTheWindow() throws {
-        var chosen = 0
-        self.welcome.onFolderChosen = {
-            chosen += 1
+        var chosen: [URL] = []
+        self.welcome.onFolderChosen = { folder in
+            chosen.append(folder)
         }
         self.welcome.show(.firstStart)
         let folder = try self.test.folders.makeFolder("Notes")
         self.test.panel.choose(folder)
         self.welcome.chooseButton.performClick(nil)
-        #expect(chosen == 1)
+        #expect(chosen == [folder])
         #expect(self.welcome.window.isVisible == false)
         #expect(self.test.panel.windows == [self.welcome.window])
         #expect(self.test.notesFolder.resolve() != .notChosen)
@@ -52,7 +52,7 @@ struct WelcomeWindowControllerTests {
     @Test func cancellingKeepsTheWindowOpen() {
         defer { self.welcome.window.orderOut(nil) }
         var chosen = 0
-        self.welcome.onFolderChosen = {
+        self.welcome.onFolderChosen = { _ in
             chosen += 1
         }
         self.welcome.show(.firstStart)
@@ -65,7 +65,7 @@ struct WelcomeWindowControllerTests {
     @Test func unusableFolderShowsAnErrorUntilTheNextShow() {
         defer { self.welcome.window.orderOut(nil) }
         var chosen = 0
-        self.welcome.onFolderChosen = {
+        self.welcome.onFolderChosen = { _ in
             chosen += 1
         }
         self.welcome.show(.firstStart)

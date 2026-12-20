@@ -5,6 +5,8 @@ import Testing
 
 @MainActor
 struct AppDelegateTests {
+    static let note = ":PROPERTIES:\n:ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10\n:END:\n#+TITLE: Einkauf\n"
+
     let test: TestEnvironment
     static let launchNotification = Notification(name: NSApplication.didFinishLaunchingNotification)
 
@@ -18,10 +20,39 @@ struct AppDelegateTests {
         return delegate
     }
 
+    /// Launches with a notes folder holding one note and waits until the library has indexed it.
+    func launchWithNote() async throws -> (AppDelegate, URL) {
+        let folder = try self.test.chooseNotesFolder()
+        let url = folder.appending(path: "a.org")
+        try Data(Self.note.utf8).write(to: url)
+        let delegate = self.launch()
+        await delegate.libraryTask?.value
+        return (delegate, NoteFiles.canonical(folder).appending(path: "a.org"))
+    }
+
     func close(_ delegate: AppDelegate) {
         delegate.welcomeWindow.window.orderOut(nil)
+        delegate.mainWindow.onClose = {}
         delegate.mainWindow.window.close()
         delegate.settingsWindow.window.close()
+    }
+
+    func finish(_ delegate: AppDelegate) async {
+        self.close(delegate)
+        await delegate.libraryTask?.value
+        await delegate.library?.shutDown()
+    }
+
+    /// Types into the note through the running library.
+    func edit(_ url: URL, in delegate: AppDelegate) async throws {
+        let library = try #require(delegate.library)
+        let view = try await library.openView(on: url)
+        _ = try library.perform(.move(.documentEnd, extending: false), in: view)
+        _ = try library.perform(.type("x"), in: view)
+    }
+
+    func saved(_ url: URL) -> Bool {
+        return (try? String(contentsOf: url, encoding: .utf8)) == Self.note + "x"
     }
 
     @Test func hostApplicationUsesAppDelegate() {
@@ -35,6 +66,7 @@ struct AppDelegateTests {
         #expect(delegate.welcomeWindow.messageLabel.stringValue.contains("in a folder you choose") == true)
         #expect(delegate.mainWindow.window.isVisible == false)
         #expect(delegate.isStarted == false)
+        #expect(delegate.library == nil)
         #expect(self.test.menuHost.mainMenu?.items.isEmpty == false)
     }
 
@@ -48,35 +80,37 @@ struct AppDelegateTests {
         #expect(delegate.isStarted == false)
     }
 
-    @Test func chosenFolderOpensTheMainWindow() throws {
-        try self.test.chooseNotesFolder()
-        let delegate = self.launch()
-        defer { self.close(delegate) }
+    @Test func chosenFolderOpensTheMainWindowAndIndexesTheNotes() async throws {
+        let (delegate, _) = try await self.launchWithNote()
         #expect(delegate.mainWindow.window.isVisible == true)
         #expect(delegate.welcomeWindow.window.isVisible == false)
         #expect(delegate.isStarted == true)
         #expect(self.test.application.activationCount == 1)
+        #expect(delegate.library?.noteCount == 1)
+        #expect(delegate.mainWindow.window.subtitle == "1 note")
+        await self.finish(delegate)
     }
 
-    @Test func choosingAFolderInTheWelcomeWindowStartsTheApp() throws {
+    @Test func choosingAFolderInTheWelcomeWindowStartsTheApp() async throws {
         let delegate = self.launch()
-        defer { self.close(delegate) }
-        self.test.panel.choose(try self.test.folders.makeFolder("Notes"))
+        let folder = try self.test.folders.makeFolder("Notes")
+        self.test.panel.choose(folder)
         delegate.welcomeWindow.chooseFolder(nil)
         #expect(delegate.isStarted == true)
         #expect(delegate.mainWindow.window.isVisible == true)
         #expect(delegate.welcomeWindow.window.isVisible == false)
+        #expect(delegate.library?.folder == NoteFiles.canonical(folder))
+        await self.finish(delegate)
     }
 
-    @Test func menuItemsStayDisabledUntilAFolderIsChosen() throws {
+    @Test func menuItemsStayDisabledUntilAFolderIsChosen() async throws {
         let item = NSMenuItem(title: "New Note", action: #selector(AppDelegate.newNote(_:)), keyEquivalent: "n")
         let waiting = self.launch()
         defer { self.close(waiting) }
         #expect(waiting.validateMenuItem(item) == false)
-        try self.test.chooseNotesFolder()
-        let started = self.launch()
-        defer { self.close(started) }
+        let (started, _) = try await self.launchWithNote()
         #expect(started.validateMenuItem(item) == true)
+        await self.finish(started)
     }
 
     @Test func reopeningBeforeAFolderIsChosenShowsTheWelcomeWindow() {
@@ -88,13 +122,12 @@ struct AppDelegateTests {
         #expect(delegate.mainWindow.window.isVisible == false)
     }
 
-    @Test func reopeningAfterStartShowsTheMainWindow() throws {
-        try self.test.chooseNotesFolder()
-        let delegate = self.launch()
-        defer { self.close(delegate) }
-        delegate.mainWindow.window.close()
+    @Test func reopeningAfterStartShowsTheMainWindow() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        delegate.mainWindow.window.orderOut(nil)
         #expect(delegate.applicationShouldHandleReopen(NSApplication.shared, hasVisibleWindows: false) == false)
         #expect(delegate.mainWindow.window.isVisible == true)
+        await self.finish(delegate)
     }
 
     @Test func closingTheLastWindowKeepsTheAppRunning() {
@@ -104,21 +137,71 @@ struct AppDelegateTests {
     }
 
     @Test(arguments: [#selector(AppDelegate.newNote(_:)), #selector(AppDelegate.find(_:)), #selector(AppDelegate.showMainWindow(_:))])
-    func windowActionsShowTheMainWindow(action: Selector) throws {
-        try self.test.chooseNotesFolder()
-        let delegate = self.launch()
-        defer { self.close(delegate) }
-        delegate.mainWindow.window.close()
+    func windowActionsShowTheMainWindow(action: Selector) async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        delegate.mainWindow.window.orderOut(nil)
         _ = NSApplication.shared.sendAction(action, to: delegate, from: nil)
         #expect(delegate.mainWindow.window.isVisible == true)
+        await self.finish(delegate)
     }
 
-    @Test func showSettingsOpensTheSettingsWindow() throws {
-        try self.test.chooseNotesFolder()
-        let delegate = self.launch()
-        defer { self.close(delegate) }
+    @Test func showSettingsOpensTheSettingsWindow() async throws {
+        let (delegate, _) = try await self.launchWithNote()
         delegate.showSettings(nil)
         #expect(delegate.settingsWindow.window.isVisible == true)
         #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General"])
+        await self.finish(delegate)
+    }
+
+    @Test func quittingWithoutALibraryQuitsAtOnce() {
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        #expect(delegate.applicationShouldTerminate(NSApplication.shared) == .terminateNow)
+        delegate.saveNotes(nil)
+    }
+
+    @Test func quittingSavesTheNotesFirst() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try await self.edit(url, in: delegate)
+        #expect(delegate.applicationShouldTerminate(NSApplication.shared) == .terminateLater)
+        #expect(await waitUntil { self.test.terminator.replies == [true] })
+        #expect(self.saved(url) == true)
+        self.close(delegate)
+    }
+
+    @Test func saveCommandSavesTheNotes() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try await self.edit(url, in: delegate)
+        delegate.saveNotes(nil)
+        #expect(await waitUntil { self.saved(url) })
+        await self.finish(delegate)
+    }
+
+    @Test func closingTheMainWindowSavesTheNotes() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try await self.edit(url, in: delegate)
+        delegate.mainWindow.window.performClose(nil)
+        #expect(await waitUntil { self.saved(url) })
+        await self.finish(delegate)
+    }
+
+    @Test func changingTheFolderInSettingsSwitchesLibraries() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let previous = try #require(delegate.library)
+        try await self.edit(url, in: delegate)
+        let general = try #require(delegate.settingsWindow.panes.first as? GeneralSettingsViewController)
+        _ = general.view
+        let other = try self.test.folders.makeFolder("Other")
+        for name in ["b.org", "c.org"] {
+            try Data(Self.note.utf8).write(to: other.appending(path: name))
+        }
+        general.useFolder(other)
+        await delegate.libraryTask?.value
+        #expect(delegate.library !== previous)
+        #expect(delegate.library?.folder == NoteFiles.canonical(other))
+        #expect(delegate.library?.noteCount == 2)
+        #expect(delegate.mainWindow.window.subtitle == "2 notes")
+        #expect(self.saved(url) == true)
+        await self.finish(delegate)
     }
 }

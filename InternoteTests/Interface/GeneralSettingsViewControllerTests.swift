@@ -78,8 +78,11 @@ struct GeneralSettingsViewControllerTests {
         let general = self.test.makeGeneralSettings()
         let window = NSWindow(contentViewController: general)
         let folder = try self.test.folders.makeFolder("New")
+        var changes: [URL] = []
+        general.onFolderChange = { changes.append($0) }
         self.test.panel.choose(folder)
         general.changeFolderButton.performClick(nil)
+        #expect(changes == [folder])
         #expect(self.test.panel.windows == [window])
         #expect(general.folderLabel.stringValue == self.storedPath())
         #expect(general.folderLabel.stringValue.hasSuffix("/New") == true)
