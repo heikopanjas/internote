@@ -1,0 +1,98 @@
+name: Internote
+
+options:
+  bundleIdPrefix: com.panjas
+  developmentLanguage: en
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+  # VERSION is the single source of the app version. Writing it into an xcconfig on every generate keeps
+  # MARKETING_VERSION current however the project is generated.
+  preGenCommand: >-
+    mkdir -p .build &&
+    printf 'MARKETING_VERSION = %s\n' "$(tr -d '[:space:]' < VERSION)" > .build/Version.xcconfig
+  # Xcode builds read this per-user setting and put all derived data in .build. xcodebuild ignores a shared copy.
+  postGenCommand: >-
+    S="Internote.xcodeproj/project.xcworkspace/xcuserdata/$USER.xcuserdatad/WorkspaceSettings.xcsettings" &&
+    mkdir -p "$(dirname "$S")" && rm -f "$S" && plutil -create xml1 "$S" &&
+    plutil -insert DerivedDataLocationStyle -string WorkspaceRelativePath "$S" &&
+    plutil -insert DerivedDataCustomLocation -string .build "$S"
+
+configFiles:
+  Debug: .build/Version.xcconfig
+  Release: .build/Version.xcconfig
+
+settings:
+  base:
+    ARCHS: arm64
+    CURRENT_PROJECT_VERSION: 1
+    DEVELOPMENT_TEAM: 8J2G689FCZ
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
+    SWIFT_EMIT_LOC_STRINGS: YES
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    SWIFT_VERSION: "6.0"
+
+packages:
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    exactVersion: 3.1.0
+
+targets:
+  Internote:
+    type: application
+    platform: macOS
+    sources:
+      - Internote
+    dependencies:
+      - package: KeyboardShortcuts
+    settings:
+      base:
+        CODE_SIGN_IDENTITY: Developer ID Application
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: YES
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Internote
+        INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © Heiko Panjas
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        INFOPLIST_KEY_NSPrincipalClass: NSApplication
+        PRODUCT_BUNDLE_IDENTIFIER: com.panjas.internote
+        PRODUCT_NAME: Internote
+        PROVISIONING_PROFILE_SPECIFIER: Internote macOS
+
+  InternoteTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - InternoteTests
+    dependencies:
+      - target: Internote
+    settings:
+      base:
+        CODE_SIGN_IDENTITY: Developer ID Application
+        CODE_SIGN_STYLE: Manual
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.panjas.internote.tests
+        PROVISIONING_PROFILE_SPECIFIER: ""
+
+schemes:
+  Internote:
+    build:
+      targets:
+        Internote: all
+        InternoteTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: true
+      coverageTargets:
+        - Internote
+      targets:
+        - InternoteTests
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release

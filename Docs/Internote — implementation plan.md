@@ -43,7 +43,7 @@ The org files are the only source of truth. Everything else, SQLite included, ca
 | Platform | macOS 15+, Apple Silicon only | Same as Interdict; Intertext needs only macOS 14 |
 | Sandbox | None; hardened runtime, Developer ID signing | Same as Interdict; free access to the notes folder that Emacs also uses |
 
-*Diagram: The org files stay the source of truth; everything else derives from them (architecture · files, Squid host, SQLite index, interface)*
+*Diagram: The org files stay the source of truth; everything else derives from them (architecture · files, Intertext host, SQLite index, interface)*
 
 Every write lands in an org file. SQLite is filled from Intertext’s parsed documents, so deleting it loses nothing.
 
@@ -151,7 +151,7 @@ Carried over from Interdict:
 - `.swift-format`, `.editorconfig`, `VERSION`, `UPDATES.md`, and `AGENTS.md` plus `CLAUDE.md` managed by slopctl
 - `main.swift` plus an AppKit `AppDelegate` and a code-built `MainMenu`, no storyboards
 - Preferences in `UserDefaults` behind a `Preferences` type; `KeyboardShortcuts` persists the hotkey
-- Swift Testing in a unit-test bundle hosted by the app; CI workflow like Interdict’s
+- Swift Testing in a unit-test bundle hosted by the app; a CI workflow like Interdict’s follows later, once there is something to present
 
 Dependencies, in `project.yml`:
 

@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")" && pwd)"
+PROJECT="${ROOT}/Internote.xcodeproj"
+SCHEME="Internote"
+APP_NAME="Internote"
+BUILD_DIR="${ROOT}/.build"
+# Packages resolve to a fixed folder inside .build, never to Xcode's shared caches.
+PACKAGES_DIR="${BUILD_DIR}/SourcePackages"
+# SYMROOT must be absolute and passed explicitly. A relative value resolves inside each Swift package's checkout,
+# and without it Xcode's global build-location preference can move the products directory.
+SYMROOT_DIR="${BUILD_DIR}/Products"
+DEBUG_APP="${SYMROOT_DIR}/Debug/${APP_NAME}.app"
+# Tests build an ad-hoc signed copy with the same bundle ID. It goes elsewhere so it never replaces the signed Debug app.
+TEST_SYMROOT_DIR="${BUILD_DIR}/TestProducts"
+RESULT_BUNDLE="${BUILD_DIR}/TestResults.xcresult"
+ARCHIVE_PATH="${BUILD_DIR}/${APP_NAME}.xcarchive"
+EXPORT_PATH="${BUILD_DIR}/export"
+EXPORT_PLIST="${ROOT}/exportOptions.plist"
+PROFILE_NAME="Internote macOS"
+PROFILE_APP_ID="8J2G689FCZ.com.panjas.internote"
+PROFILES_DIR="${HOME}/Library/Developer/Xcode/UserData/Provisioning Profiles"
+NOTARIZE_PROFILE="${NOTARIZE_PROFILE:-Panjas-Notarize}"
+# Apple Silicon only. Debug builds and tests name the architecture; an archive must use the generic destination.
+DEBUG_DESTINATION="platform=macOS,arch=arm64"
+RELEASE_DESTINATION="generic/platform=macOS"
+
+TEST=false
+RELEASE=false
+CLEAN=false
+NOTARIZE=false
+
+usage() {
+    cat <<EOF
+Usage: $(basename "$0") [OPTIONS]
+
+Generate the Xcode project with XcodeGen and build Internote. Run from the repository root.
+Apple Silicon (arm64) only.
+
+Modes:
+    (default)     Debug build -> ${DEBUG_APP}
+    --test        Tests (ad-hoc signed), Swift lint, and the 100% line coverage gate
+    --release     Release archive and Developer ID export -> ${EXPORT_PATH}/${APP_NAME}.app
+
+Options:
+    --clean       Clean build artifacts first (release always cleans)
+    --notarize    Notarize and staple the exported release app (requires --release)
+    -h, --help    Show this help message
+
+Signed builds need the "${PROFILE_NAME}" provisioning profile in:
+    ${PROFILES_DIR}
+
+Notarization uses the notarytool keychain profile ${NOTARIZE_PROFILE}.
+Override it with NOTARIZE_PROFILE=<name>.
+EOF
+    exit 0
+}
+
+for arg in "$@"; do
+    case "$arg" in
+        --test) TEST=true ;;
+        --release) RELEASE=true ;;
+        --clean) CLEAN=true ;;
+        --notarize) NOTARIZE=true ;;
+        -h | --help) usage ;;
+        *)
+            echo "Unknown option: $arg" >&2
+            usage
+            ;;
+    esac
+done
+
+if [ "$NOTARIZE" = true ] && [ "$RELEASE" = false ]; then
+    echo "Error: --notarize requires --release." >&2
+    exit 1
+fi
+
+if [ "$TEST" = true ] && [ "$RELEASE" = true ]; then
+    echo "Error: --test and --release cannot be combined." >&2
+    exit 1
+fi
+
+if [ "$RELEASE" = true ]; then
+    CLEAN=true
+fi
+
+require_tools() {
+    if ! xcodebuild -version &>/dev/null; then
+        echo "Error: xcodebuild requires a full Xcode installation. Select it with xcode-select -s." >&2
+        exit 1
+    fi
+    if ! command -v xcodegen &>/dev/null; then
+        echo "Error: XcodeGen is missing. Install it with: brew install xcodegen" >&2
+        exit 1
+    fi
+}
+
+generate_project() {
+    echo "==> Generating project..."
+    (cd "$ROOT" && xcodegen generate --quiet)
+}
+
+require_profile() {
+    local file
+    for file in "${PROFILES_DIR}"/*.provisionprofile; do
+        [ -f "$file" ] || continue
+        local decoded
+        decoded="$(security cms -D -i "$file" 2>/dev/null)" || continue
+        if [ "$(plutil -extract Name raw - <<<"$decoded" 2>/dev/null)" = "$PROFILE_NAME" ] &&
+            [ "$(plutil -extract Entitlements.com\\.apple\\.application-identifier raw - <<<"$decoded" 2>/dev/null)" = "$PROFILE_APP_ID" ]; then
+            return 0
+        fi
+    done
+    echo "Error: the provisioning profile \"${PROFILE_NAME}\" for ${PROFILE_APP_ID} is not installed." >&2
+    echo "Download it from the Apple Developer portal and copy it to:" >&2
+    echo "  ${PROFILES_DIR}/<UUID>.provisionprofile" >&2
+    exit 1
+}
+
+xcodebuild_common() {
+    xcodebuild -project "$PROJECT" -scheme "$SCHEME" -derivedDataPath "$BUILD_DIR" -clonedSourcePackagesDirPath "$PACKAGES_DIR" "$@"
+}
+
+clean_debug() {
+    echo "==> Cleaning (Debug)..."
+    xcodebuild_common -configuration Debug -destination "$DEBUG_DESTINATION" SYMROOT="$SYMROOT_DIR" clean -quiet
+}
+
+build_debug() {
+    require_profile
+    if [ "$CLEAN" = true ]; then
+        clean_debug
+    fi
+    echo "==> Building (Debug)..."
+    xcodebuild_common -configuration Debug -destination "$DEBUG_DESTINATION" SYMROOT="$SYMROOT_DIR" build -quiet
+    if [ ! -d "$DEBUG_APP" ]; then
+        echo "Error: the build reported success, but no app exists at ${DEBUG_APP}" >&2
+        exit 1
+    fi
+    echo "==> Build complete: ${DEBUG_APP}"
+}
+
+run_tests() {
+    if [ "$CLEAN" = true ]; then
+        clean_debug
+    fi
+    rm -rf "$RESULT_BUNDLE"
+    echo "==> Testing (ad-hoc signed)..."
+    # Tests run ad-hoc signed, so they need neither the signing certificate nor the provisioning profile.
+    xcodebuild_common -configuration Debug -destination "$DEBUG_DESTINATION" -resultBundlePath "$RESULT_BUNDLE" \
+        SYMROOT="$TEST_SYMROOT_DIR" \
+        CODE_SIGN_STYLE=Manual \
+        CODE_SIGN_IDENTITY=- \
+        DEVELOPMENT_TEAM= \
+        PROVISIONING_PROFILE_SPECIFIER= \
+        ENABLE_HARDENED_RUNTIME=NO \
+        test -quiet
+    echo "==> Linting..."
+    xcrun swift-format lint --strict --recursive "${ROOT}/Internote" "${ROOT}/InternoteTests"
+    echo "==> Checking coverage..."
+    "${ROOT}/scripts/coverage-gate.sh" "$RESULT_BUNDLE"
+    echo "==> Tests, lint, and coverage passed."
+}
+
+check_notary_profile() {
+    if xcrun notarytool history --keychain-profile "$NOTARIZE_PROFILE" &>/dev/null; then
+        return 0
+    fi
+    echo "Error: notarytool keychain profile not found: ${NOTARIZE_PROFILE}" >&2
+    echo "Create it once with: xcrun notarytool store-credentials \"${NOTARIZE_PROFILE}\" --key AuthKey_<key-id>.p8 --key-id <key-id> --issuer <issuer-uuid>" >&2
+    exit 1
+}
+
+build_release() {
+    require_profile
+    echo "==> Cleaning (Release)..."
+    xcodebuild_common -destination "$RELEASE_DESTINATION" clean -quiet
+    rm -rf "$ARCHIVE_PATH" "$EXPORT_PATH" "${BUILD_DIR}/${APP_NAME}.zip"
+    mkdir -p "$BUILD_DIR"
+
+    echo "==> Archiving (Release)..."
+    xcodebuild_common -configuration Release -destination "$RELEASE_DESTINATION" -archivePath "$ARCHIVE_PATH" archive -quiet
+    echo "==> Exporting with Developer ID signing..."
+    xcodebuild -exportArchive -archivePath "$ARCHIVE_PATH" -exportPath "$EXPORT_PATH" -exportOptionsPlist "$EXPORT_PLIST" -quiet
+
+    if [ "$NOTARIZE" = true ]; then
+        check_notary_profile
+        local zip_path="${BUILD_DIR}/${APP_NAME}.zip"
+        echo "==> Notarizing..."
+        ditto -c -k --keepParent "${EXPORT_PATH}/${APP_NAME}.app" "$zip_path"
+        xcrun notarytool submit "$zip_path" --keychain-profile "$NOTARIZE_PROFILE" --wait
+        xcrun stapler staple "${EXPORT_PATH}/${APP_NAME}.app"
+        spctl -a -vvv "${EXPORT_PATH}/${APP_NAME}.app"
+        rm -f "$zip_path"
+    fi
+    echo "==> Build complete: ${EXPORT_PATH}/${APP_NAME}.app"
+}
+
+require_tools
+generate_project
+echo "==> ${APP_NAME} $(tr -d '[:space:]' <"${ROOT}/VERSION")"
+
+if [ "$TEST" = true ]; then
+    run_tests
+elif [ "$RELEASE" = true ]; then
+    build_release
+else
+    build_debug
+fi

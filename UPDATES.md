@@ -4,6 +4,36 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.2.0, phase b1 acceptance 18:00)
+
+- manual acceptance on the signed debug build passed: the first start shows only the welcome window, choosing a folder opens the main window, and the folder, capture shortcut, and default context survive a relaunch
+- ./build.sh and ./build.sh --test pass; phase b1 is done
+
+### 2026-12-20 (v0.2.0, regenerated signing profile 17:45)
+
+- the internote macos profile was regenerated with the 2025 developer id certificate and installed as 9d8ac1e6-9a07-447f-acb7-8687bc5e3ca5; the old profile beb252c5 was removed from the profiles folder
+- ./build.sh now produces a debug app signed with developer id application, team 8j2g689fcz, and the hardened runtime
+- acceptance on the signed debug build: with no folder chosen, launching opens only the welcome window; choosing a folder and settings surviving a relaunch still need a manual check, because they go through the open panel
+- version bump: none (signing setup only)
+
+### 2026-12-20 (v0.2.0, phase b1 project skeleton and settings 17:30)
+
+- added the xcodegen project (project.yml), build.sh, exportoptions.plist, the coverage gate, and version, all adapted from interdict without sparkle, entitlements, or an info.plist file
+- appkit shell: main.swift, appdelegate, a code-built main menu (new note, find, notes window, settings), and an empty main window
+- first start shows only a welcome window that cannot be closed until a notes folder is chosen; the folder is stored as bookmark data, refreshed when stale, and the welcome window returns when the bookmark no longer resolves
+- settings window with a general pane: notes folder with change button, capture shortcut recorder (default control option n), and default capture context
+- added system/ for protocol adapters and interface/welcome/ for the first-start window; new note and find open the main window until b4 and b5
+- tests: 464 of 464 app lines covered, swift format lint clean, ./build.sh --test passes
+- acceptance on the signed debug build is pending: the internote macos profile holds the 2024 developer id certificate, which is not in the keychain, so ./build.sh fails until the profile is regenerated with the 2025 certificate
+- version bump: 0.1.0 to 0.2.0 (MINOR - first app phase)
+
+### 2026-12-20 (v0.1.0, intertext host caption and ci postponed 16:40)
+
+- the plan's architecture diagram caption says intertext host instead of the old name squid host
+- the ci workflow is postponed until there is something to present; ./build.sh --test is the only gate until then
+- rationale: the rename left one stale name behind, and ci secrets and workflows are not worth setting up before the app shows anything
+- version bump: none (documentation only)
+
 ### 2026-12-20 (v0.1.0, xcodegen build workflow 16:25)
 
 - the app is built with xcodegen: project.yml is the only place for targets, schemes, packages, and build settings, and the generated internote.xcodeproj is never edited

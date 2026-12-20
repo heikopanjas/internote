@@ -1,0 +1,28 @@
+import Foundation
+
+@testable import Internote
+
+/// Counts the app menu actions.
+@MainActor
+final class MenuActionsSpy: NSObject, AppMenuActions {
+    private(set) var newNoteCount = 0
+    private(set) var findCount = 0
+    private(set) var showMainWindowCount = 0
+    private(set) var showSettingsCount = 0
+
+    func newNote(_ sender: Any?) {
+        self.newNoteCount += 1
+    }
+
+    func find(_ sender: Any?) {
+        self.findCount += 1
+    }
+
+    func showMainWindow(_ sender: Any?) {
+        self.showMainWindowCount += 1
+    }
+
+    func showSettings(_ sender: Any?) {
+        self.showSettingsCount += 1
+    }
+}

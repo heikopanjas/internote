@@ -124,16 +124,31 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 - Never write a file the user did not edit in the app. `idInsertionChanges()` runs only when a file is opened for editing. Opening and closing a note without edits leaves it byte for byte unchanged
 - A title change never renames a file. New files are named `YYYYMMDDTHHMMSS-<slug>.org` from the local capture time, as the plan's "Note file format" describes
 - The notes folder is flat (no subfolders created) but files in subfolders are indexed. Notes are never copied or moved between folders
-- Build with XcodeGen. Change targets, schemes, packages, and build settings in `project.yml` only, never in Xcode or in `Internote.xcodeproj`, which is generated output and stays out of Git. Run `xcodegen generate` after every change to `project.yml`, to `VERSION`, or to the source file layout. `build.sh` and the CI workflows regenerate the project before every `xcodebuild` call
+- Build with XcodeGen. Change targets, schemes, packages, and build settings in `project.yml` only, never in Xcode or in `Internote.xcodeproj`, which is generated output and stays out of Git. Run `xcodegen generate` after every change to `project.yml`, to `VERSION`, or to the source file layout. `build.sh` (and later the CI workflows) regenerates the project before every `xcodebuild` call
 - All build output goes to `.build/`, as in Interdict
+- No CI workflow yet: it is postponed until there is something to present. Until then `./build.sh --test` is the only gate
 - `.gitignore` excludes `.build/`, the generated `Internote.xcodeproj/`, `.DS_Store`, `.claude/settings.local.json`, and `*.provisionprofile`
-- Source folders: `App/`, `Library/`, `Store/`, `Model/`, `Interface/Main/`, `Interface/Capture/`, `Interface/Settings/`, `Editor/`, `Text/`, `Services/`, as listed in the plan
+- Source folders live under `Internote/` (tests under `InternoteTests/`, mirroring it): `App/`, `Library/`, `Store/`, `Model/`, `Interface/Main/`, `Interface/Capture/`, `Interface/Settings/`, `Editor/`, `Text/`, `Services/`, as listed in the plan, plus `Interface/Welcome/` for the first-start window, `System/` for the thin protocol adapters over system APIs (as in Interdict), and `Resources/` for the String Catalog
+- First start: `AppDelegate` resolves the notes folder (`NotesFolder.resolve()`) before opening any window. `.notChosen` and `.missing` show only `WelcomeWindowController`, which cannot be closed and offers Choose Notes Folder… and Quit; `.missing` explains that the folder can no longer be found. Until a folder is chosen, `AppDelegate.validateMenuItem` disables every menu item it targets (New Note, Find…, Notes, Settings…), and a Dock click brings the welcome window back
+- The notes folder is stored as `URL.bookmarkData()` in `Preferences.notesFolderBookmark`. `NotesFolder` refreshes stale data (a renamed or moved folder) on resolve. The folder is chosen through `FolderChooser`, an `NSOpenPanel` sheet with folder creation enabled, behind the `FolderPanel` protocol
+- The app keeps running when its last window closes, so the capture shortcut keeps working. A Dock click or Window › Notes (⌘0) brings back the main window
+- There is no About tab: About Internote opens the standard About panel through the responder chain
+- Until their phases arrive, New Note (B4) and Find… (B5) open the main window, and changing the notes folder in Settings only stores the new bookmark; B2 adds the reload described in the plan
+- The capture shortcut is `KeyboardShortcuts.Name.capture` (⌃⌥N), recorded in the General pane. Its handler is registered in B4 with the capture panel
+- `Preferences.defaultCaptureContext` is stored trimmed; empty means Inbox. The General pane saves it on every keystroke
 - Concurrency: `NotesLibrary` is `@MainActor` and the one owner of the `LiveWorkspace`. `DocumentAnalyzer` runs in detached tasks. File reads, writes, and FSEvents callbacks run off the main actor. `NoteIndexStore` is an actor with its own SQLite connection
 - Editor input goes through Intertext's edit commands, never directly into `NSTextStorage`. Undo uses Intertext's history; `allowsUndo` is off
 - Never touch TextKit 1 APIs (`NSTextView.layoutManager`, `NSTextContainer.layoutManager`); one access switches the view to TextKit 1 for good
 - Typography types are copied and adapted from `Interdict/Text/` into `Text/`. A shared package waits until a third app needs them
 - Favor protocol-oriented design: system access (file system, FSEvents, `UserDefaults`, `NSWorkspace`) sits behind thin adapters conforming to protocols, injected through initializers, as in Interdict
 - Write every user-facing string with `String(localized:)` and keep it in the String Catalog
+
+### Build and Release
+
+- `build.sh` is Interdict's, adapted: Debug by default, `--test` for the ad-hoc signed tests plus lint and the coverage gate (`scripts/coverage-gate.sh`), `--release` to archive and export with Developer ID signing through `exportOptions.plist`, and `--notarize` with the `Panjas-Notarize` keychain profile. It fails with instructions when the "Internote macOS" profile for `8J2G689FCZ.com.panjas.internote` is not installed
+- Test builds go to `.build/TestProducts`, so the ad-hoc signed test host never replaces the signed Debug app at `.build/Products/Debug`
+- No entitlements file and no `Info.plist` file: Xcode generates the Info.plist from `INFOPLIST_KEY_*` settings in `project.yml`. No app icon yet
+- The provisioning profile must contain the Developer ID Application certificate that is in the login keychain (SHA-1 `F055D7EF…`, valid until 2030-08-30), the same one as Interdict's profile
 
 ### Security & Safety
 
@@ -142,7 +157,7 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 - Maintain conventional commit message standards
 - Keep change history transparent through commit messages
 - Never log note contents, titles, or search terms
-- The provisioning profile "Internote macOS" (UUID `beb252c5-de36-4559-bd5e-452774a77427`, App ID `8J2G689FCZ.com.panjas.internote`, allows keychain group `8J2G689FCZ.*`, expires 2044-12-15) is never committed; `.gitignore` excludes `*.provisionprofile`. Locally it is installed in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` as `beb252c5-de36-4559-bd5e-452774a77427.provisionprofile`. CI will install it from a secret, as in Interdict
+- The provisioning profile "Internote macOS" (UUID `9d8ac1e6-9a07-447f-acb7-8687bc5e3ca5`, App ID `8J2G689FCZ.com.panjas.internote`, allows keychain group `8J2G689FCZ.*`, expires 2044-12-15) is never committed; `.gitignore` excludes `*.provisionprofile`. Locally it is installed in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` as `9d8ac1e6-9a07-447f-acb7-8687bc5e3ca5.provisionprofile`. CI will install it from a secret, as in Interdict, once CI exists
 - Recovery journals live in `~/Library/Application Support/com.panjas.internote/Recovery/` and are deleted after a save
 
 ### Testing
@@ -153,6 +168,8 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 - Integration tests: each phase's acceptance checks are run by hand on the signed Debug build, and the results are noted in `UPDATES.md`
 - Test coverage requirements: 100% line coverage of the app target. Intertext phases use Intertext's own definition of done (100% coverage there too)
 - Testing framework: Swift Testing. Load the `swift-testing-pro` skill before writing tests
+- Test doubles live in `InternoteTests/TestDoubles/`; `TestEnvironment` builds an `AppEnvironment` from them and a `TemporaryFolder` for real bookmark and file tests. Production code has no test-only branches
+- The test host is the app itself with the same bundle ID, so it shares the real app's `UserDefaults` domain. Tests never write to `UserDefaults.standard`; they use `KeyValueStoreDouble` or `TemporaryUserDefaults`
 - Commands: `./build.sh` builds Debug; `./build.sh --test` runs the tests with warnings as errors, then `swift format lint --strict` and the coverage gate
 
 ### Documentation
