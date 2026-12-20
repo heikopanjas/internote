@@ -56,8 +56,9 @@ struct AppDelegateTests {
         return (try? String(contentsOf: url, encoding: .utf8)) == Self.note + "x"
     }
 
-    @Test func hostApplicationUsesAppDelegate() {
-        #expect(NSApplication.shared.delegate is AppDelegate)
+    /// The app hosting the tests runs without its delegate, so it never opens the user's notes folder.
+    @Test func testHostRunsWithoutTheAppDelegate() {
+        #expect(NSApplication.shared.delegate == nil)
     }
 
     @Test func firstStartShowsOnlyTheWelcomeWindow() {

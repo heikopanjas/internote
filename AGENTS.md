@@ -183,11 +183,12 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 - Integration tests: each phase's acceptance checks are run by hand on the signed Debug build, and the results are noted in `UPDATES.md`
 - Test coverage requirements: 100% line coverage of the app target. Intertext phases use Intertext's own definition of done (100% coverage there too)
 - Testing framework: Swift Testing. Load the `swift-testing-pro` skill before writing tests
-- Test doubles live in `InternoteTests/TestDoubles/`; `TestEnvironment` builds an `AppEnvironment` from them and a `TemporaryFolder` for real bookmark and file tests. Production code has no test-only branches
+- Test doubles live in `InternoteTests/TestDoubles/`; `TestEnvironment` builds an `AppEnvironment` from them and a `TemporaryFolder` for real bookmark and file tests. Production code has no test-only branches apart from the test-host check in `main.swift`
 - Library tests use real temporary folders and real FSEvents with `LibraryConfiguration.testing(...)` (50 ms latency, 20 ms journal interval, 60 s autosave unless a test shortens it) and poll with `waitUntil`. Tests that start a library shut it down at the end
 - Never mix `xcodebuild` runs with different build settings on `.build/TestProducts`: a quick compile without `CODE_SIGN_STYLE=Manual` rebuilt the app but not the test bundle, which then read a changed struct with its old layout and crashed in `AppDelegate.init`. Build tests only through `./build.sh --test` (or the same settings); after a mixed run, delete `.build/Intermediates/Internote.build` and `.build/TestProducts`
 - Each crash of the test host shows macOS's "quit unexpectedly" dialog to the user, and `xcodebuild` restarts the host after a crash, so a crashing test produces a stream of dialogs: stop the run (the test host and `xcodebuild`) as soon as one crash shows up
 - The test host is the app itself with the same bundle ID, so it shares the real app's `UserDefaults` domain. Tests never write to `UserDefaults.standard`; they use `KeyValueStoreDouble` or `TemporaryUserDefaults`
+- The one test-only branch in production code (decided 2026-12-20): `main.swift` installs no app delegate when `XCTestConfigurationFilePath` is set, so the test host never resolves the notes folder bookmark, scans the real notes, writes the real index, or replays real recovery journals. `AppDelegateTests.testHostRunsWithoutTheAppDelegate` guards it. Add no other test-only branches
 - Commands: `./build.sh` builds Debug; `./build.sh --test` runs the tests with warnings as errors, then `swift format lint --strict` and the coverage gate
 
 ### Documentation

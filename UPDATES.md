@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.4.1, test host without the app delegate 19:10)
+
+- main.swift installs no app delegate when xctest launches the app as the test host, so test runs never open the real notes folder, index, or recovery journals
+- rationale: the test host shares the app's bundle id and defaults, so it started the live app on the maintainer's notes; the maintainer approved this one test-only branch
+- the test that expected the host's delegate to be an appdelegate now expects none
+- version bump: 0.4.0 to 0.4.1 (PATCH - test isolation, no behavior change in the app)
+
 ### 2026-12-20 (v0.4.0, phase b3 acceptance 19:00)
 
 - on the signed debug build, deleting the index and relaunching rebuilt an identical, valid index (schema version 1); the maintainer's notes folder has no org files yet, so the rows were empty
