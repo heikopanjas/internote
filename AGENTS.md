@@ -1,0 +1,188 @@
+# Project Instructions for AI Coding Agents
+
+**Last updated:** 2026-12-20
+
+<!-- {preamble} -->
+
+# ⚠️ Before You Start
+
+Run `/init-session` at the beginning of each new session, OR read this entire file before proceeding.
+
+**DO NOT** make code changes or commits until you have done one of the above.
+
+<!-- {mission} -->
+
+## Mission Statement
+
+Internote is a native macOS note-taking app that stores every note as a plain org file. It is the first frontend for [Intertext](https://github.com/heikopanjas/intertext) (`../intertext`), the headless document engine, and uses the typography of [Interdict](https://github.com/heikopanjas/interdict) (`../interdict`). It replaces the earlier "Zack" quick-capture idea.
+
+Key features of v1:
+
+- Capture window: a floating panel opened by a global hotkey from any app, so a note is saved in seconds
+- Main window: lists earlier notes, filtered by context, tag, or search, with an editor for the selected note
+- Full-text search through SQLite FTS5
+- Organization by one context (project, `#+CATEGORY:`) per note plus any number of tags (`#+FILETAGS:` and heading tags)
+- Simple TODO lists, such as grocery lists, as org checkboxes that can be ticked in the app
+
+Out of scope for v1: org-agenda features (scheduling, deadlines, recurring tasks), sync, iOS, Markdown notes, attachments, and Sparkle updates.
+
+The org files are the only source of truth. Everything else, the SQLite index included, can be rebuilt from them, so a note edited in Emacs is never second-class.
+
+The full plan, with the note file format, the Intertext changes (Part A, phases L, M, N), the app phases (B1 to B6), the SQLite schema, the theme rules, and the definition of done, lives in `Docs/Internote — implementation plan.md`. Read it before implementing a feature.
+
+## Technology Stack
+
+- **Language:** Swift 6 with strict concurrency checking
+- **Platform:** macOS 15 or later, Apple Silicon (arm64) only
+- **UI Framework:** AppKit only (`main.swift`, an AppKit `AppDelegate`, a code-built `MainMenu`, no storyboards, no SwiftUI)
+- **Text System:** TextKit 2 (`NSTextView` on `NSTextLayoutManager` and `NSTextContentStorage`) rendering Intertext's `PresentationSnapshot`
+- **Document Engine:** Intertext, product `Intertext`, used through `LiveWorkspace` (`IntertextHost`). Branch `develop` until Intertext tags a release
+- **Storage:** one `.org` file per note in a user-chosen notes folder; a derived SQLite index (system `libsqlite3.tbd`, FTS5) behind a small Swift wrapper, no GRDB
+- **Dependencies:** [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) exact 3.1.0 for the global capture hotkey and its recorder, as in Interdict
+- **Project Generation:** XcodeGen, with `project.yml` as the source of truth, set up like Interdict's
+- **Build Tools:** Xcode, `xcodebuild`, and `build.sh`
+- **Package Manager:** Swift Package Manager, declared through XcodeGen
+- **Testing Framework:** Swift Testing, in a unit-test bundle hosted by the app
+- **Formatting:** swift-format (`.swift-format`, 187-column lines, 4-space indent) and `.editorconfig`
+- **Version Control:** Git. All work happens on `develop` (created 2026-12-20) and lands there, never on `main`
+- **Version Manifest:** `VERSION` file in the repository root, starting at 0.1.0, written into `.build/Version.xcconfig` by a `preGenCommand`. MINOR bump per app phase until 1.0
+- **Bundle Identifier:** `com.panjas.internote`
+- **Development Team:** `8J2G689FCZ`, as in Interdict
+- **Signing:** no sandbox; hardened runtime. Every build, Debug included, signs manually with the Developer ID Application certificate and the Developer ID provisioning profile "Internote macOS", as in Interdict
+- **UI Language:** English, localizable through a String Catalog
+- **License:** MIT (see `LICENSE`). Copyright notices name the holder without a year, so they never need updating
+
+## Session Protocol
+
+When starting a new session, read this entire file and confirm you have
+understood the project instructions before proceeding. Summarize the project
+purpose and key conventions briefly. Do not make changes until you have
+confirmed your understanding.
+
+<!-- {principles} -->
+
+## Primary Instructions
+
+- Avoid making assumptions. If you need additional context to accurately answer the user, ask the user for the missing information. Be specific about which context you need.
+- Always provide the name of the file in your response so the user knows where the code goes.
+- Always break code up into modules and components so that it can be easily reused across the project.
+- All code you write MUST be fully optimized. ‘Fully optimized’ includes maximizing algorithmic big-O efficiency for memory and runtime, following proper style conventions for the code, language (e.g. maximizing code reuse (DRY)), and no extra code beyond what is absolutely necessary to solve the problem the user provides (i.e. no technical debt). If the code is not fully optimized, you will be fined $100.
+
+### Working Together
+
+This file (`AGENTS.md`) is the primary instructions file for AI coding assistants working on this project. Agent-specific instruction files (such as `CLAUDE.md`, `.github/copilot-instructions.md`, `.cursorrules`) reference this document, maintaining a single source of truth.
+
+When initializing a session or analyzing the workspace, refer to instruction files in this order:
+
+1. `AGENTS.md` (this file - primary instructions and single source of truth)
+2. Agent-specific reference file (if present - points back to AGENTS.md)
+
+### Update Protocol (CRITICAL)
+
+**PROACTIVELY update this file (`AGENTS.md`) as we work together.** Whenever you make a decision, choose a technology, establish a convention, or define a standard, you MUST update AGENTS.md immediately in the same response.
+
+**Update ONLY this file (`AGENTS.md`)** when coding standards, conventions, or project decisions evolve. Do not modify agent-specific reference files unless the reference mechanism itself needs changes.
+
+**When to update** (do this automatically, without being asked):
+
+- Technology choices (build tools, languages, frameworks)
+- Directory structure decisions
+- Coding conventions and style guidelines
+- Architecture decisions
+- Naming conventions
+- Build/test/deployment procedures
+
+**How to update AGENTS.md:**
+
+- Maintain the "Last updated" timestamp at the top
+- Add content to the relevant section (Project Overview, Coding Standards, etc.)
+- Log every change in the "Recent Updates & Decisions" log in `UPDATES.md` with:
+  - Date (with time if multiple updates per day)
+  - Brief description
+  - Reasoning for the change
+- New log entries go directly below the changelog marker in `UPDATES.md`, newest first; load the `recent-updates` skill for the full rules
+- Preserve the AGENTS.md structure: title header → timestamp → main instructions
+
+## Best Practices
+
+### When Updating This Repository
+
+1. **Maintain Consistency**: Keep code style consistent across the codebase
+2. **Test First**: Write tests before implementing features when applicable
+3. **Document Changes**: Update documentation when changing functionality
+4. **Code Review**: The maintainer reviews and approves every commit. Build and test the project (`./build.sh --test`) before asking for a review
+5. **Date Changes**: Update the "Last updated" timestamp in this file when making changes
+6. **Log Updates**: Add entries to the "Recent Updates & Decisions" log in `UPDATES.md`
+
+### Development Guidelines
+
+- Implement from `Docs/Internote — implementation plan.md`, phase by phase, using its definition of done. Where the plan says nothing, Interdict's `AGENTS.md` decides
+- Before starting, read Intertext's `AGENTS.md`, `README.md`, and `Docs/intertext_software_design.md`, then Interdict's `AGENTS.md`, `project.yml`, `build.sh`, and `Interdict/Text/`. Before the editor phase (B6), read Intertext's `Docs/editor_foundation_handoff.md`
+- Part A (Intertext phases L, M, N) happens in the Intertext repository under its own `AGENTS.md`, definition of done, and versioning. Intertext stays headless and Foundation-only, and nothing in it mentions Internote. App phases B3 and B5 need L and M, B6 needs N; B1 and B2 can run in parallel with Part A
+- The org files are the only source of truth. Every write lands in an org file. The SQLite index is filled from Intertext's parsed documents and can be deleted at any time; on a `PRAGMA user_version` mismatch it is deleted and rebuilt
+- Internote is the Intertext host: it owns disk I/O, FSEvents, rendering, and SQLite. Intertext never touches the disk
+- Never write a file the user did not edit in the app. `idInsertionChanges()` runs only when a file is opened for editing. Opening and closing a note without edits leaves it byte for byte unchanged
+- A title change never renames a file. New files are named `YYYYMMDDTHHMMSS-<slug>.org` from the local capture time, as the plan's "Note file format" describes
+- The notes folder is flat (no subfolders created) but files in subfolders are indexed. Notes are never copied or moved between folders
+- Build with XcodeGen. Change targets, schemes, packages, and build settings in `project.yml` only, never in Xcode or in `Internote.xcodeproj`, which is generated output and stays out of Git. Run `xcodegen generate` after every change to `project.yml`, to `VERSION`, or to the source file layout. `build.sh` and the CI workflows regenerate the project before every `xcodebuild` call
+- All build output goes to `.build/`, as in Interdict
+- `.gitignore` excludes `.build/`, the generated `Internote.xcodeproj/`, `.DS_Store`, `.claude/settings.local.json`, and `*.provisionprofile`
+- Source folders: `App/`, `Library/`, `Store/`, `Model/`, `Interface/Main/`, `Interface/Capture/`, `Interface/Settings/`, `Editor/`, `Text/`, `Services/`, as listed in the plan
+- Concurrency: `NotesLibrary` is `@MainActor` and the one owner of the `LiveWorkspace`. `DocumentAnalyzer` runs in detached tasks. File reads, writes, and FSEvents callbacks run off the main actor. `NoteIndexStore` is an actor with its own SQLite connection
+- Editor input goes through Intertext's edit commands, never directly into `NSTextStorage`. Undo uses Intertext's history; `allowsUndo` is off
+- Never touch TextKit 1 APIs (`NSTextView.layoutManager`, `NSTextContainer.layoutManager`); one access switches the view to TextKit 1 for good
+- Typography types are copied and adapted from `Interdict/Text/` into `Text/`. A shared package waits until a third app needs them
+- Favor protocol-oriented design: system access (file system, FSEvents, `UserDefaults`, `NSWorkspace`) sits behind thin adapters conforming to protocols, injected through initializers, as in Interdict
+- Write every user-facing string with `String(localized:)` and keep it in the String Catalog
+
+### Security & Safety
+
+- Never include API keys, tokens, or credentials in code
+- Always require explicit human confirmation before commits
+- Maintain conventional commit message standards
+- Keep change history transparent through commit messages
+- Never log note contents, titles, or search terms
+- The provisioning profile "Internote macOS" (UUID `beb252c5-de36-4559-bd5e-452774a77427`, App ID `8J2G689FCZ.com.panjas.internote`, allows keychain group `8J2G689FCZ.*`, expires 2044-12-15) is never committed; `.gitignore` excludes `*.provisionprofile`. Locally it is installed in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` as `beb252c5-de36-4559-bd5e-452774a77427.provisionprofile`. CI will install it from a secret, as in Interdict
+- Recovery journals live in `~/Library/Application Support/com.panjas.internote/Recovery/` and are deleted after a save
+
+### Testing
+
+**Quality gate: 100% line coverage of the app target**, enforced as in Interdict's `scripts/coverage-gate.sh`. An app phase is not done below it.
+
+- Unit tests: Swift Testing in a unit-test bundle hosted by the app. `Store/`, `Model/`, `Library/`, and the theme and attribute mapping are tested with temporary folders and databases
+- Integration tests: each phase's acceptance checks are run by hand on the signed Debug build, and the results are noted in `UPDATES.md`
+- Test coverage requirements: 100% line coverage of the app target. Intertext phases use Intertext's own definition of done (100% coverage there too)
+- Testing framework: Swift Testing. Load the `swift-testing-pro` skill before writing tests
+- Commands: `./build.sh` builds Debug; `./build.sh --test` runs the tests with warnings as errors, then `swift format lint --strict` and the coverage gate
+
+### Documentation
+
+- Code comments: `///` doc comments on types and members whose purpose is not obvious from the name. Comment the reason behind non-obvious code, not what it does
+- API documentation: no public API. Doc comments in the source are enough
+- Plan: update `Docs/Internote — implementation plan.md` when a requirement changes, and log the change in `UPDATES.md`
+- README updates: no README yet. Add one when the build and setup steps need explaining to someone else
+- Changelog: maintained in `UPDATES.md` (see the `recent-updates` skill)
+
+<!-- {languages} -->
+
+## Swift Coding Standards
+
+Load the `swift-coding-conventions` skill before writing, reviewing, or refactoring Swift code.
+Load the `swift-build-commands` skill when building or running the project.
+
+<!-- {integration} -->
+
+## Commit Protocol
+
+- **NEVER commit automatically** — always wait for explicit user confirmation
+- Stage changes, write a conventional commits message (max 50-char subject, 72-char body lines), then commit
+- Load the `git-workflow` skill for the full message format, character limits, and examples before committing
+- Never add co-authorship trailers or any attribution naming an AI coding agent to commit messages
+
+## Recent Updates & Decisions
+
+Project decisions and notable changes are logged in `UPDATES.md`, below its changelog marker. The log is append-only: add new entries at the top, never edit or delete existing ones, and keep the "Last updated" timestamp in `AGENTS.md` in sync. Load the `recent-updates` skill for the entry format and full rules.
+
+## Semantic Versioning
+
+Automatically bump the project version after every code change and include it in the same commit. Load the `semantic-versioning` skill for the full PATCH/MINOR/MAJOR decision rules.
