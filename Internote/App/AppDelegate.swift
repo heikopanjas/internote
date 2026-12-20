@@ -11,6 +11,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal let welcomeWindow: WelcomeWindowController
     internal let mainWindow: MainWindowController
     internal let settingsWindow: SettingsWindowController
+    internal let capture: CaptureController
     /// True once a notes folder is available and the app is running normally.
     internal private(set) var isStarted = false
     internal private(set) var library: NotesLibrary?
@@ -28,7 +29,15 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow = MainWindowController()
         let general = GeneralSettingsViewController(notesFolder: self.notesFolder, chooser: environment.folderChooser)
         self.settingsWindow = SettingsWindowController(panes: [general], application: environment.application)
+        self.capture = CaptureController(preferences: environment.preferences, screens: environment.screens)
         super.init()
+        // The delegate owns the capture controller, so it outlives every call of these closures.
+        self.capture.suggestions = { [unowned self] in
+            return await self.captureSuggestions()
+        }
+        self.capture.onSave = { [unowned self] draft in
+            return await self.createNote(from: draft)
+        }
         self.welcomeWindow.onFolderChosen = { [weak self] folder in
             self?.start(in: folder)
         }
@@ -88,6 +97,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     private func start(in folder: URL) -> Void {
         self.isStarted = true
+        self.environment.shortcuts.onKeyDown(.capture) { [weak self] in
+            self?.capture.show()
+        }
         self.environment.application.activate()
         self.mainWindow.show()
         self.openLibrary(in: folder)
@@ -125,9 +137,27 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return try? NoteIndexStore(url: url, discardingExisting: discardingExisting)
     }
 
-    /// Opens the main window until phase B4 brings the capture panel.
+    /// Opens the capture panel.
     @objc internal func newNote(_ sender: Any?) -> Void {
-        self.mainWindow.show()
+        self.capture.show()
+    }
+
+    /// Writes a captured draft as a new note in the running library.
+    internal func createNote(from draft: CaptureDraft) async -> Bool {
+        guard let library = self.library else {
+            return false
+        }
+        let now = self.environment.now()
+        let text = NoteTemplate.text(id: self.environment.makeID(), created: now, draft: draft)
+        return await library.createNote(text: text, fileName: NoteFileName(date: now, title: draft.title)) != nil
+    }
+
+    /// The contexts and tags the index knows, for the capture panel; none without an index.
+    internal func captureSuggestions() async -> CaptureSuggestions {
+        guard let counts = try? await self.indexer?.store.counts() else {
+            return CaptureSuggestions()
+        }
+        return CaptureSuggestions(contexts: counts.contexts.map(\.name), tags: counts.tags.map(\.name))
     }
 
     /// Saves every note with unsaved edits.

@@ -194,6 +194,38 @@ struct NotesLibraryTests {
         #expect(try self.notes.read("b.org") == Self.withID + "2")
     }
 
+    // MARK: - Creating
+
+    @Test func createdNotesAreWrittenAndIndexed() async throws {
+        let library = self.makeLibrary()
+        let name = NoteFileName(date: NoteFileNameTests.date, title: "Einkauf", calendar: NoteFileNameTests.calendar)
+        let url = try #require(await library.createNote(text: Self.withID, fileName: name))
+        #expect(url == self.notes.url("20261220T152704-einkauf.org"))
+        #expect(try self.notes.read("20261220T152704-einkauf.org") == Self.withID)
+        #expect(self.recorder.events == [.indexed(url)])
+        #expect(library.noteCount == 1)
+        let second = try #require(await library.createNote(text: "Zweite\n", fileName: name))
+        #expect(second == self.notes.url("20261220T152704-einkauf-2.org"))
+        #expect(try self.notes.read("20261220T152704-einkauf.org") == Self.withID)
+    }
+
+    @Test func creatingFailsWhenTheFolderIsReadOnly() async throws {
+        let library = self.makeLibrary()
+        let folder = self.notes.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
+        #expect(await library.createNote(text: "x", fileName: NoteFileName(date: Date(), title: "x")) == nil)
+        #expect(self.recorder.events.isEmpty == true)
+    }
+
+    @Test func creatingGivesUpAfterTooManyClashes() async throws {
+        let name = NoteFileName(date: NoteFileNameTests.date, title: "busy", calendar: NoteFileNameTests.calendar)
+        for attempt in 1 ... NotesLibrary.maximumNameAttempts {
+            try self.notes.write(name.name(attempt: attempt), "taken")
+        }
+        #expect(await self.makeLibrary().createNote(text: "x", fileName: name) == nil)
+    }
+
     // MARK: - Disk changes and conflicts
 
     @Test func diskChangeReloadsANoteWithoutEdits() async throws {

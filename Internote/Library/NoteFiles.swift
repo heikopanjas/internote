@@ -113,6 +113,27 @@ internal enum NoteFiles {
         return contents
     }
 
+    /// Creates a new file with `text`, never replacing an existing one: the text goes to a hidden file in the same folder,
+    /// which is then renamed with `RENAME_EXCL`, so the note appears complete or not at all.
+    @concurrent
+    internal static func create(_ text: String, at url: URL) async -> NoteCreateResult {
+        let temporary = url.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).internote-tmp", directoryHint: .notDirectory)
+        do {
+            try Data(text.utf8).write(to: temporary)
+        }
+        catch {
+            return .failed(error.localizedDescription)
+        }
+        let result = renamex_np(temporary.path(percentEncoded: false), url.path(percentEncoded: false), UInt32(RENAME_EXCL))
+        let code = errno
+        // After a successful rename the temporary name is gone, so this only cleans up after a failure.
+        unlink(temporary.path(percentEncoded: false))
+        if result != 0 {
+            return code == EEXIST ? .exists : .failed(String(cString: strerror(code)))
+        }
+        return .created(Self.writtenVersion(of: url))
+    }
+
     /// Writes `text` atomically, but only while the file is still at `expectedVersion`; nil expects no file.
     @concurrent
     internal static func write(_ text: String, to url: URL, expecting expectedVersion: DiskVersion?) async -> NoteWriteResult {

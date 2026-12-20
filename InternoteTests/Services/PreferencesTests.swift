@@ -9,6 +9,7 @@ struct PreferencesTests {
         let preferences = Preferences(store: KeyValueStoreDouble())
         #expect(preferences.notesFolderBookmark == nil)
         #expect(preferences.defaultCaptureContext == "")
+        #expect(preferences.lastCaptureContext == "")
     }
 
     @Test func valuesRoundTrip() {
@@ -16,6 +17,8 @@ struct PreferencesTests {
         let preferences = Preferences(store: store)
         preferences.notesFolderBookmark = Data([1, 2, 3])
         preferences.defaultCaptureContext = "Haushalt"
+        preferences.lastCaptureContext = "Arbeit"
+        #expect(preferences.lastCaptureContext == "Arbeit")
         #expect(preferences.notesFolderBookmark == Data([1, 2, 3]))
         #expect(preferences.defaultCaptureContext == "Haushalt")
         #expect(Set(store.writtenKeys) == Set(Preferences.Key.allCases.map(\.rawValue)))
@@ -30,11 +33,13 @@ struct PreferencesTests {
     @Test func valuesOfTheWrongTypeFallBackToDefaults() {
         let store = KeyValueStoreDouble(values: [
             Preferences.Key.notesFolderBookmark.rawValue: "not data",
-            Preferences.Key.defaultCaptureContext.rawValue: 7
+            Preferences.Key.defaultCaptureContext.rawValue: 7,
+            Preferences.Key.lastCaptureContext.rawValue: false
         ])
         let preferences = Preferences(store: store)
         #expect(preferences.notesFolderBookmark == nil)
         #expect(preferences.defaultCaptureContext == "")
+        #expect(preferences.lastCaptureContext == "")
     }
 
     @Test func clearingTheBookmarkRemovesIt() {

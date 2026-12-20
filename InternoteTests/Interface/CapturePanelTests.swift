@@ -1,0 +1,63 @@
+import AppKit
+import Testing
+
+@testable import Internote
+
+@MainActor
+struct CapturePanelTests {
+    let panel = CapturePanel()
+
+    func key(_ characters: String, modifiers: NSEvent.ModifierFlags = .command, type: NSEvent.EventType = .keyDown) throws -> NSEvent {
+        return try #require(
+            NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: 0, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0))
+    }
+
+    @Test func panelFloatsOnEverySpaceWithoutActivatingTheApp() {
+        #expect(self.panel.styleMask.contains(.nonactivatingPanel) == true)
+        #expect(self.panel.level == .floating)
+        #expect(self.panel.collectionBehavior.contains(.canJoinAllSpaces) == true)
+        #expect(self.panel.collectionBehavior.contains(.fullScreenAuxiliary) == true)
+        #expect(self.panel.canBecomeKey == true)
+        #expect(self.panel.hidesOnDeactivate == false)
+        #expect(self.panel.contentRect(forFrameRect: self.panel.frame).size == CapturePanel.size)
+        #expect(self.panel.title == "New Note")
+    }
+
+    @Test func commandKeysSaveAndToggle() throws {
+        var saves = 0
+        var toggles = 0
+        self.panel.onSave = { saves += 1 }
+        self.panel.onToggleChecklist = { toggles += 1 }
+        #expect(self.panel.performKeyEquivalent(with: try self.key("\r")) == true)
+        #expect(self.panel.performKeyEquivalent(with: try self.key("\u{3}")) == true)
+        #expect(self.panel.performKeyEquivalent(with: try self.key("l")) == true)
+        #expect(saves == 2)
+        #expect(toggles == 1)
+    }
+
+    @Test func otherKeysPassThrough() throws {
+        var calls = 0
+        self.panel.onSave = { calls += 1 }
+        self.panel.onToggleChecklist = { calls += 1 }
+        #expect(self.panel.performKeyEquivalent(with: try self.key("q")) == false)
+        #expect(self.panel.performKeyEquivalent(with: try self.key("\r", modifiers: [.command, .shift])) == false)
+        #expect(self.panel.performKeyEquivalent(with: try self.key("\r", type: .keyUp)) == false)
+        #expect(calls == 0)
+    }
+
+    @Test func escapeAndTheCloseButtonCancel() {
+        var cancels = 0
+        self.panel.onCancel = { cancels += 1 }
+        self.panel.cancelOperation(nil)
+        self.panel.performClose(nil)
+        #expect(cancels == 2)
+    }
+
+    @Test func defaultCallbacksDoNothing() throws {
+        _ = self.panel.performKeyEquivalent(with: try self.key("\r"))
+        _ = self.panel.performKeyEquivalent(with: try self.key("l"))
+        self.panel.cancelOperation(nil)
+    }
+}

@@ -4,6 +4,20 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.5.0, phase b4 acceptance 19:10)
+
+- the maintainer captured a note on the signed debug build (20261220T190409-this-is-my-first-note.org in the notes folder) and approved the commit
+
+### 2026-12-20 (v0.5.0, phase b4 capture panel 19:05)
+
+- added the capture panel: a nonactivating floating panel on the screen under the pointer, on every space and over full-screen apps, so focus returns to the previous app when it closes
+- the first line with text becomes the title, the rest the body; a context combo box and a tag token field complete from the index; ⌘↩ saves, ⌘L toggles a checklist line, escape keeps the draft
+- the global capture shortcut and file › new note open the panel; new notes get the plan's org shape and a timestamped, ascii-folded file name, written without ever replacing a file and indexed at once
+- decision: the context starts as the settings default, else the last saved context, unless the caller names one
+- decision: the reading font is the system serif at 20 pt until the typography settings are ported
+- tests: 201 tests, 2056 of 2056 app lines covered; the live environment's clock, id generator, and shortcut registry are tested directly now that the test host runs without the delegate
+- version bump: 0.4.1 to 0.5.0 (MINOR - phase b4)
+
 ### 2026-12-20 (v0.4.1, test host without the app delegate 19:10)
 
 - main.swift installs no app delegate when xctest launches the app as the test host, so test runs never open the real notes folder, index, or recovery journals

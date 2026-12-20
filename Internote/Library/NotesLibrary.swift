@@ -126,6 +126,30 @@ internal final class NotesLibrary {
         }
     }
 
+    // MARK: - Creating
+
+    /// The most clash numbers tried for one new note's name.
+    internal static let maximumNameAttempts = 100
+
+    /// Creates a new note file with `text` in the folder, named by `fileName` with `-2`, `-3`, … on a clash, and reports it
+    /// like a file the watcher found. Never replaces a file.
+    /// - Returns: The new note's URL, or nil when it couldn't be written.
+    internal func createNote(text: String, fileName: NoteFileName) async -> URL? {
+        for attempt in 1 ... Self.maximumNameAttempts {
+            let url = self.folder.appending(path: fileName.name(attempt: attempt), directoryHint: .notDirectory).standardizedFileURL
+            switch await NoteFiles.create(text, at: url) {
+                case .created(let version):
+                    self.report(NoteFileContent(url: url, text: text, version: version))
+                    return url
+                case .exists:
+                    continue
+                case .failed:
+                    return nil
+            }
+        }
+        return nil
+    }
+
     // MARK: - Editing
 
     /// Opens a view on the note for editing, reading it from disk first when it isn't open yet.

@@ -150,13 +150,46 @@ struct AppDelegateTests {
         #expect(delegate.applicationShouldTerminateAfterLastWindowClosed(NSApplication.shared) == false)
     }
 
-    @Test(arguments: [#selector(AppDelegate.newNote(_:)), #selector(AppDelegate.find(_:)), #selector(AppDelegate.showMainWindow(_:))])
+    @Test(arguments: [#selector(AppDelegate.find(_:)), #selector(AppDelegate.showMainWindow(_:))])
     func windowActionsShowTheMainWindow(action: Selector) async throws {
         let (delegate, _) = try await self.launchWithNote()
         delegate.mainWindow.window.orderOut(nil)
         _ = NSApplication.shared.sendAction(action, to: delegate, from: nil)
         #expect(delegate.mainWindow.window.isVisible == true)
         await self.finish(delegate)
+    }
+
+    @Test func hotkeyAndNewNoteOpenTheCapturePanel() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        defer { delegate.capture.panel.orderOut(nil) }
+        self.test.shortcuts.press(.capture)
+        #expect(delegate.capture.panel.isVisible == true)
+        delegate.capture.panel.orderOut(nil)
+        delegate.newNote(nil)
+        #expect(delegate.capture.panel.isVisible == true)
+        await self.finish(delegate)
+    }
+
+    @Test func capturedNotesAreWrittenAndOffered() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        let draft = CaptureDraft(text: "Einkauf\n- [ ] Milch", context: "Haushalt", tags: ["einkauf"])
+        #expect(await delegate.capture.onSave(draft) == true)
+        let folder = try #require(delegate.library?.folder)
+        let name = NoteFileName(date: TestEnvironment.now, title: "Einkauf").name(attempt: 1)
+        let text = try String(contentsOf: folder.appending(path: name), encoding: .utf8)
+        #expect(text == NoteTemplate.text(id: TestEnvironment.noteID, created: TestEnvironment.now, draft: draft))
+        await delegate.indexer?.flush()
+        let suggestions = await delegate.capture.suggestions()
+        #expect(suggestions.contexts == ["Haushalt"])
+        #expect(suggestions.tags == ["einkauf"])
+        await self.finish(delegate)
+    }
+
+    @Test func capturingBeforeAFolderIsChosenFails() async {
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        #expect(await delegate.createNote(from: CaptureDraft(text: "x")) == false)
+        #expect(await delegate.captureSuggestions() == CaptureSuggestions())
     }
 
     @Test func showSettingsOpensTheSettingsWindow() async throws {

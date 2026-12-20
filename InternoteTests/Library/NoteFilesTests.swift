@@ -110,6 +110,31 @@ struct NoteFilesTests {
         #expect(result == .removed)
     }
 
+    @Test func createWritesANewFileAndNeverReplacesOne() async throws {
+        let url = self.notes.url("new.org")
+        guard case .created(let version) = await NoteFiles.create("first", at: url) else {
+            Issue.record("expected a new file")
+            return
+        }
+        #expect(version == NoteFiles.version(of: url))
+        #expect(await NoteFiles.create("second", at: url) == .exists)
+        #expect(try self.notes.read("new.org") == "first")
+        let leftovers = try FileManager.default.contentsOfDirectory(atPath: self.notes.url.path(percentEncoded: false)).filter { $0.hasPrefix(".") }
+        #expect(leftovers.isEmpty == true)
+    }
+
+    @Test func createReportsFailures() async throws {
+        guard case .failed = await NoteFiles.create("x", at: self.notes.url("missing-folder/a.org")) else {
+            Issue.record("expected the temporary file to fail")
+            return
+        }
+        guard case .failed(let reason) = await NoteFiles.create("x", at: self.notes.url(String(repeating: "n", count: 300) + ".org")) else {
+            Issue.record("expected the rename to fail")
+            return
+        }
+        #expect(reason.isEmpty == false)
+    }
+
     @Test func writeReportsFailures() async throws {
         let url = self.notes.url("missing-folder/a.org")
         guard case .failed(let reason) = await NoteFiles.write("mine", to: url, expecting: nil) else {

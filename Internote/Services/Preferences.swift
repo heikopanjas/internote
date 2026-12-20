@@ -7,6 +7,7 @@ internal final class Preferences {
     internal enum Key: String, CaseIterable {
         case notesFolderBookmark
         case defaultCaptureContext
+        case lastCaptureContext
     }
 
     private let store: any KeyValueStoring
@@ -22,6 +23,16 @@ internal final class Preferences {
         }
         set {
             self.store.set(newValue, forKey: Key.notesFolderBookmark.rawValue)
+        }
+    }
+
+    /// The context of the last saved capture, which new captures start in when no default context is set.
+    internal var lastCaptureContext: String {
+        get {
+            return (self.store.object(forKey: Key.lastCaptureContext.rawValue) as? String) ?? ""
+        }
+        set {
+            self.store.set(newValue, forKey: Key.lastCaptureContext.rawValue)
         }
     }
 
