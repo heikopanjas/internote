@@ -4,6 +4,23 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.4.0, phase b3 acceptance 19:00)
+
+- on the signed debug build, deleting the index and relaunching rebuilt an identical, valid index (schema version 1); the maintainer's notes folder has no org files yet, so the rows were empty
+- an automated test covers the same check with notes: indexing a folder, deleting the database, and indexing again gives the same rows, counts, open items, and search results
+- open point: the test host is the app itself, so each test run starts the live app on the real notes folder and writes the real index; it only reads notes, but replays any real recovery journals
+
+### 2026-12-20 (v0.4.0, phase b3 sqlite index and search 18:50)
+
+- intertext phases l (checkboxes and statistics cookies, 0.17.0) and m (file tags and plain text, 0.18.0) are done and pushed; internote builds against intertext develop at e0a2c0c
+- added the sqlite index in store/: sqliteconnection with a statement cache, transactions, and errors with code and message; the plan's schema in wal mode with user_version 1; noteindexstore as an actor with one transaction per note, skipping unchanged disk versions
+- queries for all notes, inbox, a context, a tag, and open todos, newest first; sidebar counts; open todo items by note; search with quoted prefix terms, bm25 weights 0, 5, 1, 2, and marked snippets, within the sidebar filter, limit 200
+- noterecord extraction from the intertext document: title, context, tags, todos, body text, and created date from :CREATED: or the file
+- noteindexer feeds the store from library events in order and reconciles after the first scan; the library now emits indexed after every save and reindexes before reloaded; a folder switch starts the index empty; the app runs without an index if it can't be opened
+- found and fixed: flush after shutdown waited forever; a crash storm in tests came from mixing xcodebuild settings, which left a stale test bundle (recorded in agents.md)
+- tests: 148 tests, 1635 of 1635 app lines covered; kartof finds kartoffeln, muller finds müller, and every list query over 1000 notes takes under 50 ms
+- version bump: 0.3.0 to 0.4.0 (MINOR - phase b3)
+
 ### 2026-12-20 (v0.3.0, phase b2 acceptance 19:15)
 
 - the maintainer ran the signed debug build of phase b2 and approved the commit

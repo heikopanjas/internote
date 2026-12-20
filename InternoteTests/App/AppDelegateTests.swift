@@ -41,6 +41,7 @@ struct AppDelegateTests {
         self.close(delegate)
         await delegate.libraryTask?.value
         await delegate.library?.shutDown()
+        await delegate.indexer?.shutDown()
     }
 
     /// Types into the note through the running library.
@@ -86,6 +87,18 @@ struct AppDelegateTests {
         #expect(delegate.welcomeWindow.window.isVisible == false)
         #expect(delegate.isStarted == true)
         #expect(self.test.application.activationCount == 1)
+        #expect(delegate.library?.noteCount == 1)
+        #expect(delegate.mainWindow.window.subtitle == "1 note")
+        #expect(try await delegate.indexer?.store.paths() == ["a.org"])
+        await self.finish(delegate)
+    }
+
+    @Test func appRunsWithoutAnIndexThatCannotBeOpened() async throws {
+        let blocker = self.test.recovery.url.appending(path: "blocker")
+        try Data().write(to: blocker)
+        self.test.indexFile = blocker.appending(path: "index.sqlite")
+        let (delegate, _) = try await self.launchWithNote()
+        #expect(delegate.indexer == nil)
         #expect(delegate.library?.noteCount == 1)
         #expect(delegate.mainWindow.window.subtitle == "1 note")
         await self.finish(delegate)
@@ -202,6 +215,7 @@ struct AppDelegateTests {
         #expect(delegate.library?.noteCount == 2)
         #expect(delegate.mainWindow.window.subtitle == "2 notes")
         #expect(self.saved(url) == true)
+        #expect(try await delegate.indexer?.store.paths() == ["b.org", "c.org"])
         await self.finish(delegate)
     }
 }

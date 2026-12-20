@@ -20,9 +20,14 @@ final class TestEnvironment {
         self.recovery = try TemporaryFolder()
     }
 
+    /// Replaces the index file, such as with a path that can't be created.
+    var indexFile: URL?
+
     /// Short delays, so tests wait milliseconds instead of seconds.
     var library: LibraryConfiguration {
-        return .testing(recovery: self.recovery.url)
+        var configuration = LibraryConfiguration.testing(recovery: self.recovery.url)
+        configuration.indexFile = self.indexFile ?? configuration.indexFile
+        return configuration
     }
 
     var environment: AppEnvironment {

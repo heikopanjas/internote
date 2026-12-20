@@ -110,6 +110,8 @@ internal final class NotesLibrary {
             case .indexed?:
                 self.onEvent(.indexed(content.url.standardizedFileURL))
             case .reloaded(let changes)?:
+                // The workspace indexes the reloaded text first, so listeners read the new document.
+                self.live.updateIndex()
                 self.onEvent(.reloaded(content.url.standardizedFileURL, changes))
             case .conflict?:
                 self.onEvent(.conflict(content.url.standardizedFileURL))
@@ -246,6 +248,9 @@ internal final class NotesLibrary {
         switch await NoteFiles.write(request.text.string, to: request.document, expecting: request.expectedVersion) {
             case .saved(let version):
                 self.live.didSave(request, version: version)
+                // The saved text becomes what the workspace and the note index describe.
+                self.live.updateIndex()
+                self.onEvent(.indexed(request.document))
             case .changed(let content):
                 self.report(content)
             case .removed:

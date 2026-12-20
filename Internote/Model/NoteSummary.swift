@@ -1,0 +1,18 @@
+import Foundation
+
+/// One row of the note list.
+internal struct NoteSummary: Equatable, Sendable {
+    /// Marks where a search match starts and ends in `excerpt`.
+    internal static let matchStart = "\u{2}"
+    internal static let matchEnd = "\u{3}"
+
+    internal let path: String
+    internal let title: String
+    internal let context: String?
+    internal let tags: [String]
+    internal let modified: Date
+    internal let openTodos: Int
+    internal let doneTodos: Int
+    /// The search snippet with its matches marked, or the first line of the body.
+    internal let excerpt: String
+}

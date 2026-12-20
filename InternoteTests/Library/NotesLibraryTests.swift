@@ -289,7 +289,7 @@ struct NotesLibraryTests {
         async let second: Void = library.save(url)
         _ = await (first, second)
         #expect(try self.notes.read("a.org") == Self.withID + "x")
-        #expect(self.recorder.events.isEmpty == true)
+        #expect(self.recorder.events == [.indexed(url)])
         #expect(library.live.isDirty(url) == false)
     }
 

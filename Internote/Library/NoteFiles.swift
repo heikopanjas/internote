@@ -60,6 +60,20 @@ internal enum NoteFiles {
         return DiskVersion("\(nanoseconds)-\(info.st_size)")
     }
 
+    /// The file's creation and modification dates; nil when there is no regular file.
+    @concurrent
+    internal static func dates(of url: URL) async -> NoteFileDates? {
+        var info = stat()
+        guard stat(url.path(percentEncoded: false), &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
+            return nil
+        }
+        return NoteFileDates(created: Self.date(info.st_birthtimespec), modified: Self.date(info.st_mtimespec))
+    }
+
+    private static func date(_ time: timespec) -> Date {
+        return Date(timeIntervalSince1970: TimeInterval(time.tv_sec) + TimeInterval(time.tv_nsec) / 1_000_000_000)
+    }
+
     /// The note's text and version; nil when the file is missing, unreadable, or not UTF-8. The version is taken before reading,
     /// so a change during the read leaves an older version that the next watcher event corrects.
     internal static func read(_ url: URL) -> NoteFileContent? {

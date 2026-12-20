@@ -51,6 +51,7 @@ targets:
       - package: Intertext
         product: Intertext
       - package: KeyboardShortcuts
+      - sdk: libsqlite3.tbd
     settings:
       base:
         CODE_SIGN_IDENTITY: Developer ID Application

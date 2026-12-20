@@ -53,6 +53,15 @@ struct NoteFilesTests {
         #expect(NoteFiles.version(of: self.notes.url("missing.org")) == nil)
     }
 
+    @Test func datesAreReadForFilesOnly() async throws {
+        let url = try self.notes.write("a.org", "a")
+        let dates = try #require(await NoteFiles.dates(of: url))
+        #expect(dates.created <= dates.modified)
+        #expect(abs(dates.modified.timeIntervalSinceNow) < 60)
+        #expect(await NoteFiles.dates(of: self.notes.url("missing.org")) == nil)
+        #expect(await NoteFiles.dates(of: self.notes.url) == nil)
+    }
+
     @Test func readReturnsTextAndVersionOfUTF8Files() throws {
         let url = try self.notes.write("a.org", "Grüße\n")
         #expect(NoteFiles.read(url) == NoteFileContent(url: url, text: "Grüße\n", version: try #require(NoteFiles.version(of: url))))

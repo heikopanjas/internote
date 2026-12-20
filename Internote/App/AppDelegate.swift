@@ -14,6 +14,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     /// True once a notes folder is available and the app is running normally.
     internal private(set) var isStarted = false
     internal private(set) var library: NotesLibrary?
+    /// Keeps the SQLite index in step with the library; nil when the index can't be opened.
+    internal private(set) var indexer: NoteIndexer?
     /// The latest library switch: shutting down the old library, then starting the new one.
     internal private(set) var libraryTask: Task<Void, Never>?
 
@@ -71,8 +73,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             return .terminateNow
         }
         let terminator = self.environment.terminator
+        let indexer = self.indexer
         Task {
             await library.shutDown()
+            await indexer?.shutDown()
             terminator.reply(toApplicationShouldTerminate: true)
         }
         return .terminateLater
@@ -89,23 +93,36 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.openLibrary(in: folder)
     }
 
-    /// Shuts the running library down, saving its notes, and starts one for `folder`.
+    /// Shuts the running library down, saving its notes, and starts one for `folder` with a fresh index. At launch the
+    /// existing index is kept; the first scan skips unchanged notes and reconciling drops notes that are gone.
     private func openLibrary(in folder: URL) -> Void {
         let previous = self.library
         let library = NotesLibrary(folder: folder, configuration: self.environment.library)
-        library.onEvent = { [weak self, weak library] _ in
-            if let self = self, let library = library {
-                self.mainWindow.showNoteCount(library.noteCount)
-            }
-        }
         self.library = library
         self.mainWindow.showNoteCount(0)
+        let indexFile = self.environment.library.indexFile
         let waiting = self.libraryTask
         self.libraryTask = Task {
             await waiting?.value
             await previous?.shutDown()
+            await self.indexer?.shutDown()
+            let indexer = await Self.openIndex(at: indexFile, discardingExisting: previous != nil).map { NoteIndexer(library: library, store: $0) }
+            self.indexer = indexer
+            library.onEvent = { [weak self, weak library, weak indexer] event in
+                indexer?.handle(event)
+                if let self = self, let library = library {
+                    self.mainWindow.showNoteCount(library.noteCount)
+                }
+            }
             await library.start()
+            await indexer?.reconcile()
         }
+    }
+
+    /// Opens the index off the main actor; nil when it can't be opened, in which case the app runs without one.
+    @concurrent
+    private static func openIndex(at url: URL, discardingExisting: Bool) async -> NoteIndexStore? {
+        return try? NoteIndexStore(url: url, discardingExisting: discardingExisting)
     }
 
     /// Opens the main window until phase B4 brings the capture panel.

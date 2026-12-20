@@ -1,0 +1,15 @@
+import Foundation
+
+@testable import Internote
+
+extension NoteRecord {
+    /// A record with defaults for everything a test doesn't care about.
+    static func testing(
+        path: String, title: String? = nil, context: String? = nil, modified: Int = 0, diskVersion: String = "v1", tags: [String] = [],
+        todos: [NoteTodo] = [], body: String = ""
+    ) -> NoteRecord {
+        return NoteRecord(
+            path: path, id: nil, title: title ?? path, context: context, created: Date(timeIntervalSince1970: 0),
+            modified: Date(timeIntervalSince1970: TimeInterval(modified)), diskVersion: diskVersion, tags: tags, todos: todos, body: body)
+    }
+}

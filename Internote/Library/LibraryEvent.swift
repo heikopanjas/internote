@@ -3,7 +3,7 @@ import IntertextEditor
 
 /// What changed in the notes library, for the index and the open editors.
 internal enum LibraryEvent: Sendable, Equatable {
-    /// A closed note was read from disk and indexed.
+    /// A note was read from disk, or saved by the app, and indexed.
     case indexed(URL)
     /// A closed note left the folder and the index.
     case removed(URL)
