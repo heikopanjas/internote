@@ -4,6 +4,122 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-20 (v0.7.0, intertext 0.20.0 pushed 23:41)
+
+- intertext phase o (italic, underline, strikethrough, 0.20.0) is committed and pushed; internote builds against intertext develop at bdff4c6 again, no longer the local checkout
+
+### 2026-12-20 (v0.7.0, italics and hidden emphasis markers 23:38)
+
+- found: org emphasis showed without italics, because intertext's text styles had no italic, underline, or strikethrough; added them in intertext 0.20.0 (phase o), not committed yet
+- the notes theme turns them on for emphasis, underline, and strikethrough; families without an italic face lean instead
+- decision: inline emphasis markers are hidden, as emacs hides them with org-hide-emphasis-markers, and show dimmed on the paragraph the caret is in, so the caret never steps over invisible characters there
+- internote builds against the local intertext checkout (project.yml path ../intertext) until intertext 0.20.0 is pushed; then it goes back to the github develop branch
+- tests: 4987 of 4987 app lines covered
+
+### 2026-12-20 (v0.7.0, no break spaces in checkboxes 23:26)
+
+- found: the checkbox in the gruenkohl note wasn't recognized because a no break space (u+00a0) followed the brackets; german keyboards type brackets with option, and option space types a no break space; org and emacs don't take it as list markup either, so the parser is right
+- the editor turns a no break space typed in list markup into a space, and the capture panel normalizes the markup of every line it saves; no break spaces elsewhere, as in 2 kg, stay
+- tests: 4895 of 4895 app lines covered
+
+### 2026-12-20 (v0.7.0, source paragraph and character spacing 23:11)
+
+- the source pane has paragraph spacing and character spacing; paragraph spacing goes to blank lines, since every source line is its own paragraph, and character spacing is tracking as for notes
+- fixed: the source pane's labels were cut off; its wider menus and preview overflowed the fixed 640 point pane width, so the labels were squeezed; menus are now 185 points and the preview 250, and source lines in the preview scroll sideways instead of wrapping
+- tests: 4862 of 4862 app lines covered
+
+### 2026-12-20 (v0.7.0, source view and source font 23:04)
+
+- decision: the title changes in the note's source, not in the normal view; view, show source (command period) switches the active tab between the note and its whole source with properties and keywords, and back
+- the source is edited like the note: the same replacements reach intertext; the caret keeps its place across the switch; a note's first edit shows its new id in the source right away
+- settings has a second typography pane, source, with a monospaced font menu, text size and line spacing; the font menu lists sf mono and every installed fixed pitch family; triplicate a code is the default where installed, else sf mono
+- tests: 4804 of 4804 app lines covered
+
+### 2026-12-20 (v0.7.0, tab close button and double click 22:49)
+
+- fixed: the close button of a tab did nothing; the tab's click gesture recognizer took the click first and selecting the tab rebuilt the tabs, removing the button mid click; tabs now select in their own mouse down
+- a double-click on a note in the sidebar opens it in a new tab; the first click has already shown the note in the active tab, which gets its previous note back; a double-click on an entry opens or closes it
+- tests: a hit test confirms clicks on tab controls under the transparent system title bar reach them; 4568 of 4568 app lines covered
+
+### 2026-12-20 (v0.7.0, title bar measured from rex 22:40)
+
+- the title bar is now drawn by the app instead of a toolbar, which is fixed at 38 points and dims its content in inactive windows; only the window buttons are the system's, moved to rex's places
+- every size, position and color was measured from the rex screenshot at the pixel level and checked against renders of the window: bar, hairline, window buttons, the rectangle stack symbol at 14 points, the capsule track and tabs, the shadow, the program style badge, and the 13 point titles
+- found: off screen renders store srgb values in png files tagged with the display profile, so comparisons use raw pixels for renders and srgb for screenshots
+- removed: the new note button, matching rex; new note stays in the file menu
+- tests: 4535 of 4535 app lines covered
+
+### 2026-12-20 (v0.7.0, rex title bar, tab restore, window frame 22:25)
+
+- the title bar matches rex: a light title bar, one rounded track for the tabs with the active one a white pill with a soft shadow, icons in bordered badges, titles that fade out, close buttons only under the pointer, and the stacked window symbol as the sidebar toggle
+- fixed: command click never opened a new tab, because the outline view sends its action on mouse up and only mouse down was checked
+- the app no longer starts with an empty tab: without tabs the pane shows a placeholder; the open tabs and the active one are saved and reopened at launch, skipping notes that are gone
+- the main window remembers its size and position across launches through the preferences, not frame autosave, so tests never touch the user defaults
+- tests: 4446 of 4446 app lines covered
+
+### 2026-12-20 (v0.7.0, note tabs and rex title bar 22:13)
+
+- decision: several notes can be open at once, one tab each; every tab has its own editor with its own caret, undo history and conflict banner, and a note is open in at most one tab
+- the title bar follows rex: one compact row across the window with the window buttons, the sidebar toggle, rounded tabs with the active one raised, and new note; the window title is hidden
+- clicking a note opens it in the active tab, command click and open in new tab open a new one; new tab, close tab, close window and next and previous tab have menu items and shortcuts; a note removed from disk closes its tab; the active tab's note is revealed in the sidebar
+- removed: the sidebar no longer closes the editor when the selected note disappears; tabs follow removals themselves
+- checked by rendering the window frame with two tabs in a throwaway test
+- tests: 4262 of 4262 app lines covered
+
+### 2026-12-20 (v0.7.0, sidebar search field 22:02)
+
+- decision: the search field moved from the toolbar to the top of the sidebar; typing filters the tree, every entry narrowed to the notes whose text matches with prefix matching
+- find shows a collapsed sidebar and focuses the field; the sidebar has the sidebar material behind the field and the tree
+- tests: 3867 of 3867 app lines covered
+
+### 2026-12-20 (v0.7.0, sidebar fonts 22:00)
+
+- open items in the sidebar used the checkbox title font, 13 points, while the other rows use the sidebar font, 11 points at the small sidebar size
+- open items are now a checkbox without a title and a label; every row title takes its font from the sidebar size in system settings, since the outline view adjusted only some cells itself
+
+### 2026-12-20 (v0.7.0, mail style sidebar 21:58)
+
+- sidebar rows follow the apple mail sidebar: accent colored outline symbols, counts in gray pills at the trailing edge and hidden at zero, small bold gray section headings
+- checked by rendering the sidebar to an image in a throwaway test; the title bar still spans the whole window as decided before, unlike mail where the sidebar runs to the top
+
+### 2026-12-20 (v0.7.0, two column main window 21:42)
+
+- decision: the main window has two columns, the sidebar and the editor; the note list is gone and the title bar and toolbar span the whole window
+- the sidebar is a tree: library, contexts and tags, each entry with its count and its notes behind a disclosure triangle; open todos holds the notes with their open items as checkboxes
+- search narrows every entry, opens the entries with matches and counts them; open entries and the selection survive reloads by key
+- removed: noteListViewController, noteCellView, noteRowText, noteListRow and noteTableView; the excerpt and details line of list rows went with them
+- tests: 281 tests, 3775 of 3775 app lines covered
+
+### 2026-12-20 (v0.7.0, phase b6 source editor 21:15)
+
+- user test: several new lines and return at the start of a line still failed; the presentation editor did too little of what a text editor does
+- decision: the editor holds the note source from the body on and edits it natively, replacing the rendered presentation and command routing from the plan; the plan, agents.md and the b6 checklist are updated
+- every text change goes to intertext as the same source replacement through notesLibrary.replace; changes from disk, conflicts and ticks replace the differing text as one undoable edit
+- styling maps the presentation back onto the source; markup stays visible but dimmed; the property drawer and keyword lines at the top stay hidden
+- one undo manager per open note; return continues lists; shift-return inserts a plain newline
+- removed: noteRenderer, editorLayout, renderedBlock and the display-only empty line
+- tests: real key events for typing, return, backspace, undo and dead keys; 284 tests, 3798 of 3798 app lines covered
+
+### 2026-12-20 (v0.7.0, phase b6 editor fixes 20:55)
+
+- user test of the editor: undo did nothing, dead keys failed, the caret kept jumping to the top left, and return seemed to do nothing
+- cause: every list reload after an autosave or index update reselected the note row, and the editor closed and reopened the note about once a second, which reset the caret, lost the undo history and broke compositions. the editor now ignores a request for the note it already shows, and the list reports no selection while it reloads
+- cause: blank lines are not presentation blocks, so return in a paragraph left the caret on the next block. the editor now shows a display-only empty line at the caret until the next change or caret move
+- found: the capture panel wrote shift-return as u+2028 into the note file; capture drafts now turn line and paragraph separators into newlines. the first test note still holds a u+2028 and stray typing from the bugs and was left untouched
+- tests: real key events in a window for typing, return, backspace, undo and dead keys; 298 tests, 4003 of 4003 app lines covered
+
+### 2026-12-20 (v0.7.0, phase b6 editor 20:50)
+
+- intertext phase n (typography properties, 0.19.0) is done and pushed; internote builds against intertext develop at c1393df
+- ported interdict's typography: settings, the typography pane with a sample note preview, a font provider for the reserved system families, the plan's theme rules, and the attribute mapping
+- the editor shows the selected note's presentation in a textkit 2 text view with list markers, checkbox attachments, todo keywords, and right-aligned tags, and runs every edit through intertext: typing, deleting, return and backspace that know lists and headings, paste, copy of source text, intertext undo and redo, and input method composition
+- checkboxes are links the text view handles itself; clicking one ticks it with its parents and counters
+- id: and file: links open notes, other links their default app; changes from emacs reload the note; the conflict banner sits above the text
+- decision: analysis runs synchronously on the main actor, since an incremental update takes about a millisecond, so shown text and caret mapping never disagree
+- found and fixed: inserting a note's id before a select command put the caret in the wrong place; a new view's caret sat inside the property drawer; a test that clicked a text view spun the test host at full cpu in nstextview's mouse tracking loop, so checkboxes became links and no test sends mouse events
+- tests: 289 tests, 3948 of 3948 app lines covered; a keystroke in a 100 kib note takes under 16 ms in the debug test build; undo restores the exact bytes; opening and closing a note leaves its file unchanged
+- version bump: 0.6.0 to 0.7.0 (MINOR - phase b6)
+
 ### 2026-12-20 (v0.6.0, phase b5 acceptance 19:50)
 
 - the maintainer ran the signed debug build of phase b5 and found it fine for now

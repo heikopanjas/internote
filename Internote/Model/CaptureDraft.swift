@@ -5,8 +5,10 @@ internal struct CaptureDraft: Equatable, Sendable {
     internal var context: String
     internal var tags: [String]
 
+    /// Line and paragraph separators, which a text view inserts for Shift-Return, become newlines: org files break lines
+    /// only with newlines. No-break spaces in list markup become spaces, so checkboxes typed with Option held count.
     internal init(text: String = "", context: String = "", tags: [String] = []) {
-        self.text = text
+        self.text = ListMarkup.normalized(text.replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n"))
         self.context = context
         self.tags = tags
     }

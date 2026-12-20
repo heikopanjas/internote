@@ -19,6 +19,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal private(set) var indexer: NoteIndexer?
     /// The latest library switch: shutting down the old library, then starting the new one.
     internal private(set) var libraryTask: Task<Void, Never>?
+    /// Set until the first library restored the last session's tabs, and while a folder's tabs close or reopen, so the
+    /// tabs saved for the next launch aren't overwritten by the empty tabs of a window still starting.
+    private var isRestoringTabs = true
 
     internal init(environment: AppEnvironment) {
         self.environment = environment
@@ -26,10 +29,14 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.welcomeWindow = WelcomeWindowController(
             notesFolder: self.notesFolder, chooser: environment.folderChooser, application: environment.application,
             terminator: environment.terminator)
-        self.mainWindow = MainWindowController()
+        let settings = environment.preferences.typographySettings
+        self.mainWindow = MainWindowController(settings: settings)
         let general = GeneralSettingsViewController(notesFolder: self.notesFolder, chooser: environment.folderChooser)
-        self.settingsWindow = SettingsWindowController(panes: [general], application: environment.application)
-        self.capture = CaptureController(preferences: environment.preferences, screens: environment.screens)
+        let typography = TypographySettingsViewController(preferences: environment.preferences)
+        let source = SourceSettingsViewController(preferences: environment.preferences)
+        self.settingsWindow = SettingsWindowController(panes: [general, typography, source], application: environment.application)
+        self.capture = CaptureController(
+            preferences: environment.preferences, screens: environment.screens, font: NotesFontProvider.shared.readingFont(settings, size: 20))
         super.init()
         // The delegate owns the capture controller, so it outlives every call of these closures.
         self.capture.suggestions = { [unowned self] in
@@ -47,7 +54,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.onClose = { [weak self] in
             self?.saveNotes(nil)
         }
-        self.mainWindow.list.now = environment.now
         self.mainWindow.onNewNote = { [unowned self] context in
             self.capture.show(context: context)
         }
@@ -56,6 +62,30 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.mainWindow.onDelete = { [unowned self] path in
             self.moveToTrash(path)
+        }
+        self.mainWindow.onOpenNote = { [unowned self] path, inNewTab in
+            if let folder = self.library?.folder {
+                self.mainWindow.tabs.open(folder.appending(path: path), inNewTab: inNewTab)
+            }
+        }
+        if let frame = environment.preferences.mainWindowFrame {
+            self.mainWindow.restoreFrame(frame)
+        }
+        self.mainWindow.onFrameChange = { [unowned self] frame in
+            self.environment.preferences.mainWindowFrame = frame
+        }
+        self.mainWindow.tabs.onChange = { [unowned self] in
+            self.saveTabs()
+        }
+        self.mainWindow.tabs.onOpenLink = { [unowned self] destination in
+            self.openLink(destination)
+        }
+        typography.onChange = { [unowned self] in
+            self.applyTypography()
+        }
+        self.mainWindow.tabs.sourceSettings = environment.preferences.sourceSettings
+        source.onChange = { [unowned self] in
+            self.mainWindow.tabs.sourceSettings = self.environment.preferences.sourceSettings
         }
     }
 
@@ -123,8 +153,15 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.library = library
         let indexFile = self.environment.library.indexFile
         let waiting = self.libraryTask
+        // At launch the tabs of the last session come back; a new folder starts without tabs.
+        let preferences = self.environment.preferences
+        let reopened = previous == nil ? (paths: preferences.openNotes, active: preferences.activeNote) : (paths: [], active: 0)
         self.libraryTask = Task {
             await waiting?.value
+            self.isRestoringTabs = true
+            await self.mainWindow.tabs.closeAll()
+            self.mainWindow.tabs.library = library
+            self.mainWindow.folder = library.folder
             await previous?.shutDown()
             await self.indexer?.shutDown()
             let indexer = await Self.openIndex(at: indexFile, discardingExisting: previous != nil).map { NoteIndexer(library: library, store: $0) }
@@ -133,10 +170,15 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             indexer?.onChange = { [weak self] in
                 self?.mainWindow.scheduleReload()
             }
-            library.onEvent = { [weak indexer] event in
+            library.onEvent = { [weak self, weak indexer] event in
                 indexer?.handle(event)
+                self?.mainWindow.tabs.handle(event)
             }
             await library.start()
+            let urls = reopened.paths.map { library.folder.appending(path: $0) }.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
+            await self.mainWindow.tabs.restore(urls, active: reopened.active)
+            self.isRestoringTabs = false
+            self.saveTabs()
             await indexer?.reconcile()
         }
     }
@@ -200,6 +242,37 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
+    /// Opens a link from a note: `id:` and `file:` links to notes in the editor, anything else in its default app.
+    internal func openLink(_ destination: String) -> Void {
+        guard let library = self.library else {
+            return
+        }
+        if destination.hasPrefix("id:") == true {
+            let id = String(destination.dropFirst(3))
+            let store = self.indexer?.store
+            Task {
+                if let path = try? await store?.path(forID: id) {
+                    self.mainWindow.tabs.open(library.folder.appending(path: path))
+                }
+            }
+        }
+        else if destination.hasPrefix("file:") == true {
+            let base = self.mainWindow.editor?.url?.deletingLastPathComponent() ?? library.folder
+            self.mainWindow.tabs.open(base.appending(path: String(destination.dropFirst(5).prefix { $0 != ":" })))
+        }
+        else if let url = URL(string: destination), url.scheme != nil {
+            self.environment.urlOpener.open(url)
+        }
+    }
+
+    /// Restyles the editor and the capture panel after the Typography settings changed.
+    private func applyTypography() -> Void {
+        let settings = self.environment.preferences.typographySettings
+        self.mainWindow.tabs.apply(settings)
+        self.capture.textView.font = NotesFontProvider.shared.readingFont(settings, size: 20)
+        self.mainWindow.scheduleReload()
+    }
+
     /// Moves a note to the Trash; the folder watcher then takes it out of the library and the index.
     @discardableResult
     internal func moveToTrash(_ path: String) -> Task<Void, Never>? {
@@ -210,6 +283,22 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return Task {
             _ = try? await recycler.recycle([library.folder.appending(path: path)])
         }
+    }
+
+    /// Remembers the open tabs for the next launch, by path in the notes folder; not while the tabs of a folder are being
+    /// closed or restored.
+    private func saveTabs() -> Void {
+        guard self.isRestoringTabs == false else {
+            return
+        }
+        let tabs = self.mainWindow.tabs
+        self.environment.preferences.openNotes = tabs.openURLs.compactMap { self.mainWindow.path(of: $0) }
+        self.environment.preferences.activeNote = tabs.activeIndex ?? 0
+    }
+
+    /// Close Tab in a window without tabs closes the window.
+    @objc internal func closeTab(_ sender: Any?) -> Void {
+        NSApplication.shared.keyWindow?.performClose(sender)
     }
 
     @objc internal func showMainWindow(_ sender: Any?) -> Void {

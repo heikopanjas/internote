@@ -23,63 +23,120 @@ struct MainWindowControllerTests {
         return MainWindowController(reloadDelay: .milliseconds(1))
     }
 
-    @Test func windowStartsHiddenWithThreePanes() throws {
+    func children(_ controller: MainWindowController, _ filter: NoteFilter) -> [SidebarNode] {
+        return controller.sidebar.nodes.flatMap(\.subtree).first { $0.key == "entry:\(filter)" }?.children ?? []
+    }
+
+    @Test func windowStartsHiddenWithTwoPanesUnderItsOwnTitleBar() throws {
         let controller = self.make()
         #expect(controller.window.isVisible == false)
         #expect(controller.window.title == "Internote")
         #expect(controller.window.contentMinSize == MainWindowController.minimumSize)
-        let split = try #require(controller.window.contentViewController as? NSSplitViewController)
-        #expect(split.splitViewItems.map(\.viewController) == [controller.sidebar, controller.list, controller.notePane])
-        #expect(split.splitViewItems.first?.behavior == .sidebar)
+        #expect(controller.window.styleMask.contains(.fullSizeContentView) == true)
+        #expect(controller.window.toolbar == nil)
+        #expect(controller.window.titleVisibility == .hidden)
+        #expect(controller.window.titlebarAppearsTransparent == true)
+        #expect(controller.split.splitViewItems.map(\.viewController) == [controller.sidebar, controller.tabs])
+        #expect(controller.split.splitViewItems.first?.behavior == .sidebar)
+        #expect(controller.split.splitViewItems.first?.allowsFullHeightLayout == false)
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+        let content = try #require(controller.window.contentView)
+        #expect(controller.titleBar.frame.maxY == content.bounds.maxY)
+        #expect(controller.titleBar.frame.height == TitleBarView.height + TitleBarView.separatorHeight)
+        #expect(controller.split.view.frame.maxY == controller.titleBar.frame.minY)
     }
 
-    @Test func toolbarHasNewNoteAndSearch() throws {
+    @Test func theTitleBarHoldsTheSidebarSymbolAndTheTabsAndTheSidebarHasSearch() throws {
         let controller = self.make()
-        let toolbar = try #require(controller.window.toolbar)
-        #expect(controller.toolbarAllowedItemIdentifiers(toolbar).contains(MainWindowController.newNoteItem) == true)
-        #expect(controller.toolbar(toolbar, itemForItemIdentifier: MainWindowController.searchItem, willBeInsertedIntoToolbar: true) === controller.search)
-        let newNote = try #require(controller.toolbar(toolbar, itemForItemIdentifier: MainWindowController.newNoteItem, willBeInsertedIntoToolbar: true))
-        #expect(newNote.action == #selector(MainWindowController.newNote(_:)))
-        #expect(newNote.target === controller)
+        #expect(controller.titleBar.tabBar === controller.tabs.tabBar)
+        #expect(controller.titleBar.sidebarButton.action == #selector(NSSplitViewController.toggleSidebar(_:)))
+        #expect(controller.titleBar.sidebarButton.target === controller.split)
+        #expect(controller.titleBar.sidebarButton.isBordered == false)
+        #expect(TitleBarView(coder: NSCoder()) == nil)
+        #expect(controller.sidebar.searchField.delegate === controller)
+        #expect(controller.sidebar.searchField.superview === controller.sidebar.view)
+        #expect((controller.sidebar.view as? NSVisualEffectView)?.material == .sidebar)
+    }
+
+    @Test func clicksOnATabsCloseButtonReachTheButton() throws {
+        let controller = self.make()
+        controller.show()
+        defer { controller.window.orderOut(nil) }
+        controller.tabs.newTab()
+        controller.tabs.newTab()
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+        let tab = controller.tabs.tabBar.tabs[0]
+        let entered = try #require(
+            NSEvent.enterExitEvent(
+                with: .mouseEntered, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, trackingNumber: 0,
+                userData: nil))
+        tab.mouseEntered(with: entered)
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+        // The tabs sit partly under the system's transparent title bar; clicks still reach their controls.
+        let frame = try #require(controller.window.contentView?.superview)
+        let button = tab.closeButton
+        #expect(frame.hitTest(button.convert(NSPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil)) === button)
+        let title = tab.titleLabel
+        #expect(frame.hitTest(title.convert(NSPoint(x: title.bounds.midX, y: title.bounds.midY), to: nil)) === title)
+        button.performClick(nil)
+        #expect(controller.tabs.editors.count == 1)
+    }
+
+    @Test func theWindowButtonsSitWhereRexHasThem() throws {
+        let controller = self.make()
+        controller.show()
+        defer { controller.window.orderOut(nil) }
+        for (index, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            let button = try #require(controller.window.standardWindowButton(kind))
+            let container = try #require(button.superview)
+            #expect(abs(button.frame.midX - (19.75 + CGFloat(index) * 20)) < 0.01)
+            #expect(abs(container.bounds.height - button.frame.midY - 19.75) < 0.01)
+        }
+        for notification in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification, NSWindow.didExitFullScreenNotification] {
+            controller.window.standardWindowButton(.closeButton)?.setFrameOrigin(.zero)
+            switch notification {
+                case NSWindow.didBecomeKeyNotification:
+                    controller.windowDidBecomeKey(Notification(name: notification))
+                case NSWindow.didResignKeyNotification:
+                    controller.windowDidResignKey(Notification(name: notification))
+                default:
+                    controller.windowDidExitFullScreen(Notification(name: notification))
+            }
+            #expect(abs((controller.window.standardWindowButton(.closeButton)?.frame.midX ?? 0) - 19.75) < 0.01)
+        }
     }
 
     @Test func withoutAnIndexTheWindowIsEmpty() async {
         let controller = self.make()
         await controller.reload()
         #expect(controller.sidebar.nodes.count == 1)
-        #expect(controller.list.rows.isEmpty == true)
+        #expect(self.children(controller, .all).isEmpty == true)
     }
 
-    @Test func indexFillsTheSidebarAndTheList() async throws {
+    @Test func indexFillsTheSidebarTree() async throws {
         let controller = self.make()
         controller.store = try await self.store()
         await controller.reloadTask?.value
         #expect(controller.sidebar.nodes.map(\.children.count) == [3, 2, 3])
-        #expect(controller.list.rows.map(\.path) == [NoteIndexStoreTests.shopping.path, NoteIndexStoreTests.meeting.path, NoteIndexStoreTests.idea.path])
+        #expect(self.children(controller, .all).map(\.notePath) == [NoteIndexStoreTests.shopping.path, NoteIndexStoreTests.meeting.path, NoteIndexStoreTests.idea.path])
+        #expect(self.children(controller, .context("Arbeit")).map(\.notePath) == [NoteIndexStoreTests.meeting.path])
+        let todos = self.children(controller, .openTodos)
+        #expect(todos.map(\.notePath) == [NoteIndexStoreTests.shopping.path, NoteIndexStoreTests.meeting.path])
+        #expect(todos.map(\.children.count) == [1, 1])
     }
 
-    @Test func openTodosListTheItemsUnlessSearching() async throws {
+    @Test func searchNarrowsEveryEntry() async throws {
         let controller = self.make()
         controller.store = try await self.store()
         await controller.reloadTask?.value
-        controller.sidebar.outlineView.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
-        await controller.reloadTask?.value
-        #expect(controller.list.rows.count == 4)
-        controller.search.searchField.stringValue = "muller"
+        controller.sidebar.searchField.stringValue = "muller"
         controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
         await controller.reloadTask?.value
-        #expect(controller.list.rows.map(\.path) == [NoteIndexStoreTests.meeting.path])
-    }
-
-    @Test func searchNarrowsTheSelection() async throws {
-        let controller = self.make()
-        controller.store = try await self.store()
-        await controller.reloadTask?.value
-        controller.search.searchField.stringValue = "brot"
-        controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
-        await controller.reloadTask?.value
-        #expect(controller.list.rows.count == 3)
-        #expect(controller.searchText == "brot")
+        #expect(controller.searchText == "muller")
+        #expect(self.children(controller, .all).map(\.notePath) == [NoteIndexStoreTests.meeting.path])
+        #expect(self.children(controller, .openTodos).map(\.notePath) == [NoteIndexStoreTests.meeting.path])
+        #expect(self.children(controller, .openTodos).first?.children.isEmpty == true)
+        #expect(self.children(controller, .inbox).isEmpty == true)
     }
 
     @Test func changesUntilTheReloadJoinIt() async throws {
@@ -98,10 +155,8 @@ struct MainWindowControllerTests {
         await store.close()
         controller.store = store
         await controller.reloadTask?.value
-        #expect(controller.list.rows.isEmpty == true)
-        controller.sidebar.outlineView.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
-        await controller.reloadTask?.value
-        #expect(controller.list.rows.isEmpty == true)
+        #expect(self.children(controller, .all).isEmpty == true)
+        #expect(self.children(controller, .openTodos).isEmpty == true)
     }
 
     @Test func newNoteStartsInTheSelectedContext() async throws {
@@ -116,29 +171,169 @@ struct MainWindowControllerTests {
         #expect(contexts == [nil, "Arbeit"])
     }
 
-    @Test func listEventsReachTheOwner() async throws {
+    @Test func sidebarEventsReachTheOwner() {
         let controller = self.make()
         var toggled: [OpenTodo] = []
         var deleted: [String] = []
+        var selected: [String] = []
         controller.onToggle = { toggled.append($0) }
         controller.onDelete = { deleted.append($0) }
+        var newTabs: [String] = []
+        controller.onOpenNote = { path, inNewTab in
+            if inNewTab == true {
+                newTabs.append(path)
+            }
+            else {
+                selected.append(path)
+            }
+        }
         let todo = OpenTodo(path: "a.org", noteTitle: "A", todo: NoteTodo(offset: 1, text: "x", state: .open))
-        controller.list.onToggle(todo)
-        controller.list.onDelete("a.org")
-        controller.list.onSelect(NoteListViewControllerTests.first)
+        controller.sidebar.onToggle(todo)
+        controller.sidebar.onDelete("a.org")
+        controller.sidebar.onSelectNote("a.org")
+        controller.sidebar.onOpenInNewTab("b.org")
         #expect(toggled == [todo])
         #expect(deleted == ["a.org"])
-        #expect(controller.notePane.label.stringValue == "Einkauf")
+        #expect(selected == ["a.org"])
+        #expect(newTabs == ["b.org"])
     }
 
     @Test func searchFocusOpensTheWindowAndClosingIsReported() {
         let controller = self.make()
         var closed = 0
         controller.onClose = { closed += 1 }
+        let split: NSSplitViewController? = controller.split
+        split?.splitViewItems.first?.isCollapsed = true
         controller.focusSearch()
         #expect(controller.window.isVisible == true)
+        #expect(split?.splitViewItems.first?.isCollapsed == false)
+        #expect((controller.window.firstResponder as? NSView)?.isDescendant(of: controller.sidebar.searchField) == true)
         controller.window.performClose(nil)
         #expect(closed == 1)
+    }
+
+    @Test func notesAreFoundInTheSidebarByTheirPathInTheFolder() {
+        let controller = self.make()
+        #expect(controller.path(of: URL(filePath: "/notes/a.org")) == nil)
+        controller.folder = URL(filePath: "/notes")
+        #expect(controller.path(of: URL(filePath: "/notes/sub/a.org")) == "sub/a.org")
+        #expect(controller.path(of: URL(filePath: "/elsewhere/a.org")) == nil)
+        controller.folder = URL(filePath: "/notes/")
+        #expect(controller.path(of: URL(filePath: "/notes/a.org")) == "a.org")
+    }
+
+    @Test func tabActionsReachTheTabs() {
+        let controller = self.make()
+        controller.newTab(nil)
+        controller.newTab(nil)
+        #expect(controller.tabs.editors.count == 2)
+        #expect(controller.editor === controller.tabs.editors[1])
+        controller.selectNextTab(nil)
+        #expect(controller.tabs.activeIndex == 0)
+        controller.selectPreviousTab(nil)
+        #expect(controller.tabs.activeIndex == 1)
+        controller.closeTab(nil)
+        controller.closeTab(nil)
+        #expect(controller.tabs.editors.isEmpty == true)
+        var closed = 0
+        controller.onClose = { closed += 1 }
+        controller.show()
+        controller.closeTab(nil)
+        #expect(closed == 1)
+    }
+
+    @Test func theFrameIsReportedAndRestored() {
+        let controller = self.make()
+        var frames: [String] = []
+        controller.onFrameChange = { frames.append($0) }
+        controller.window.setFrame(NSRect(x: 10, y: 20, width: 800, height: 500), display: false)
+        let other = self.make()
+        // Descriptors leave the toolbar out and add it back, so a round trip between main windows keeps the frame.
+        other.restoreFrame(controller.window.frameDescriptor)
+        #expect(other.window.frame == controller.window.frame)
+        controller.windowDidMove(Notification(name: NSWindow.didMoveNotification))
+        controller.windowDidResize(Notification(name: NSWindow.didResizeNotification))
+        #expect(frames.count >= 2)
+        #expect(frames.last == controller.window.frameDescriptor)
+        let defaults = self.make()
+        defaults.onFrameChange("x")
+    }
+
+    @Test func theTitleBarIsRexsGrayInLightModeAndDarkInDarkMode() throws {
+        var colors: [String: (CGFloat, CGFloat)] = [:]
+        for name in [NSAppearance.Name.aqua, .darkAqua] {
+            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
+                colors[name.rawValue] = (
+                    (TitleBarView.backgroundColor.usingColorSpace(.sRGB)?.redComponent ?? -1) * 255,
+                    (TitleBarView.separatorColor.usingColorSpace(.sRGB)?.redComponent ?? -1) * 255
+                )
+            }
+        }
+        #expect(colors[NSAppearance.Name.aqua.rawValue]?.0 == 0xF8)
+        #expect(colors[NSAppearance.Name.aqua.rawValue]?.1 == 0xE7)
+        #expect(colors[NSAppearance.Name.darkAqua.rawValue]?.0 == 0x2B)
+        #expect(colors[NSAppearance.Name.darkAqua.rawValue]?.1 == 0x10)
+        let bar = TitleBarView(tabBar: NoteTabBarView())
+        bar.wantsLayer = true
+        #expect(bar.wantsUpdateLayer == true)
+        bar.updateLayer()
+        #expect(bar.layer?.backgroundColor != nil)
+        #expect(bar.mouseDownCanMoveWindow == false)
+        let separator = TitleBarSeparatorView()
+        separator.wantsLayer = true
+        #expect(separator.wantsUpdateLayer == true)
+        separator.updateLayer()
+        #expect(separator.layer?.backgroundColor != nil)
+    }
+
+    @Test func dragsMoveTheWindowAndDoubleClicksFollowTheSystemSetting() throws {
+        let controller = self.make()
+        let bar = controller.titleBar
+        var drags = 0
+        bar.drag = { _ in drags += 1 }
+        func click(_ count: Int) throws -> NSEvent {
+            return try #require(
+                NSEvent.mouseEvent(
+                    with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: controller.window.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: count, pressure: 1))
+        }
+        bar.mouseDown(with: try click(1))
+        #expect(drags == 1)
+        bar.doubleClickAction = { "None" }
+        let frame = controller.window.frame
+        bar.mouseDown(with: try click(2))
+        #expect(controller.window.frame == frame)
+        #expect(drags == 1)
+        bar.doubleClickAction = { "Maximize" }
+        bar.mouseDown(with: try click(2))
+        bar.doubleClickAction = { "Minimize" }
+        bar.mouseDown(with: try click(2))
+        let fresh = TitleBarView(tabBar: NoteTabBarView())
+        _ = fresh.doubleClickAction()
+        // Without a window the default drag does nothing.
+        fresh.drag(try click(1))
+    }
+
+    @Test func showSourceNeedsANoteAndNamesWhatItDoes() async throws {
+        let controller = self.make()
+        let item = NSMenuItem(title: "Show Source", action: #selector(MainWindowController.toggleSource(_:)), keyEquivalent: ".")
+        #expect(controller.validateMenuItem(item) == false)
+        #expect(controller.validateMenuItem(NSMenuItem(title: "Other", action: #selector(NSText.selectAll(_:)), keyEquivalent: "")) == true)
+        controller.toggleSource(nil)
+        let notes = try NoteFolder()
+        let recovery = try TemporaryFolder()
+        let library = NotesLibrary(folder: notes.url, configuration: .testing(recovery: recovery.url))
+        let url = try notes.write("a.org", "#+TITLE: A\n\nText\n")
+        await library.scan()
+        controller.tabs.library = library
+        await controller.tabs.open(url).value
+        #expect(controller.validateMenuItem(item) == true)
+        #expect(item.title == "Show Source")
+        controller.toggleSource(nil)
+        #expect(controller.editor?.isShowingSource == true)
+        #expect(controller.validateMenuItem(item) == true)
+        #expect(item.title == "Hide Source")
+        await controller.tabs.closeAll()
     }
 
     @Test func defaultCallbacksDoNothing() {
@@ -147,10 +342,6 @@ struct MainWindowControllerTests {
         controller.onNewNote(nil)
         controller.onToggle(OpenTodo(path: "a", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open)))
         controller.onDelete("a")
-        let list = NoteListViewController()
-        list.onSelect(nil)
-        list.onToggle(OpenTodo(path: "a", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open)))
-        list.onDelete("a")
-        SidebarViewController().onSelect(.all)
+        controller.onOpenNote("a", false)
     }
 }

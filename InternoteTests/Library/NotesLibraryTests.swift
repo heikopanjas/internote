@@ -146,6 +146,23 @@ struct NotesLibraryTests {
         #expect(try self.notes.read("a.org") == text)
     }
 
+    @Test func replacingTextInsertsTheIDBeforeIt() async throws {
+        let url = try self.notes.write("a.org", Self.withoutID)
+        let library = self.makeLibrary()
+        await library.scan()
+        let view = try await library.openView(on: url)
+        let start = Self.withoutID.utf8.count - 5
+        let changes = library.replace(start ..< start + 4, with: "Neu", in: url)
+        #expect(changes.count == 2)
+        let text = try #require(self.text(of: url, in: library))
+        #expect(text.hasPrefix(":PROPERTIES:\n:ID:") == true)
+        #expect(text.hasSuffix("#+TITLE: Notiz\n\nNeu\n") == true)
+        #expect(library.replace(0 ..< 0, with: "x", in: self.notes.url("missing.org")).isEmpty == true)
+        #expect(library.replace(10_000 ..< 10_001, with: "x", in: url).isEmpty == true)
+        #expect(self.text(of: url, in: library) == text)
+        await library.closeView(view)
+    }
+
     @Test func openingAndClosingWithoutEditsLeavesTheFileUntouched() async throws {
         let url = try self.notes.write("a.org", Self.withoutID)
         let version = NoteFiles.version(of: url)

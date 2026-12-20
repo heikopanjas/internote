@@ -1,27 +1,30 @@
 import AppKit
 
-/// The main window: sidebar, note list, and the note pane, with a search field and a New Note button in the toolbar.
+/// The main window: the sidebar with its search field and the tree of entries and their notes, and the open notes in tabs.
+///
+/// The title bar is drawn to Rex's measurements (`TitleBarView`) above the sidebar and the tabs, under a transparent system
+/// title bar without a title, so only the window buttons are the system's; they are moved to where Rex has them.
 ///
 /// Index changes arrive in bursts, one per note while the folder is scanned, so reloads are coalesced: the first change
 /// schedules one reload after `reloadDelay`, and changes until then join it.
 @MainActor
-internal final class MainWindowController: NSObject, NSWindowDelegate, NSToolbarDelegate, NSSearchFieldDelegate {
+internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchFieldDelegate, NSMenuItemValidation {
     internal static let initialSize = NSSize(width: 1_000, height: 640)
     internal static let minimumSize = NSSize(width: 720, height: 400)
-    internal static let newNoteItem = NSToolbarItem.Identifier("newNote")
-    internal static let searchItem = NSToolbarItem.Identifier("search")
 
     internal let window: NSWindow
     internal let sidebar = SidebarViewController()
-    internal let list = NoteListViewController()
-    internal let notePane = NotePlaceholderViewController()
-    internal let search = NSSearchToolbarItem(itemIdentifier: MainWindowController.searchItem)
+    internal let tabs: NoteTabsController
+    internal let titleBar: TitleBarView
+    internal let split = NSSplitViewController()
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
     /// Called with the selected context, if any, to start a note there.
     internal var onNewNote: (String?) -> Void = { _ in }
     internal var onToggle: (OpenTodo) -> Void = { _ in }
     internal var onDelete: (String) -> Void = { _ in }
+    /// Called with a note's path to open in the active tab, or with `true` in a new tab.
+    internal var onOpenNote: (String, Bool) -> Void = { _, _ in }
     /// The index the window shows; nil shows nothing.
     internal var store: NoteIndexStore? {
         didSet {
@@ -29,60 +32,139 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSToolbar
         }
     }
     internal private(set) var reloadTask: Task<Void, Never>?
+    /// The notes folder, to find a tab's note in the sidebar.
+    internal var folder: URL?
+    /// Called with the window's frame, as `frameDescriptor` writes it, whenever it moved or resized.
+    internal var onFrameChange: (String) -> Void = { _ in }
     private let reloadDelay: Duration
 
-    internal init(reloadDelay: Duration = .milliseconds(100)) {
+    internal init(reloadDelay: Duration = .milliseconds(100), settings: TypographySettings = .standard) {
         self.reloadDelay = reloadDelay
-        let split = NSSplitViewController()
-        self.window = NSWindow(contentViewController: split)
+        self.tabs = NoteTabsController(settings: settings)
+        self.titleBar = TitleBarView(tabBar: self.tabs.tabBar)
+        let content = NSViewController()
+        content.view = NSView()
+        self.window = NSWindow(contentViewController: content)
         super.init()
+        let split = self.split
+        content.addChild(split)
+        for view in [self.titleBar, split.view] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            content.view.addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            self.titleBar.topAnchor.constraint(equalTo: content.view.topAnchor),
+            self.titleBar.leadingAnchor.constraint(equalTo: content.view.leadingAnchor),
+            self.titleBar.trailingAnchor.constraint(equalTo: content.view.trailingAnchor),
+            split.view.topAnchor.constraint(equalTo: self.titleBar.bottomAnchor),
+            split.view.leadingAnchor.constraint(equalTo: content.view.leadingAnchor),
+            split.view.trailingAnchor.constraint(equalTo: content.view.trailingAnchor),
+            split.view.bottomAnchor.constraint(equalTo: content.view.bottomAnchor)
+        ])
+        self.titleBar.sidebarButton.target = split
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: self.sidebar)
-        sidebarItem.minimumThickness = 180
-        let listItem = NSSplitViewItem(contentListWithViewController: self.list)
-        listItem.minimumThickness = 260
+        sidebarItem.minimumThickness = 220
+        // The sidebar starts below the title bar, which spans the whole window.
+        sidebarItem.allowsFullHeightLayout = false
         split.addSplitViewItem(sidebarItem)
-        split.addSplitViewItem(listItem)
-        split.addSplitViewItem(NSSplitViewItem(viewController: self.notePane))
+        split.addSplitViewItem(NSSplitViewItem(viewController: self.tabs))
         self.window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         self.window.isReleasedWhenClosed = false
         self.window.title = String(localized: "Internote")
+        self.window.titleVisibility = .hidden
         self.window.setContentSize(Self.initialSize)
         self.window.contentMinSize = Self.minimumSize
         self.window.delegate = self
-        let toolbar = NSToolbar(identifier: "main")
-        toolbar.delegate = self
-        toolbar.displayMode = .iconOnly
-        self.window.toolbar = toolbar
-        self.window.toolbarStyle = .unified
-        self.search.searchField.delegate = self
-        self.sidebar.onSelect = { [weak self] _ in
-            self?.scheduleReload()
+        self.window.titlebarAppearsTransparent = true
+        self.window.titlebarSeparatorStyle = .none
+        self.sidebar.loadViewIfNeeded()
+        self.sidebar.searchField.delegate = self
+        self.sidebar.onSelectNote = { [weak self] path in
+            self?.onOpenNote(path, false)
         }
-        self.list.onSelect = { [weak self] note in
-            self?.notePane.show(note)
+        self.sidebar.onOpenInNewTab = { [weak self] path in
+            self?.onOpenNote(path, true)
         }
-        self.list.onToggle = { [weak self] todo in
+        self.tabs.onActivate = { [weak self] url in
+            self?.sidebar.reveal(url.flatMap { self?.path(of: $0) })
+        }
+        self.sidebar.onToggle = { [weak self] todo in
             self?.onToggle(todo)
         }
-        self.list.onDelete = { [weak self] path in
+        self.sidebar.onDelete = { [weak self] path in
             self?.onDelete(path)
         }
         self.window.center()
     }
 
-    internal func show() -> Void {
-        self.window.makeKeyAndOrderFront(nil)
+    /// The active tab's editor; nil without tabs.
+    internal var editor: NoteEditorController? {
+        return self.tabs.activeEditor
     }
 
-    /// Puts the focus in the search field.
+    /// Puts the window where `frameDescriptor` says, as saved before.
+    internal func restoreFrame(_ descriptor: String) -> Void {
+        self.window.setFrame(from: descriptor)
+    }
+
+    internal func windowDidMove(_ notification: Notification) {
+        self.onFrameChange(self.window.frameDescriptor)
+    }
+
+    internal func windowDidResize(_ notification: Notification) {
+        self.placeWindowButtons()
+        self.onFrameChange(self.window.frameDescriptor)
+    }
+
+    internal func windowDidBecomeKey(_ notification: Notification) {
+        self.placeWindowButtons()
+    }
+
+    internal func windowDidResignKey(_ notification: Notification) {
+        self.placeWindowButtons()
+    }
+
+    internal func windowDidExitFullScreen(_ notification: Notification) {
+        self.placeWindowButtons()
+    }
+
+    /// Moves the window buttons to Rex's places: centered `TitleBarView.windowButtonCenter` points from the top and the left
+    /// edge, 20 points apart. AppKit puts them back when it lays the title bar out again, so this runs after each change.
+    internal func placeWindowButtons() -> Void {
+        for (index, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
+            if let button = self.window.standardWindowButton(kind), let container = button.superview {
+                let center = NSPoint(
+                    x: TitleBarView.windowButtonCenter + CGFloat(index) * 20, y: container.bounds.height - TitleBarView.windowButtonCenter)
+                button.setFrameOrigin(NSPoint(x: center.x - button.frame.width / 2, y: center.y - button.frame.height / 2))
+            }
+        }
+    }
+
+    /// The path the sidebar lists a note under, relative to the notes folder; nil outside it.
+    internal func path(of url: URL) -> String? {
+        guard let folder = self.folder?.standardizedFileURL.path(percentEncoded: false) else {
+            return nil
+        }
+        let path = url.standardizedFileURL.path(percentEncoded: false)
+        let prefix = folder.hasSuffix("/") == true ? folder : folder + "/"
+        return path.hasPrefix(prefix) == true ? String(path.dropFirst(prefix.count)) : nil
+    }
+
+    internal func show() -> Void {
+        self.window.makeKeyAndOrderFront(nil)
+        self.placeWindowButtons()
+    }
+
+    /// Puts the focus in the sidebar's search field, showing the sidebar when it is collapsed.
     internal func focusSearch() -> Void {
         self.show()
-        self.search.beginSearchInteraction()
+        self.split.splitViewItems.first?.isCollapsed = false
+        self.window.makeFirstResponder(self.sidebar.searchField)
     }
 
     /// The text typed in the search field.
     internal var searchText: String {
-        return self.search.searchField.stringValue
+        return self.sidebar.searchField.stringValue
     }
 
     // MARK: - Loading
@@ -100,23 +182,25 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSToolbar
         }
     }
 
-    /// Reads the counts and the notes or open items the sidebar and search select. Open TODOs without search lists the items
-    /// themselves; with search, the matching notes that have open items.
+    /// Reads the counts and, for every entry, the notes the search matches. Open TODOs without search lists the open items
+    /// under their notes; with search, the matching notes that have open items.
     internal func reload() async -> Void {
         guard let store = self.store else {
-            self.sidebar.show(SidebarCounts())
-            self.list.show(notes: [])
+            self.sidebar.show(SidebarContent())
             return
         }
-        self.sidebar.show((try? await store.counts()) ?? SidebarCounts())
-        let filter = self.sidebar.selectedFilter
         let text = self.searchText
-        if filter == .openTodos, SearchQuery.matchExpression(text) == nil {
-            self.list.show(todos: (try? await store.openTodos()) ?? [])
+        var content = SidebarContent(counts: (try? await store.counts()) ?? SidebarCounts())
+        content.isSearching = SearchQuery.matchExpression(text) != nil
+        for filter in content.filters {
+            if filter == .openTodos, content.isSearching == false {
+                content.todos = (try? await store.openTodos()) ?? []
+            }
+            else {
+                content.notes[filter] = (try? await store.search(text, in: filter)) ?? []
+            }
         }
-        else {
-            self.list.show(notes: (try? await store.search(text, in: filter)) ?? [])
-        }
+        self.sidebar.show(content)
     }
 
     // MARK: - Actions
@@ -129,38 +213,48 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSToolbar
         self.onNewNote(context)
     }
 
+    /// Shows the active note's whole source, or the note again (⌘.).
+    @objc internal func toggleSource(_ sender: Any?) -> Void {
+        self.editor?.toggleSource()
+    }
+
+    /// Show Source needs a note, and reads Hide Source while the source shows.
+    internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(self.toggleSource(_:)) else {
+            return true
+        }
+        let isShowingSource = self.editor?.isShowingSource == true
+        menuItem.title = isShowingSource == true ? String(localized: "Hide Source") : String(localized: "Show Source")
+        return self.editor?.url != nil
+    }
+
+    @objc internal func newTab(_ sender: Any?) -> Void {
+        self.tabs.newTab()
+    }
+
+    /// Closes the active tab; without tabs, closes the window.
+    @objc internal func closeTab(_ sender: Any?) -> Void {
+        if self.tabs.editors.isEmpty == true {
+            self.window.performClose(sender)
+        }
+        else {
+            self.tabs.closeActiveTab()
+        }
+    }
+
+    @objc internal func selectNextTab(_ sender: Any?) -> Void {
+        self.tabs.activate(offset: 1)
+    }
+
+    @objc internal func selectPreviousTab(_ sender: Any?) -> Void {
+        self.tabs.activate(offset: -1)
+    }
+
     internal func controlTextDidChange(_ notification: Notification) {
         self.scheduleReload()
     }
 
     internal func windowWillClose(_ notification: Notification) {
         self.onClose()
-    }
-
-    // MARK: - Toolbar
-
-    internal func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        return [.toggleSidebar, .sidebarTrackingSeparator, .flexibleSpace, Self.newNoteItem, Self.searchItem]
-    }
-
-    internal func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        return self.toolbarDefaultItemIdentifiers(toolbar)
-    }
-
-    internal func toolbar(
-        _ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool
-    )
-        -> NSToolbarItem?
-    {
-        if itemIdentifier == Self.searchItem {
-            return self.search
-        }
-        let item = NSToolbarItem(itemIdentifier: itemIdentifier)
-        item.label = String(localized: "New Note")
-        item.toolTip = String(localized: "New Note")
-        item.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: item.label)
-        item.target = self
-        item.action = #selector(self.newNote(_:))
-        return item
     }
 }

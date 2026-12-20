@@ -27,7 +27,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
     private let screens: any ScreenLocating
     private var isSaving = false
 
-    internal init(preferences: Preferences, screens: any ScreenLocating, font: NSFont = ReadingFont.font(size: ReadingFont.inputSize)) {
+    internal init(preferences: Preferences, screens: any ScreenLocating, font: NSFont = NotesFontProvider.shared.readingFont(.standard, size: 20)) {
         self.preferences = preferences
         self.screens = screens
         super.init()

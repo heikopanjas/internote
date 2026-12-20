@@ -8,4 +8,6 @@ import Foundation
     func find(_ sender: Any?)
     func showMainWindow(_ sender: Any?)
     func showSettings(_ sender: Any?)
+    /// ⌘W in windows without tabs: the main window handles Close Tab itself, earlier in the responder chain.
+    func closeTab(_ sender: Any?)
 }

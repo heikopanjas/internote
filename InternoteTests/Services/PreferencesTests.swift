@@ -10,6 +10,19 @@ struct PreferencesTests {
         #expect(preferences.notesFolderBookmark == nil)
         #expect(preferences.defaultCaptureContext == "")
         #expect(preferences.lastCaptureContext == "")
+        #expect(preferences.typographySettings == .standard)
+    }
+
+    @Test func unknownTypographyValuesResetOnlyTheirChoice() {
+        let store = KeyValueStoreDouble(values: [
+            Preferences.Key.readingFont.rawValue: "comic-sans", Preferences.Key.textSize.rawValue: TextSize.large.rawValue,
+            Preferences.Key.hyphenation.rawValue: "no", Preferences.Key.ligatures.rawValue: false
+        ])
+        let settings = Preferences(store: store).typographySettings
+        #expect(settings.readingFont == .newYork)
+        #expect(settings.textSize == .large)
+        #expect(settings.hyphenation == true)
+        #expect(settings.ligatures == false)
     }
 
     @Test func valuesRoundTrip() {
@@ -18,6 +31,21 @@ struct PreferencesTests {
         preferences.notesFolderBookmark = Data([1, 2, 3])
         preferences.defaultCaptureContext = "Haushalt"
         preferences.lastCaptureContext = "Arbeit"
+        preferences.typographySettings = TypographySettingsViewControllerTests.changed
+        #expect(preferences.openNotes.isEmpty == true)
+        #expect(preferences.activeNote == 0)
+        #expect(preferences.mainWindowFrame == nil)
+        #expect(preferences.sourceSettings == SourceSettings.standard())
+        let source = SourceSettings(fontFamily: "Menlo", textSize: .large, lineSpacing: .loose, paragraphSpacing: .compact, characterSpacing: .tight)
+        preferences.sourceSettings = source
+        #expect(preferences.sourceSettings == source)
+        preferences.openNotes = ["a.org", "sub/b.org"]
+        preferences.activeNote = 1
+        preferences.mainWindowFrame = "100 100 800 600 0 0 1440 900 "
+        #expect(preferences.openNotes == ["a.org", "sub/b.org"])
+        #expect(preferences.activeNote == 1)
+        #expect(preferences.mainWindowFrame == "100 100 800 600 0 0 1440 900 ")
+        #expect(preferences.typographySettings == TypographySettingsViewControllerTests.changed)
         #expect(preferences.lastCaptureContext == "Arbeit")
         #expect(preferences.notesFolderBookmark == Data([1, 2, 3]))
         #expect(preferences.defaultCaptureContext == "Haushalt")

@@ -10,6 +10,17 @@ struct CaptureDraftTests {
         #expect(draft.isEmpty == false)
     }
 
+    @Test func lineSeparatorsFromShiftReturnBecomeNewlines() {
+        let draft = CaptureDraft(text: "Titel\u{2028}\u{2028}Text\u{2029}mehr")
+        #expect(draft.title == "Titel")
+        #expect(draft.body == "Text\nmehr")
+    }
+
+    @Test func checkboxesTypedWithOptionHeldAreCheckboxes() {
+        let draft = CaptureDraft(text: "Einkauf\n- [ ]\u{00A0}Milch")
+        #expect(draft.body == "- [ ] Milch")
+    }
+
     @Test func singleLineHasNoBody() {
         let draft = CaptureDraft(text: "Only a title")
         #expect(draft.title == "Only a title")

@@ -3,6 +3,7 @@ import IntertextCore
 import IntertextEditor
 import IntertextHost
 import IntertextIndex
+import IntertextText
 import IntertextWorkspace
 
 /// The Intertext host for one notes folder: it owns the `LiveWorkspace`, reads and writes the org files, follows the folder with
@@ -241,14 +242,33 @@ internal final class NotesLibrary {
         await self.save(url)
     }
 
-    /// Runs an editor command. Before the first edit of a note without an ID, the note gets its `:ID:`.
+    /// Runs an editor command. Before the first command that changes the text of a note without an ID, the note gets its
+    /// `:ID:`; selection and movement don't count, so a selection computed from the text before the ID still lands right.
     internal func perform(_ command: EditCommand, in view: ViewID) throws(EditError) -> [DocumentChange] {
         guard let url = self.live.session.views[view]?.document else {
             throw EditError.unknownView(view)
         }
-        let changes = self.insertID(into: url) + (try self.live.perform(command, in: view))
+        let changes = (Self.changesText(command) == true ? self.insertID(into: url) : []) + (try self.live.perform(command, in: view))
         self.didEdit(url)
         return changes
+    }
+
+    /// Replaces a range of an open note's source with `text`, as the editor's text view changed it. Before the first change of
+    /// a note without an ID, the note gets its `:ID:`; `range` is in the text before that, and the ID goes before it, into the
+    /// header. A range the text doesn't have changes nothing but the ID.
+    /// - Returns: The changes: the ID's, then the replacement's.
+    internal func replace(_ range: Range<Int>, with text: String, in url: URL) -> [DocumentChange] {
+        let url = url.standardizedFileURL
+        let ids = self.insertID(into: url)
+        let shift = ids.flatMap(\.replacements).reduce(0) { $0 + $1.text.utf8.count - $1.range.count }
+        let replacement = TextReplacement(range: (range.lowerBound + shift) ..< (range.upperBound + shift), text: text)
+        guard let document = self.live.session.documents[url],
+            let changes = try? self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: [replacement])])
+        else {
+            return ids
+        }
+        self.didEdit(url)
+        return ids + changes
     }
 
     /// Settles a conflict between unsaved edits and the file on disk. Keeping the edits saves them over the file right away.
@@ -258,6 +278,16 @@ internal final class NotesLibrary {
             await self.save(url)
         }
         return changes
+    }
+
+    /// Whether a command can change the note's text.
+    private static func changesText(_ command: EditCommand) -> Bool {
+        switch command {
+            case .select, .selectAll, .move, .endUndoGroup, .commitComposition, .cancelComposition:
+                return false
+            default:
+                return true
+        }
     }
 
     private func insertID(into url: URL) -> [DocumentChange] {

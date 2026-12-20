@@ -22,18 +22,27 @@ struct MainMenuTests {
     }
 
     @Test func menusAreInTheStandardOrder() {
-        #expect(self.host.mainMenu?.items.map(\.title) == ["Internote", "File", "Edit", "Window"])
+        #expect(self.host.mainMenu?.items.map(\.title) == ["Internote", "File", "Edit", "View", "Window"])
         #expect(self.host.windowsMenu?.title == "Window")
     }
 
     @Test(arguments: [
-        ("Settings…", ","), ("New Note", "n"), ("Save", "s"), ("Find…", "f"), ("Notes", "0"), ("Quit Internote", "q"), ("Close", "w"), ("Copy", "c"),
-        ("Paste", "v"), ("Select All", "a"), ("Undo", "z"), ("Minimize", "m")
+        ("Settings…", ","), ("New Note", "n"), ("Save", "s"), ("Find…", "f"), ("Notes", "0"), ("Quit Internote", "q"), ("Close Tab", "w"),
+        ("New Tab", "t"), ("Show Source", "."), ("Copy", "c"), ("Paste", "v"), ("Select All", "a"), ("Undo", "z"), ("Minimize", "m")
     ])
     func itemHasItsKeyEquivalent(title: String, key: String) throws {
         let item = try #require(self.item(title))
         #expect(item.keyEquivalent == key)
         #expect(item.keyEquivalentModifierMask == [.command])
+    }
+
+    @Test func tabsHaveTheirShortcuts() throws {
+        #expect(try #require(self.item("Close Window")).keyEquivalentModifierMask == [.command, .shift])
+        #expect(try #require(self.item("Close Window")).action == #selector(NSWindow.performClose(_:)))
+        #expect(try #require(self.item("Close Tab")).action == #selector(AppMenuActions.closeTab(_:)))
+        #expect(try #require(self.item("Close Tab")).target == nil)
+        #expect(try #require(self.item("Show Next Tab")).keyEquivalentModifierMask == [.control])
+        #expect(try #require(self.item("Show Previous Tab")).keyEquivalentModifierMask == [.control, .shift])
     }
 
     @Test func pasteAndMatchStyleUsesOptionShiftCommandV() throws {

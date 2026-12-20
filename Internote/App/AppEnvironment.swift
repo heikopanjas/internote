@@ -12,6 +12,7 @@ internal struct AppEnvironment {
     internal let shortcuts: ShortcutRegistry
     internal let screens: any ScreenLocating
     internal let recycler: any Recycling
+    internal let urlOpener: any URLOpening
     /// The current time, for new notes' names and `:CREATED:`.
     internal let now: () -> Date
     /// New notes' IDs: lowercase UUIDs.
@@ -21,7 +22,7 @@ internal struct AppEnvironment {
         let application = NSApplication.shared
         return AppEnvironment(
             preferences: Preferences(store: UserDefaults.standard), application: application, menuHost: application, terminator: application,
-            folderChooser: .live, library: .live, shortcuts: .live, screens: SystemScreenLocator(), recycler: NSWorkspace.shared, now: Date.init,
+            folderChooser: .live, library: .live, shortcuts: .live, screens: SystemScreenLocator(), recycler: NSWorkspace.shared, urlOpener: NSWorkspace.shared, now: Date.init,
             makeID: { UUID().uuidString.lowercased() })
     }
 }

@@ -36,7 +36,7 @@ The org files are the only source of truth. Everything else, SQLite included, ca
 | Document engine | Intertext, used through `LiveWorkspace` (`IntertextHost`) | Parsing, IDs, links, editing, undo, presentation, conflicts, and recovery already exist and are tested |
 | Role of the app | Intertext host: disk I/O, FSEvents, rendering, SQLite | Intertext never touches the disk by design; the host contract says what the app owns |
 | UI toolkit | AppKit only, no SwiftUI | Same as Interdict; TextKit 2 needs AppKit anyway |
-| Editor | `NSTextView` on TextKit 2, rendering Intertext’s `PresentationSnapshot` | Intertext maps every rendered run back to source bytes |
+| Editor | `NSTextView` on TextKit 2 holding the note’s source, styled from Intertext’s `PresentationSnapshot` | Native editing behaves like any Mac text view; Intertext maps every run back to source bytes for styling (changed 2026-12-20, see B6) |
 | Global hotkey | `KeyboardShortcuts` 3.1.0 (sindresorhus) | Same package and settings recorder as Interdict |
 | SQLite access | System `libsqlite3` through a small Swift wrapper, no GRDB | Minimal dependencies; FTS5 ships with macOS |
 | Typography | Interdict’s `TypographySettings`, mapped onto a Intertext `Theme` | One reading experience across both apps |
@@ -271,11 +271,12 @@ Acceptance: from any app, including one in full screen, hotkey, typing, and ⌘�
 
 ### B5: Main window
 
-- [ ] `NSSplitViewController` with three panes: sidebar, note list, editor
-- [ ] Sidebar: source-list `NSOutlineView` with Library (All Notes, Inbox, Open TODOs), Contexts, and Tags, each with a count
-- [ ] Note list: view-based `NSTableView`; each row shows title, snippet or first body line, context, tags, checklist progress such as `2/3`, and relative date
-- [ ] Open TODOs: rows are the open checklist items themselves, grouped by note, each with a working checkbox that calls `toggleCheckbox` through `LiveWorkspace.changeSet(for:)` (call `updateIndex()` first when the note has unsaved edits). This is the shopping-list view
-- [ ] Toolbar: `NSSearchToolbarItem` searching within the sidebar selection, and a New Note button that opens the capture panel with the current context filled in
+Changed on 2026-12-20: two columns instead of three, with the notes in the sidebar tree and a title bar across the whole window.
+
+- [x] `NSSplitViewController` with two panes: sidebar and editor; the title bar and toolbar span the whole window
+- [x] Sidebar: source-list `NSOutlineView` with Library (All Notes, Inbox, Open TODOs), Contexts, and Tags, each with a count and its notes behind a disclosure triangle
+- [x] Open TODOs: holds the notes with open items, and under each note the open checklist items themselves, each with a working checkbox that calls `toggleCheckbox` through `LiveWorkspace.changeSet(for:)` (call `updateIndex()` first when the note has unsaved edits). This is the shopping-list view
+- [x] Title bar (changed 2026-12-20): drawn by the app to match Rex, with the sidebar symbol and the tabs; New Note is in the File menu; the search field sits at the top of the sidebar and narrows every entry
 - [ ] Delete moves the file to the Trash with `NSWorkspace.recycle`
 
 Acceptance: ticking an item in Open TODOs changes exactly the checkbox bytes and its parents and cookies in the file, and the item leaves the list; Emacs shows the change on revert.
@@ -284,13 +285,18 @@ Acceptance: ticking an item in Open TODOs changes exactly the checkbox bytes and
 
 Read Intertext’s `Docs/editor_foundation_handoff.md` first: it records the TextKit findings for frontend authors.
 
-- [ ] An `NSTextView` subclass on TextKit 2 shows the `PresentationSnapshot` of the selected note, built block by block into `NSTextContentStorage` with the attributes from “Typography”
-- [ ] Input goes through Intertext, not through `NSTextStorage`: override `insertText(_:replacementRange:)`, `setMarkedText`, `unmarkText`, and `doCommand(by:)`; map selections with `sourceOffset(at:affinity:)` and `position(forSource:affinity:)`; run `EditCommand`s on the note’s `ViewID`; feed the returned `DocumentChange`s to `DocumentAnalyzer.update(_:to:through:)`; replace only the block ranges the `PresentationUpdate` reports
-- [ ] Undo and redo use Intertext’s history: ⌘Z and ⇧⌘Z send its undo and redo commands; `allowsUndo` is off
-- [ ] Checkboxes: an `NSTextAttachment` with the SF Symbols `square`, `checkmark.square`, or `minus.square` before each checkbox item; a click calls `toggleCheckbox`; checked items use `secondaryLabelColor`
-- [ ] Headings: a `TODO` keyword in the accent color, `DONE` in `secondaryLabelColor`, tags right-aligned in the interface font
+Changed on 2026-12-20: the first version rendered the presentation and routed input through Intertext commands, as planned here. Hidden markup and blank lines without a block of their own broke ordinary editing (Return, several new lines, caret placement), so the editor now holds the note’s source and edits it natively.
+
+- [x] An `NSTextView` subclass on TextKit 2 holds the note’s source from the body on; the header (property drawer and `#+` lines at the top) stays hidden
+- [x] AppKit does all editing; every change of characters goes to Intertext as the same source replacement, and the returned `DocumentChange`s feed `DocumentAnalyzer.update(_:to:through:)`, which restyles only the replaced blocks
+- [x] Styling comes from the `PresentationSnapshot` and “Typography”: blocks and runs get their styles, markup stays visible but dimmed
+- [x] Undo and redo are the text view’s, with one undo manager per open note
+- [x] Checkboxes: the `[ ]` text is a link; a click calls `toggleCheckbox`; checked items use `secondaryLabelColor`
+- [x] Headings: a `TODO` keyword in the accent color, `DONE` in `secondaryLabelColor`; tags stay as dimmed source text
 - [ ] Links: `id:` links open that note; web links open in the default browser
 - [ ] The conflict banner from B2 sits above the text
+- [x] Tabs (added 2026-12-20): several notes open at once, one tab each, in a Rex-style compact title bar
+- [x] Source view (added 2026-12-20): ⌘. shows the whole source, header included, in a monospaced font chosen in Settings › Source (Triplicate A Code by default where installed); that's where the title changes
 
 Acceptance: a keystroke in a 100 KiB note updates the view within 16 ms; German dead keys and Japanese input work; undo restores the exact bytes; opening and closing a note without edits leaves the file byte for byte unchanged.
 

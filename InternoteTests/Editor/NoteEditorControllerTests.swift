@@ -1,0 +1,369 @@
+import AppKit
+import IntertextCore
+import Testing
+
+@testable import Internote
+
+@MainActor
+struct NoteEditorControllerTests {
+    static let none = NSRange(location: NSNotFound, length: 0)
+    static let header = ":PROPERTIES:\n:ID:       x\n:END:\n#+TITLE: Einkauf\n\n"
+
+    let notes: NoteFolder
+    let recovery: TemporaryFolder
+    let library: NotesLibrary
+    let editor = NoteEditorController()
+    let guardian = TextKit1Guard()
+
+    init() throws {
+        self.notes = try NoteFolder()
+        self.recovery = try TemporaryFolder()
+        self.library = NotesLibrary(folder: self.notes.url, configuration: .testing(recovery: self.recovery.url))
+        self.editor.library = self.library
+        self.library.onEvent = self.editor.handle
+    }
+
+    @discardableResult
+    func open(_ source: String, path: String = "a.org") async throws -> URL {
+        let url = try self.notes.write(path, source)
+        await self.library.scan()
+        await self.editor.show(url).value
+        return url
+    }
+
+    var shown: String {
+        return self.editor.textView.string
+    }
+
+    func session(_ url: URL) -> String {
+        return self.library.live.session.documents[url]?.text.string ?? ""
+    }
+
+    /// Puts the caret right after `marker` in the shown text.
+    func caret(after marker: String) throws {
+        let range = (self.shown as NSString).range(of: marker)
+        try #require(range.location != NSNotFound)
+        self.editor.textView.setSelectedRange(NSRange(location: range.upperBound, length: 0))
+    }
+
+    func type(_ text: String) {
+        self.editor.textView.insertText(text, replacementRange: Self.none)
+    }
+
+    func newline() {
+        self.editor.textView.insertNewline(nil)
+    }
+
+    @Test func showsTheBodyAndHidesTheHeader() async throws {
+        let source = Self.header + "* Liste\n- [ ] Milch\n"
+        let url = try await self.open(source)
+        #expect(self.shown == "* Liste\n- [ ] Milch\n")
+        #expect(self.editor.bodyStart == Self.header.utf8.count)
+        #expect(self.editor.placeholder.isHidden == true)
+        #expect(self.editor.textView.isEditable == true)
+        #expect(self.editor.url == url)
+        #expect(self.editor.textView.selectedRange() == NSRange(location: 0, length: 0))
+        await self.editor.show(nil).value
+        #expect(self.shown == "")
+        #expect(self.editor.placeholder.isHidden == false)
+        #expect(self.editor.textView.isEditable == false)
+        #expect(try self.notes.read("a.org") == source)
+        #expect(self.guardian.fallbackCount == 0)
+        #expect(NoteEditorController(coder: NSCoder()) == nil)
+    }
+
+    @Test func typingChangesTheSourceAndUndoTakesItBack() async throws {
+        let url = try await self.open("Hallo\n")
+        try self.caret(after: "Hallo")
+        self.type(" Welt")
+        #expect(self.session(url).hasPrefix(":PROPERTIES:\n:ID:") == true)
+        #expect(self.session(url).hasSuffix(":END:\nHallo Welt\n") == true)
+        #expect(self.shown == "Hallo Welt\n")
+        #expect(self.editor.bodyStart == self.session(url).utf8.count - "Hallo Welt\n".utf8.count)
+        #expect(self.editor.noteUndoManager.canUndo == true)
+        self.editor.noteUndoManager.undo()
+        #expect(self.shown == "Hallo\n")
+        #expect(self.session(url).hasSuffix(":END:\nHallo\n") == true)
+        self.editor.noteUndoManager.redo()
+        #expect(self.session(url).hasSuffix(":END:\nHallo Welt\n") == true)
+    }
+
+    @Test func returnInsertsAsManyLinesAsPressedAnywhere() async throws {
+        let url = try await self.open(Self.header + "Eins\nZwei\n")
+        try self.caret(after: "Eins\n")
+        self.newline()
+        self.newline()
+        self.newline()
+        #expect(self.shown == "Eins\n\n\n\nZwei\n")
+        #expect(self.session(url) == Self.header + "Eins\n\n\n\nZwei\n")
+        #expect(self.editor.textView.selectedRange() == NSRange(location: 8, length: 0))
+        self.editor.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        self.newline()
+        #expect(self.editor.textView.selectedRange() == NSRange(location: 1, length: 0))
+        self.editor.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        self.type("Null")
+        #expect(self.session(url) == Self.header + "Null\nEins\n\n\n\nZwei\n")
+        self.editor.textView.insertLineBreak(nil)
+        #expect(self.session(url) == Self.header + "Null\n\nEins\n\n\n\nZwei\n")
+    }
+
+    @Test func returnContinuesListsAndEndsThemInAnEmptyItem() async throws {
+        let url = try await self.open(Self.header + "- [ ] Milch\n1. eins\n  * tief\n* Kopf\n")
+        try self.caret(after: "Milch")
+        self.newline()
+        self.type("Brot")
+        #expect(self.session(url).contains("- [ ] Milch\n- [ ] Brot\n") == true)
+        try self.caret(after: "eins")
+        self.newline()
+        #expect(self.session(url).contains("1. eins\n2. \n") == true)
+        self.newline()
+        #expect(self.session(url).contains("1. eins\n\n  * tief") == true)
+        try self.caret(after: "tief")
+        self.newline()
+        #expect(self.session(url).contains("  * tief\n  * \n") == true)
+        try self.caret(after: "Kopf")
+        self.newline()
+        #expect(self.session(url).hasSuffix("* Kopf\n\n") == true)
+        let range = (self.shown as NSString).range(of: "Brot")
+        self.editor.textView.setSelectedRange(range)
+        #expect(self.editor.continueList() == false)
+    }
+
+    @Test func compositionsAreTextLikeAnyOther() async throws {
+        let url = try await self.open("Text\n")
+        try self.caret(after: "Text")
+        self.editor.textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: Self.none)
+        #expect(self.editor.textView.hasMarkedText() == true)
+        #expect(self.session(url).hasSuffix("Text´\n") == true)
+        self.type("é")
+        #expect(self.editor.textView.hasMarkedText() == false)
+        #expect(self.session(url).hasSuffix("Texté\n") == true)
+        #expect(self.shown == "Texté\n")
+    }
+
+    @Test func aHeaderWithoutAFinalNewlineGetsOneBeforeTheBody() async throws {
+        let url = try await self.open("#+TITLE: Leer")
+        #expect(self.shown == "")
+        self.type("Hallo")
+        self.type(" Welt")
+        #expect(self.session(url).hasSuffix("#+TITLE: Leer\nHallo Welt") == true)
+        #expect(self.shown == "Hallo Welt")
+    }
+
+    @Test func clickingACheckboxTicksItAndUndoUnticksIt() async throws {
+        let url = try await self.open(Self.header + "- [ ] Milch\n")
+        let link = try #require(self.editor.textView.attributedString().attribute(.link, at: 3, effectiveRange: nil) as? String)
+        #expect(link == NoteStyler.checkboxLink)
+        #expect(self.editor.textView(self.editor.textView, clickedOnLink: link, at: 3) == true)
+        #expect(await waitUntil { self.shown == "- [X] Milch\n" })
+        #expect(try self.notes.read("a.org").contains("- [X] Milch") == true)
+        #expect((self.editor.textView.attributedString().attribute(.foregroundColor, at: 7, effectiveRange: nil) as? NSColor) == .secondaryLabelColor)
+        self.editor.noteUndoManager.undo()
+        #expect(self.shown == "- [ ] Milch\n")
+        #expect(self.session(url) == Self.header + "- [ ] Milch\n")
+    }
+
+    @Test func changesFromDiskAndConflictsReachThePane() async throws {
+        let url = try await self.open("Alt\n")
+        try self.notes.write("a.org", "Alt\nNeu\n")
+        await self.library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        #expect(self.shown == "Alt\nNeu\n")
+        try self.notes.write("a.org", "Neu\n")
+        await self.library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        #expect(self.shown == "Neu\n")
+        try self.caret(after: "Neu")
+        self.type("!")
+        try self.notes.write("a.org", "Von Emacs\n")
+        await self.library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        #expect(self.editor.banner.isHidden == false)
+        self.editor.banner.onResolve(false)
+        #expect(await waitUntil { self.shown == "Von Emacs\n" && self.editor.banner.isHidden == true })
+        try self.caret(after: "Emacs")
+        self.type("?")
+        try self.notes.write("a.org", "Wieder\n")
+        await self.library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        self.editor.banner.onResolve(true)
+        #expect(await waitUntil { (try? self.notes.read("a.org"))?.contains("Von Emacs?") == true })
+        #expect(self.shown == "Von Emacs?\n")
+    }
+
+    @Test func changesTheTextDidntFollowYetAreShownBeforeTheNextEdit() async throws {
+        let url = try await self.open("Eins\n")
+        let view = try #require(self.editor.sessionView)
+        _ = try self.library.perform(.move(.documentEnd, extending: false), in: view)
+        _ = try self.library.perform(.type("A"), in: view)
+        try self.caret(after: "Eins")
+        self.type("x")
+        #expect(await waitUntil { self.shown == "Eins\nA" })
+        #expect(self.session(url).hasSuffix("Eins\nA") == true)
+        self.editor.handle(.indexed(url))
+        self.editor.handle(.removed(URL(filePath: "/elsewhere.org")))
+        #expect(self.shown == "Eins\nA")
+    }
+
+    @Test func commandPeriodShowsTheWholeSourceWhereTheTitleCanChange() async throws {
+        let url = try await self.open(Self.header + "Text\n")
+        try self.caret(after: "Te")
+        self.editor.toggleSource()
+        #expect(self.editor.isShowingSource == true)
+        #expect(self.shown == Self.header + "Text\n")
+        #expect(self.editor.bodyStart == 0)
+        #expect(self.editor.textView.selectedRange() == NSRange(location: Self.header.utf16.count + 2, length: 0))
+        let font = self.editor.textView.attributedString().attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        #expect(font?.isFixedPitch == true)
+        let title = (self.shown as NSString).range(of: "Einkauf")
+        self.editor.textView.setSelectedRange(NSRange(location: title.upperBound, length: 0))
+        self.type("sliste")
+        #expect(self.session(url).contains("#+TITLE: Einkaufsliste\n") == true)
+        #expect(self.editor.noteTitle == "Einkaufsliste")
+        self.editor.toggleSource()
+        #expect(self.editor.isShowingSource == false)
+        #expect(self.shown == "Text\n")
+        // A caret in the hidden header lands at the start of the body.
+        #expect(self.editor.textView.selectedRange() == NSRange(location: 0, length: 0))
+        self.editor.toggleSource()
+        self.editor.textView.setSelectedRange(NSRange(location: (self.shown as NSString).length, length: 0))
+        self.editor.toggleSource()
+        #expect(self.editor.textView.selectedRange() == NSRange(location: 5, length: 0))
+    }
+
+    @Test func theFirstEditOfANoteShowsItsNewIDInTheSource() async throws {
+        let url = try await self.open("#+TITLE: Neu\n\nText\n")
+        self.editor.toggleSource()
+        self.editor.textView.setSelectedRange(NSRange(location: 12, length: 0))
+        self.type("e")
+        #expect(self.session(url).hasPrefix(":PROPERTIES:\n:ID:") == true)
+        #expect(await waitUntil { self.shown == self.session(url) })
+        #expect(self.shown.contains("#+TITLE: Neue\n") == true)
+    }
+
+    @Test func sourceSettingsRestyleTheSourceOnly() async throws {
+        try await self.open("Text\n")
+        let settings = SourceSettings(fontFamily: "Menlo", textSize: .large, lineSpacing: .loose)
+        self.editor.apply(source: settings)
+        let normal = self.editor.textView.attributedString().attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        #expect(normal?.familyName != "Menlo")
+        self.editor.toggleSource()
+        let source = self.editor.textView.attributedString().attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        #expect(source?.familyName == "Menlo")
+        self.editor.apply(source: SourceSettings(fontFamily: "Menlo", textSize: .small))
+        let smaller = self.editor.textView.attributedString().attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        #expect((smaller?.pointSize ?? 0) < (source?.pointSize ?? 0))
+        await self.editor.show(nil).value
+        #expect(self.editor.isShowingSource == false)
+        self.editor.toggleSource()
+        #expect(self.editor.isShowingSource == false)
+    }
+
+    @Test func markersShowOnTheCaretsParagraphOnly() async throws {
+        try await self.open("Eins /zwei/\n\nDrei /vier/\n")
+        func isVisible(_ marker: String) -> Bool {
+            let location = (self.shown as NSString).range(of: marker).location
+            return self.editor.textView.attributedString().attribute(.foregroundColor, at: location, effectiveRange: nil) as? NSColor != .clear
+        }
+        #expect(isVisible("/zwei") == true)
+        #expect(isVisible("/vier") == false)
+        try self.caret(after: "Drei ")
+        #expect(isVisible("/zwei") == false)
+        #expect(isVisible("/vier") == true)
+        // Typing restyles the line and keeps its markers shown.
+        self.type("x")
+        #expect(isVisible("/vier") == true)
+        #expect(self.editor.revealedRange == (self.shown as NSString).paragraphRange(for: self.editor.textView.selectedRange()))
+        // A composition goes through the restyling too.
+        self.editor.textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: Self.none)
+        self.editor.textView.setMarkedText("´´", selectedRange: NSRange(location: 2, length: 0), replacementRange: Self.none)
+        self.type("é")
+        #expect(self.shown.contains("Drei xé") == true)
+        // The source shows every marker as it is.
+        self.editor.toggleSource()
+        self.editor.revealMarkers()
+        #expect(isVisible("/zwei") == true)
+    }
+
+    @Test func differencesKeepSurrogatePairsWhole() {
+        let same = NoteEditorController.difference(from: "abc", to: "abc")
+        #expect(same.range == NSRange(location: 3, length: 0))
+        #expect(same.replacement == "")
+        let middle = NoteEditorController.difference(from: "a😀b", to: "a😃b")
+        #expect(middle.range == NSRange(location: 1, length: 2))
+        #expect(middle.replacement == "😃")
+        let lead = NoteEditorController.difference(from: "😀", to: "🈀")
+        #expect(lead.range == NSRange(location: 0, length: 2))
+        #expect(lead.replacement == "🈀")
+        let grown = NoteEditorController.difference(from: "ab", to: "axb")
+        #expect(grown.range == NSRange(location: 1, length: 0))
+        #expect(grown.replacement == "x")
+    }
+
+    @Test func typographyChangesRestyleTheNote() async throws {
+        try await self.open("Text\n")
+        var settings = TypographySettings()
+        settings.textSize = .extraLarge
+        self.editor.apply(settings)
+        let font = self.editor.textView.attributedString().attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        #expect(abs((font?.pointSize ?? 0) - 15 * 1.3) < 0.001)
+    }
+
+    @Test func linksOpenThroughTheOwner() async throws {
+        var opened: [String] = []
+        self.editor.onOpenLink = { opened.append($0) }
+        #expect(self.editor.textView(self.editor.textView, clickedOnLink: "id:abc", at: 0) == true)
+        _ = self.editor.textView(self.editor.textView, clickedOnLink: URL(string: "https://example.com") as Any, at: 0)
+        _ = self.editor.textView(self.editor.textView, clickedOnLink: 7, at: 0)
+        #expect(opened == ["id:abc", "https://example.com", ""])
+    }
+
+    @Test func askingForTheShownNoteAgainKeepsItOpen() async throws {
+        let url = try await self.open("Eins\n")
+        let view = self.editor.sessionView
+        try self.caret(after: "Eins")
+        self.type("!")
+        await self.editor.show(url).value
+        await self.editor.show(url.appending(path: "../a.org")).value
+        #expect(self.editor.sessionView == view)
+        #expect(self.editor.noteUndoManager.canUndo == true)
+        #expect(self.editor.undoManager(for: self.editor.textView) === self.editor.noteUndoManager)
+    }
+
+    @Test func transclusionsShowTheirSourceLine() async throws {
+        try await self.open("Vorher\n#+TRANSCLUDE: [[id:x]]\n")
+        #expect(self.shown == "Vorher\n#+TRANSCLUDE: [[id:x]]\n")
+        let editor = NoteEditorController(transclusions: { _ in [.paragraph(Paragraph(inlines: [.text("geliehen")]))] })
+        editor.library = self.library
+        await editor.show(self.notes.url("a.org")).value
+        #expect(editor.textView.string == "Vorher\n#+TRANSCLUDE: [[id:x]]\n")
+    }
+
+    @Test func missingNotesDontOpen() async {
+        await self.editor.show(self.notes.url("missing.org")).value
+        #expect(self.editor.url == nil)
+        #expect(self.editor.placeholder.isHidden == false)
+    }
+
+    @Test func nothingHappensWithoutANote() throws {
+        let editor = NoteEditorController()
+        _ = editor.view
+        editor.toggleCheckbox(at: 0)
+        editor.banner.onResolve(true)
+        editor.apply(.standard)
+        editor.followSource()
+        let storage = try #require(editor.textView.textStorage)
+        editor.textStorage(storage, didProcessEditing: .editedCharacters, range: NSRange(location: 0, length: 0), changeInLength: 0)
+        editor.textStorage(storage, didProcessEditing: .editedAttributes, range: NSRange(location: 0, length: 0), changeInLength: 0)
+        #expect(editor.continueList() == false)
+        #expect(editor.textView.string == "")
+    }
+
+    @Test func aKeystrokeInAHundredKilobyteNoteTakesUnderAFrame() async throws {
+        let paragraph = "Ein Absatz mit genug Text, um die Zeile zu füllen, und noch etwas mehr dazu.\n\n"
+        let source = Self.header + String(repeating: paragraph, count: 100 * 1_024 / paragraph.utf8.count)
+        try await self.open(source)
+        self.editor.textView.setSelectedRange(NSRange(location: self.shown.utf16.count / 2, length: 0))
+        self.type("a")
+        let duration = ContinuousClock().measure {
+            self.type("b")
+        }
+        #expect(duration < .milliseconds(16))
+    }
+}

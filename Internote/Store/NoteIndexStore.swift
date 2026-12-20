@@ -189,6 +189,11 @@ internal actor NoteIndexStore {
         }
     }
 
+    /// The path of the note with this org `:ID:`, for `id:` links.
+    internal func path(forID id: String) throws -> String? {
+        return try self.open().query("SELECT path FROM notes WHERE id = ? COLLATE NOCASE ORDER BY path LIMIT 1", [.text(id)]) { $0.text(0) }.first
+    }
+
     private static func summary(_ row: SQLiteRow) -> NoteSummary {
         return NoteSummary(
             path: row.text(0), title: row.text(1), context: row.optionalText(2),

@@ -1,0 +1,515 @@
+import AppKit
+import IntertextCore
+import IntertextEditor
+import IntertextPresentation
+import IntertextStyle
+import IntertextText
+
+/// The note pane: shows the selected note's source in a TextKit 2 text view, styled with Intertext's presentation, and lets
+/// the text view edit it natively.
+///
+/// The text is the note's source from its body on; the header before it (`NoteHeader`) stays hidden. Every change to the
+/// text, typed, pasted, dropped, corrected, composed, or undone, reaches the text storage's delegate and goes to the library
+/// as the same replacement of the source, so Intertext saves, journals, and indexes it. The presentation is then updated
+/// incrementally and only the changed blocks are restyled; analysis runs on the main actor, since an incremental update takes
+/// about a millisecond. Changes from elsewhere, such as Emacs or a ticked checkbox, replace the part of the text that differs,
+/// as an edit the user can undo. Each open note has its own undo manager.
+@MainActor
+internal final class NoteEditorController: NSViewController, NSTextViewDelegate, @preconcurrency NSTextStorageDelegate {
+    internal let textView = NoteTextView(frame: .zero)
+    internal let banner = ConflictBannerView()
+    internal let placeholder = NSTextField(labelWithString: String(localized: "No Note Selected"))
+    /// The library the notes live in; set by the app when a notes folder opens.
+    internal weak var library: NotesLibrary?
+    /// Opens a link's destination, such as an `id:` link to another note or a web address.
+    internal var onOpenLink: (String) -> Void = { _ in }
+    internal private(set) var url: URL?
+    internal private(set) var sessionView: ViewID?
+    internal private(set) var snapshot: PresentationSnapshot?
+    /// Where the text starts in the note's source, as a UTF-8 offset; the header before it is hidden.
+    internal private(set) var bodyStart = 0
+    /// The source revision the text shows.
+    internal private(set) var revision: SourceRevision?
+    /// The latest switch between notes; switches run one after the other.
+    internal private(set) var switchTask: Task<Void, Never>?
+    /// The open note's undo history.
+    internal private(set) var noteUndoManager = UndoManager()
+    /// Whether the text shows the note's whole source, header included, in the source font (⌘.).
+    internal private(set) var isShowingSource = false
+    /// The look of the source.
+    internal var sourceSettings = SourceSettings(fontFamily: SourceSettings.systemMono)
+    /// The note the latest switch shows, or is about to; asking for it again changes nothing.
+    internal private(set) var requestedURL: URL?
+    private var tracker: PresentationTracker?
+    private var analyzer: DocumentAnalyzer
+    private var styler: NoteStyler
+    /// Set while the editor changes the text itself to follow the source, so the change isn't sent back.
+    private var isFollowingSource = false
+    /// The paragraph whose hidden emphasis markers show, where the caret is.
+    internal private(set) var revealedRange: NSRange?
+    private let transclusions: @Sendable (TransclusionBlock) -> [Block]
+
+    /// `transclusions` gives the content a transclusion shows; none by default.
+    internal init(settings: TypographySettings = .standard, transclusions: @escaping @Sendable (TransclusionBlock) -> [Block] = { _ in [] }) {
+        let theme = NotesTheme.make(from: settings)
+        self.transclusions = transclusions
+        self.analyzer = DocumentAnalyzer(theme: theme, transclusions: transclusions)
+        self.styler = NoteStyler(theme: theme)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    internal required init?(coder: NSCoder) {
+        return nil
+    }
+
+    override internal func loadView() {
+        self.textView.editor = self
+        self.textView.delegate = self
+        self.textView.textStorage?.delegate = self
+        self.textView.isRichText = false
+        self.textView.allowsUndo = true
+        self.textView.importsGraphics = false
+        self.textView.isAutomaticQuoteSubstitutionEnabled = false
+        self.textView.isAutomaticDashSubstitutionEnabled = false
+        self.textView.isAutomaticTextReplacementEnabled = false
+        self.textView.isAutomaticSpellingCorrectionEnabled = false
+        self.textView.textContainerInset = NSSize(width: 24, height: 20)
+        // Links and checkboxes bring their own look from the styler; the text view only adds the pointing hand.
+        self.textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+        self.textView.isVerticallyResizable = true
+        self.textView.autoresizingMask = [.width]
+        let scrollView = NSScrollView()
+        scrollView.documentView = self.textView
+        scrollView.hasVerticalScroller = true
+        self.placeholder.textColor = .secondaryLabelColor
+        self.placeholder.alignment = .center
+        self.banner.onResolve = { [weak self] keepingEdits in
+            self?.resolveConflict(keepingEdits: keepingEdits)
+        }
+        let stack = NSStackView(views: [self.banner, scrollView])
+        stack.orientation = .vertical
+        stack.spacing = 0
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        self.placeholder.translatesAutoresizingMaskIntoConstraints = false
+        let view = NSView()
+        view.addSubview(stack)
+        view.addSubview(self.placeholder)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: view.topAnchor),
+            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            self.banner.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            self.placeholder.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            self.placeholder.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+        ])
+        self.view = view
+        self.showEmpty()
+    }
+
+    // MARK: - Notes
+
+    /// Shows the note at `url`, or nothing; the note shown before is closed, which saves it. Asking again for the note that is
+    /// shown, or about to be, changes nothing, so its caret, composition, and undo history stay.
+    @discardableResult
+    internal func show(_ url: URL?) -> Task<Void, Never> {
+        let url = url?.standardizedFileURL
+        if let current = self.switchTask, url == self.requestedURL {
+            return current
+        }
+        self.requestedURL = url
+        let previous = self.switchTask
+        let task = Task {
+            await previous?.value
+            await self.close()
+            if let url = url {
+                await self.open(url)
+            }
+        }
+        self.switchTask = task
+        return task
+    }
+
+    private func open(_ url: URL) async -> Void {
+        guard let library = self.library, let view = try? await library.openView(on: url), let document = library.live.session.documents[url.standardizedFileURL]
+        else {
+            return
+        }
+        self.url = url.standardizedFileURL
+        self.sessionView = view
+        self.noteUndoManager = UndoManager()
+        self.isShowingSource = false
+        let source = document.text.string
+        let shown = self.shown(source)
+        self.bodyStart = shown.bodyStart
+        self.following {
+            self.textView.textStorage?.setAttributedString(NSAttributedString(string: shown.text))
+        }
+        self.restyleAll()
+        self.textView.isEditable = true
+        self.placeholder.isHidden = true
+        self.banner.isHidden = library.live.conflict(in: url) == nil
+        self.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        self.textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
+    }
+
+    private func close() async -> Void {
+        let library = self.library
+        let view = self.sessionView
+        self.showEmpty()
+        if let view = view {
+            await library?.closeView(view)
+        }
+    }
+
+    private func showEmpty() -> Void {
+        _ = self.view
+        self.url = nil
+        self.sessionView = nil
+        self.snapshot = nil
+        self.tracker = nil
+        self.revision = nil
+        self.bodyStart = 0
+        self.isShowingSource = false
+        self.noteUndoManager = UndoManager()
+        self.following {
+            self.textView.textStorage?.setAttributedString(NSAttributedString())
+        }
+        self.textView.isEditable = false
+        self.banner.isHidden = true
+        self.placeholder.isHidden = false
+    }
+
+    /// The note's title for its tab: its `#+TITLE:`, else its file name; nil without a note.
+    internal var noteTitle: String? {
+        guard let url = self.requestedURL else {
+            return nil
+        }
+        return self.snapshot?.content.metadata.fields["title"] ?? url.deletingPathExtension().lastPathComponent
+    }
+
+    /// The text the editor shows of a source, and where it starts in the source: the body, or the whole source while it
+    /// shows the source.
+    private func shown(_ source: String) -> (text: String, bodyStart: Int) {
+        let bodyStart = self.isShowingSource == true ? 0 : NoteHeader.end(of: source)
+        return (String(decoding: source.utf8.dropFirst(bodyStart), as: UTF8.self), bodyStart)
+    }
+
+    /// Switches between the note and its whole source, header included, keeping the caret at the same place in the source
+    /// where the other view shows it. The text is replaced, so the undo history starts over.
+    internal func toggleSource() -> Void {
+        guard let url = self.url, let document = self.library?.live.session.documents[url], let storage = self.textView.textStorage else {
+            return
+        }
+        let caret = self.bodyStart + SourceMap.utf8Length(of: storage.mutableString, in: NSRange(location: 0, length: self.textView.selectedRange().location))
+        self.isShowingSource.toggle()
+        let source = document.text.string
+        let shown = self.shown(source)
+        self.bodyStart = shown.bodyStart
+        self.noteUndoManager.removeAllActions()
+        self.following {
+            storage.setAttributedString(NSAttributedString(string: shown.text))
+        }
+        self.restyleAll()
+        let before = String(decoding: source.utf8.dropFirst(shown.bodyStart).prefix(max(caret - shown.bodyStart, 0)), as: UTF8.self)
+        self.textView.setSelectedRange(NSRange(location: before.utf16.count, length: 0))
+        self.textView.scrollRangeToVisible(self.textView.selectedRange())
+    }
+
+    /// Restyles the source after the Source settings changed.
+    internal func apply(source settings: SourceSettings) -> Void {
+        self.sourceSettings = settings
+        if self.isShowingSource == true {
+            self.restyleAll()
+        }
+    }
+
+    /// Restyles the open note after the Typography settings changed.
+    internal func apply(_ settings: TypographySettings) -> Void {
+        let theme = NotesTheme.make(from: settings)
+        self.analyzer = DocumentAnalyzer(theme: theme, transclusions: self.transclusions)
+        self.styler = NoteStyler(theme: theme)
+        self.restyleAll()
+    }
+
+    /// Follows the library: a reload or any other change to the open note's source, such as a ticked checkbox, shows in the
+    /// text, and a conflict shows the banner.
+    internal func handle(_ event: LibraryEvent) -> Void {
+        switch event {
+            case .reloaded(let url, _) where url == self.url, .indexed(let url) where url == self.url:
+                self.followSource()
+            case .conflict(let url) where url == self.url:
+                self.banner.isHidden = false
+            default:
+                break
+        }
+    }
+
+    private func resolveConflict(keepingEdits: Bool) -> Void {
+        guard let library = self.library, let url = self.url else {
+            return
+        }
+        Task {
+            _ = await library.resolveConflict(in: url, keepingEdits: keepingEdits)
+            self.followSource()
+            self.banner.isHidden = library.live.conflict(in: url) == nil
+        }
+    }
+
+    /// Ticks the checkbox at a source offset, with its parents and counters, and saves the note.
+    internal func toggleCheckbox(at offset: Int) -> Void {
+        guard let library = self.library, let url = self.url else {
+            return
+        }
+        Task {
+            try? await library.toggleTodo(in: url, at: offset)
+            self.followSource()
+        }
+    }
+
+    // MARK: - Following the source
+
+    private func following(_ change: () -> Void) -> Void {
+        self.isFollowingSource = true
+        change()
+        self.isFollowingSource = false
+    }
+
+    /// Analyzes the whole note again and restyles all of its text.
+    private func restyleAll() -> Void {
+        guard let url = self.url, let document = self.library?.live.session.documents[url], let storage = self.textView.textStorage else {
+            return
+        }
+        let snapshot = self.analyzer.analyze(document)
+        var tracker = PresentationTracker(document: url)
+        _ = tracker.offer(snapshot)
+        self.snapshot = snapshot
+        self.tracker = tracker
+        self.revision = document.revision
+        self.styler.language = snapshot.content.metadata.fields["language"]
+        let whole = NSRange(location: 0, length: storage.length)
+        if self.isShowingSource == true {
+            self.sourceSettings.style(storage, in: whole)
+            self.textView.typingAttributes = self.sourceSettings.attributes
+        }
+        else {
+            self.styler.style(storage, in: whole, bodyStart: self.bodyStart, snapshot: snapshot)
+        }
+        self.restyled(storage)
+    }
+
+    /// After styling: the markers on the caret's line show again, and a composition keeps its underline.
+    private func restyled(_ storage: NSTextStorage) -> Void {
+        self.revealedRange = nil
+        self.revealMarkers()
+        if self.textView.hasMarkedText() == true, let marked = self.textView.markedTextAttributes {
+            storage.addAttributes(marked, range: NSIntersectionRange(self.textView.markedRange(), NSRange(location: 0, length: storage.length)))
+        }
+    }
+
+    /// Shows the hidden emphasis markers of the paragraphs the selection touches, and hides those it left, so the caret
+    /// never steps over characters it can't see on the line being edited.
+    internal func revealMarkers() -> Void {
+        guard let storage = self.textView.textStorage, self.isShowingSource == false else {
+            return
+        }
+        let whole = NSRange(location: 0, length: storage.length)
+        let selection = NSIntersectionRange(self.textView.selectedRange(), whole)
+        let paragraph = storage.mutableString.paragraphRange(for: selection)
+        guard paragraph != self.revealedRange else {
+            return
+        }
+        if let revealed = self.revealedRange {
+            NoteStyler.setMarkersVisible(false, in: storage, range: NSIntersectionRange(revealed, whole))
+        }
+        NoteStyler.setMarkersVisible(true, in: storage, range: paragraph)
+        self.revealedRange = paragraph
+    }
+
+    /// Shows a source the text doesn't follow yet, such as one Emacs or a ticked checkbox changed: the part of the text that
+    /// differs is replaced as one edit the user can undo, and the note is restyled. `force` follows even at the revision the
+    /// text shows, as after the note's ID went into a source the text shows whole.
+    internal func followSource(force: Bool = false) -> Void {
+        guard let url = self.url, let document = self.library?.live.session.documents[url], document.revision != self.revision || force == true,
+            let storage = self.textView.textStorage
+        else {
+            return
+        }
+        let shown = self.shown(document.text.string)
+        self.bodyStart = shown.bodyStart
+        let (range, replacement) = Self.difference(from: storage.mutableString, to: shown.text as NSString)
+        if range.length > 0 || replacement.isEmpty == false {
+            self.following {
+                if self.textView.shouldChangeText(in: range, replacementString: replacement) == true {
+                    storage.replaceCharacters(in: range, with: replacement)
+                    self.textView.didChangeText()
+                }
+            }
+        }
+        self.restyleAll()
+    }
+
+    /// The range of `old` to replace, and its replacement, to turn it into `new`: everything between their common start and
+    /// end. Surrogate pairs stay whole.
+    internal static func difference(from old: NSString, to new: NSString) -> (range: NSRange, replacement: String) {
+        let limit = min(old.length, new.length)
+        var prefix = 0
+        while prefix < limit, old.character(at: prefix) == new.character(at: prefix) {
+            prefix += 1
+        }
+        if prefix > 0, UTF16.isLeadSurrogate(old.character(at: prefix - 1)) == true {
+            prefix -= 1
+        }
+        var suffix = 0
+        while suffix < limit - prefix, old.character(at: old.length - 1 - suffix) == new.character(at: new.length - 1 - suffix) {
+            suffix += 1
+        }
+        if suffix > 0, UTF16.isTrailSurrogate(old.character(at: old.length - suffix)) == true {
+            suffix -= 1
+        }
+        let replacement = new.substring(with: NSRange(location: prefix, length: new.length - prefix - suffix))
+        return (NSRange(location: prefix, length: old.length - prefix - suffix), replacement)
+    }
+
+    // MARK: - Editing
+
+    /// Every change of characters in the text goes to the library as the same replacement of the source.
+    internal func textStorage(
+        _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int
+    ) {
+        if editedMask.contains(.editedCharacters) == true, self.isFollowingSource == false {
+            self.textChanged(in: editedRange, changeInLength: delta, storage: textStorage)
+        }
+    }
+
+    private func textChanged(in edited: NSRange, changeInLength delta: Int, storage: NSTextStorage) -> Void {
+        guard let url = self.url, let library = self.library, let document = library.live.session.documents[url] else {
+            return
+        }
+        guard document.revision == self.revision else {
+            // The source moved on, such as by a tick from Open TODOs, before the text followed it: the text follows now, which
+            // takes this change back; characters can't change while the text storage processes an edit.
+            Task {
+                self.followSource()
+            }
+            return
+        }
+        let string = storage.mutableString
+        let before = document.text.utf8Count
+        let start = self.bodyStart + SourceMap.utf8Length(of: string, in: NSRange(location: 0, length: edited.location))
+        let end = before - SourceMap.utf8Length(of: string, in: NSRange(location: edited.upperBound, length: string.length - edited.upperBound))
+        var replacement = string.substring(with: edited)
+        // A header without a final newline gets one before the body's first text.
+        let needsNewline = start == before && start == self.bodyStart && start > 0 && document.text.text(in: (start - 1) ..< start) != "\n"
+        replacement = needsNewline == true ? "\n" + replacement : replacement
+        let changes = library.replace(start ..< end, with: replacement, in: url).filter { $0.document == url }
+        // The note's ID goes into the header before the first change: it moves the body, or shows up in a whole source.
+        let delta = changes.flatMap(\.replacements).reduce(0) { $0 + $1.text.utf8.count - $1.range.count }
+        let idDelta = delta - (replacement.utf8.count - (end - start))
+        if self.isShowingSource == false {
+            self.bodyStart += idDelta + (needsNewline == true ? 1 : 0)
+        }
+        else if idDelta != 0 {
+            // Characters can't change while the text storage processes an edit.
+            Task {
+                self.followSource(force: true)
+            }
+        }
+        if let changed = library.live.session.documents[url], let snapshot = self.snapshot, let tracker = self.tracker {
+            self.update(snapshot, tracker: tracker, through: changes, to: changed, edited: edited, storage: storage)
+        }
+    }
+
+    /// Updates the presentation through `changes` and restyles the edited lines and the blocks the update replaced.
+    private func update(
+        _ snapshot: PresentationSnapshot, tracker: PresentationTracker, through changes: [DocumentChange], to document: SourceDocument, edited: NSRange,
+        storage: NSTextStorage
+    ) -> Void {
+        var tracker = tracker
+        let updated = self.analyzer.update(snapshot, to: document, through: changes.map(\.replacements))
+        tracker.sourceChanged(to: document.revision)
+        var blocks = 0 ..< 0
+        if let update = tracker.offer(updated) {
+            blocks = update.insertedBlocks
+        }
+        self.snapshot = updated
+        self.tracker = tracker
+        self.revision = document.revision
+        // The source restyles just the edited lines: a line that became blank, or stopped being blank, changes its spacing.
+        guard self.isShowingSource == false else {
+            self.sourceSettings.style(storage, in: edited)
+            return
+        }
+        // The restyled lines grow until they hold every replaced block.
+        let string = storage.mutableString
+        var region = string.paragraphRange(for: edited)
+        var sourceStart = self.bodyStart + SourceMap.utf8Length(of: string, in: NSRange(location: 0, length: region.location))
+        var sourceEnd = sourceStart + SourceMap.utf8Length(of: string, in: region)
+        var first = sourceStart
+        var last = sourceEnd
+        for source in blocks.compactMap({ updated.block(at: $0)?.source }) {
+            first = min(first, source.lowerBound)
+            last = max(last, source.upperBound)
+        }
+        while region.location > 0, sourceStart > first {
+            let line = string.paragraphRange(for: NSRange(location: region.location - 1, length: 0))
+            sourceStart -= SourceMap.utf8Length(of: string, in: line)
+            region = NSUnionRange(region, line)
+        }
+        while region.upperBound < string.length, sourceEnd < last {
+            let line = string.paragraphRange(for: NSRange(location: region.upperBound, length: 0))
+            sourceEnd += SourceMap.utf8Length(of: string, in: line)
+            region = NSUnionRange(region, line)
+        }
+        let candidates = max(blocks.lowerBound - 1, 0) ..< min(blocks.upperBound + 1, updated.blockCount)
+        self.styler.style(storage, in: region, bodyStart: self.bodyStart, snapshot: updated, blocks: blocks.isEmpty == true ? nil : candidates)
+        self.restyled(storage)
+    }
+
+    /// Return in a list item continues the list with the same marker: numbers count up, and checkboxes start unticked. Return
+    /// in an item with nothing but its marker ends the list instead. Returns false when Return is an ordinary newline.
+    internal func continueList() -> Bool {
+        let selection = self.textView.selectedRange()
+        let string = self.textView.string as NSString
+        let line = string.paragraphRange(for: NSRange(location: selection.location, length: 0))
+        let before = string.substring(with: NSRange(location: line.location, length: selection.location - line.location))
+        guard selection.length == 0, let match = before.firstMatch(of: /^(\s*)([-+*]|\d+[.)])(\s+)(\[[ xX-]\]\s+)?/), match.1.isEmpty == false || match.2 != "*"
+        else {
+            return false
+        }
+        let after = string.substring(with: NSRange(location: selection.location, length: line.upperBound - selection.location))
+        if match.output.0.count == before.count, after.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == true {
+            self.textView.insertText("", replacementRange: NSRange(location: line.location, length: selection.location - line.location))
+            return true
+        }
+        var bullet = String(match.2)
+        if let number = Int(bullet.dropLast()) {
+            bullet = "\(number + 1)\(bullet.suffix(1))"
+        }
+        self.textView.insertText("\n\(match.1)\(bullet)\(match.3)" + (match.4 == nil ? "" : "[ ] "), replacementRange: selection)
+        return true
+    }
+
+    // MARK: - Text view delegate
+
+    internal func textViewDidChangeSelection(_ notification: Notification) {
+        self.revealMarkers()
+    }
+
+    internal func undoManager(for view: NSTextView) -> UndoManager? {
+        return self.noteUndoManager
+    }
+
+    /// A checkbox's link ticks it; every other link opens through the owner.
+    internal func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+        let destination = (link as? String) ?? (link as? URL)?.absoluteString ?? ""
+        if destination == NoteStyler.checkboxLink, let storage = textView.textStorage {
+            self.toggleCheckbox(at: self.bodyStart + SourceMap.utf8Length(of: storage.mutableString, in: NSRange(location: 0, length: charIndex)))
+        }
+        else {
+            self.onOpenLink(destination)
+        }
+        return true
+    }
+}

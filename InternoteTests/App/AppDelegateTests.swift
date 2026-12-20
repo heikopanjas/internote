@@ -38,6 +38,7 @@ struct AppDelegateTests {
     }
 
     func finish(_ delegate: AppDelegate) async {
+        await delegate.mainWindow.tabs.closeAll()
         self.close(delegate)
         await delegate.libraryTask?.value
         await delegate.library?.shutDown()
@@ -185,6 +186,16 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    /// The open items the sidebar lists under Open TODOs.
+    func openTodos(in delegate: AppDelegate) -> [OpenTodo] {
+        return delegate.mainWindow.sidebar.nodes.flatMap(\.subtree).compactMap { node in
+            if case .todo(let todo) = node.kind {
+                return todo
+            }
+            return nil
+        }
+    }
+
     @Test func tickingAnOpenItemWritesTheNote() async throws {
         let folder = try self.test.chooseNotesFolder()
         let source = "#+TITLE: Einkauf\n- [ ] Milch\n"
@@ -193,15 +204,13 @@ struct AppDelegateTests {
         await delegate.libraryTask?.value
         await delegate.mainWindow.reloadTask?.value
         await delegate.mainWindow.reload()
-        delegate.mainWindow.sidebar.outlineView.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
-        await delegate.mainWindow.reload()
-        guard case .todo(let todo) = delegate.mainWindow.list.rows.last else {
-            Issue.record("expected an open item, got \(delegate.mainWindow.list.rows)")
+        guard let todo = self.openTodos(in: delegate).last else {
+            Issue.record("expected an open item")
             return
         }
         delegate.mainWindow.onToggle(todo)
         #expect(await waitUntil { (try? String(contentsOf: folder.appending(path: "list.org"), encoding: .utf8)) == "#+TITLE: Einkauf\n- [X] Milch\n" })
-        #expect(await waitUntil { delegate.mainWindow.list.rows.isEmpty })
+        #expect(await waitUntil { self.openTodos(in: delegate).isEmpty })
         // Nothing to tick at the title line: the failure only reloads the list.
         let stale = OpenTodo(path: todo.path, noteTitle: todo.noteTitle, todo: NoteTodo(offset: 0, text: "", state: .open))
         await delegate.toggle(stale)?.value
@@ -234,6 +243,98 @@ struct AppDelegateTests {
         #expect(delegate.moveToTrash("a.org") == nil)
     }
 
+    @Test func selectingANoteOpensItInATab() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        delegate.mainWindow.onOpenNote("a.org", false)
+        await delegate.mainWindow.editor?.switchTask?.value
+        #expect(delegate.mainWindow.editor?.url == url)
+        #expect(delegate.mainWindow.folder == url.deletingLastPathComponent())
+        delegate.mainWindow.tabs.newTab()
+        delegate.mainWindow.onOpenNote("a.org", true)
+        #expect(delegate.mainWindow.tabs.activeIndex == 0)
+        #expect(self.test.preferences.openNotes == ["a.org"])
+        await delegate.mainWindow.tabs.closeAll()
+        #expect(delegate.mainWindow.editor == nil)
+        #expect(self.test.preferences.openNotes.isEmpty == true)
+        delegate.closeTab(nil)
+        await self.finish(delegate)
+    }
+
+    @Test func theLastSessionsTabsComeBackAtLaunch() async throws {
+        let folder = try self.test.chooseNotesFolder()
+        try Data(Self.note.utf8).write(to: folder.appending(path: "a.org"))
+        try Data("Zweite\n".utf8).write(to: folder.appending(path: "b.org"))
+        self.test.preferences.openNotes = ["b.org", "gone.org", "a.org"]
+        self.test.preferences.activeNote = 1
+        let delegate = self.launch()
+        await delegate.libraryTask?.value
+        let canonical = NoteFiles.canonical(folder)
+        #expect(delegate.mainWindow.tabs.openURLs == [canonical.appending(path: "b.org"), canonical.appending(path: "a.org")])
+        #expect(delegate.mainWindow.tabs.activeIndex == 1)
+        #expect(self.test.preferences.openNotes == ["b.org", "a.org"])
+        await self.finish(delegate)
+    }
+
+    @Test func theWindowKeepsItsFrame() async throws {
+        let saved = MainWindowController(reloadDelay: .milliseconds(1))
+        saved.window.setFrame(NSRect(x: 120, y: 140, width: 900, height: 600), display: false)
+        self.test.preferences.mainWindowFrame = saved.window.frameDescriptor
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        #expect(delegate.mainWindow.window.frame == saved.window.frame)
+        delegate.mainWindow.window.setFrame(NSRect(x: 100, y: 100, width: 800, height: 500), display: false)
+        #expect(self.test.preferences.mainWindowFrame == delegate.mainWindow.window.frameDescriptor)
+    }
+
+    @Test func linksOpenNotesOrTheirDefaultApp() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let folder = url.deletingLastPathComponent()
+        try Data("Zweite\n".utf8).write(to: folder.appending(path: "b.org"))
+        await delegate.library?.scan()
+        await delegate.indexer?.flush()
+        delegate.openLink("file:b.org")
+        await delegate.mainWindow.editor?.switchTask?.value
+        #expect(delegate.mainWindow.editor?.url == folder.appending(path: "b.org"))
+        delegate.openLink("id:3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10")
+        #expect(await waitUntil { delegate.mainWindow.editor?.url == url })
+        delegate.openLink("file:b.org::*Heading")
+        await delegate.mainWindow.editor?.switchTask?.value
+        #expect(delegate.mainWindow.editor?.url == folder.appending(path: "b.org"))
+        delegate.openLink("https://example.com/a")
+        delegate.openLink("not a link")
+        #expect(self.test.urlOpener.opened == [URL(string: "https://example.com/a")])
+        delegate.mainWindow.tabs.onOpenLink("id:unknown")
+        await self.finish(delegate)
+    }
+
+    @Test func typographyChangesRestyleTheEditorAndTheCapturePanel() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        let pane = try #require(delegate.settingsWindow.panes[1] as? TypographySettingsViewController)
+        _ = pane.view
+        pane.textSizePopUp.selectItem(withTitle: "Large")
+        pane.settingChanged(nil)
+        #expect(abs((delegate.capture.textView.font?.pointSize ?? 0) - 20 * 1.15) < 0.001)
+        await self.finish(delegate)
+    }
+
+    @Test func sourceChangesReachEveryTab() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        let pane = try #require(delegate.settingsWindow.panes.last as? SourceSettingsViewController)
+        _ = pane.view
+        pane.textSizePopUp.selectItem(withTitle: "Large")
+        pane.settingChanged(nil)
+        #expect(delegate.mainWindow.tabs.sourceSettings.textSize == .large)
+        #expect(self.test.preferences.sourceSettings.textSize == .large)
+        await self.finish(delegate)
+    }
+
+    @Test func linksNeedALibrary() {
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        delegate.openLink("https://example.com")
+        #expect(self.test.urlOpener.opened.isEmpty == true)
+    }
+
     @Test func capturingBeforeAFolderIsChosenFails() async {
         let delegate = self.launch()
         defer { self.close(delegate) }
@@ -245,7 +346,7 @@ struct AppDelegateTests {
         let (delegate, _) = try await self.launchWithNote()
         delegate.showSettings(nil)
         #expect(delegate.settingsWindow.window.isVisible == true)
-        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General"])
+        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source"])
         await self.finish(delegate)
     }
 

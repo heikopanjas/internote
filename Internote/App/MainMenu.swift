@@ -1,12 +1,12 @@
 import AppKit
 
-/// Builds the standard AppKit menus: Internote, File, Edit, and Window.
+/// Builds the standard AppKit menus: Internote, File, Edit, View, and Window.
 @MainActor
 internal enum MainMenu {
     internal static func install(in host: any MainMenuHosting, actions: any AppMenuActions) -> Void {
         let windowMenu = Self.windowMenu(actions: actions)
         let mainMenu = NSMenu()
-        for menu in [Self.appMenu(actions: actions), Self.fileMenu(actions: actions), Self.editMenu(actions: actions), windowMenu] {
+        for menu in [Self.appMenu(actions: actions), Self.fileMenu(actions: actions), Self.editMenu(actions: actions), Self.viewMenu(), windowMenu] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
             item.submenu = menu
             mainMenu.addItem(item)
@@ -36,8 +36,10 @@ internal enum MainMenu {
     private static func fileMenu(actions: any AppMenuActions) -> NSMenu {
         let menu = NSMenu(title: String(localized: "File"))
         menu.addItem(Self.item(String(localized: "New Note"), action: #selector(AppMenuActions.newNote(_:)), key: "n", target: actions))
+        menu.addItem(Self.item(String(localized: "New Tab"), action: #selector(MainWindowController.newTab(_:)), key: "t"))
         menu.addItem(.separator())
-        menu.addItem(Self.item(String(localized: "Close"), action: #selector(NSWindow.performClose(_:)), key: "w"))
+        menu.addItem(Self.item(String(localized: "Close Tab"), action: #selector(AppMenuActions.closeTab(_:)), key: "w"))
+        menu.addItem(Self.item(String(localized: "Close Window"), action: #selector(NSWindow.performClose(_:)), key: "w", modifiers: [.command, .shift]))
         menu.addItem(Self.item(String(localized: "Save"), action: #selector(AppMenuActions.saveNotes(_:)), key: "s", target: actions))
         return menu
     }
@@ -61,10 +63,22 @@ internal enum MainMenu {
         return menu
     }
 
+    private static func viewMenu() -> NSMenu {
+        let menu = NSMenu(title: String(localized: "View"))
+        menu.addItem(Self.item(String(localized: "Show Source"), action: #selector(MainWindowController.toggleSource(_:)), key: "."))
+        return menu
+    }
+
     private static func windowMenu(actions: any AppMenuActions) -> NSMenu {
         let menu = NSMenu(title: String(localized: "Window"))
         menu.addItem(Self.item(String(localized: "Minimize"), action: #selector(NSWindow.performMiniaturize(_:)), key: "m"))
         menu.addItem(Self.item(String(localized: "Zoom"), action: #selector(NSWindow.performZoom(_:)), key: ""))
+        menu.addItem(.separator())
+        menu.addItem(Self.item(String(localized: "Show Next Tab"), action: #selector(MainWindowController.selectNextTab(_:)), key: "\t", modifiers: [.control]))
+        menu.addItem(
+            Self.item(
+                String(localized: "Show Previous Tab"), action: #selector(MainWindowController.selectPreviousTab(_:)), key: "\t",
+                modifiers: [.control, .shift]))
         menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Notes"), action: #selector(AppMenuActions.showMainWindow(_:)), key: "0", target: actions))
         menu.addItem(.separator())
