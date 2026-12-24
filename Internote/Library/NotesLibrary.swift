@@ -178,6 +178,37 @@ internal final class NotesLibrary {
         }
     }
 
+    // MARK: - Trash
+
+    /// Puts the note into the Trash, a context of its own, or takes it out again, and saves at once. As for ticking, an open
+    /// note gets one undoable edit, and a closed one is written only while it is at the version that was read.
+    /// - Throws: `LibraryError.unknownNote` for a note the library doesn't have or can't read, and the errors of applying or
+    ///   writing the change.
+    internal func setTrashed(_ isTrashed: Bool, in url: URL) async throws -> Void {
+        let url = url.standardizedFileURL
+        guard let key = self.live.fileKey(for: url), let file = self.live.workspace.files[key] else {
+            throw LibraryError.unknownNote(url)
+        }
+        let edits = { (source: String) -> [TextReplacement] in
+            guard isTrashed == true else {
+                return NoteTrash.unmarking(source)
+            }
+            let dates = NoteFileDates(created: .distantPast, modified: .distantPast)
+            let shown = NoteRecord(path: key.path, document: file.document, dates: dates, diskVersion: "").title
+            return [NoteTrash.marking(source, title: file.document.metadata.fields["title"], shownTitle: shown)]
+        }
+        if let document = self.live.session.documents[url] {
+            _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])
+            await self.save(url)
+        }
+        else if let content = await NoteFiles.load(url) {
+            try await self.write(ClosedFileEdit(file: url, expectedVersion: content.version, replacements: edits(content.text)))
+        }
+        else {
+            throw LibraryError.unknownNote(url)
+        }
+    }
+
     /// The edit that ticks the checklist item at `offset`, or else flips the `TODO` or `DONE` keyword of the heading whose
     /// keyword starts there.
     private static func todoEdit(in workspace: Workspace, document: Document, file: FileKey, at offset: Int) throws -> FileEdit {

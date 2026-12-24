@@ -20,7 +20,9 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
     internal var onToggle: (OpenTodo) -> Void = { _ in }
-    internal var onDelete: (String) -> Void = { _ in }
+    /// Called with the note to delete, and whether it is in the Trash already.
+    internal var onDelete: (String, Bool) -> Void = { _, _ in }
+    internal var onPutBack: (String) -> Void = { _ in }
     /// Called with a note's path to open in the active tab, or with `true` in a new tab.
     internal var onOpenNote: (String, Bool) -> Void = { _, _ in }
     /// The index the window shows; nil shows nothing.
@@ -81,7 +83,9 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         // Without tabs the focus starts in the sidebar's list; a tab takes it for its text.
         self.window.initialFirstResponder = self.sidebar.outlineView
         self.sidebar.onSelectNote = { [weak self] path in
-            self?.onOpenNote(path, false)
+            self?.keepingSidebarFocus {
+                self?.onOpenNote(path, false)
+            }
         }
         self.sidebar.onOpenInNewTab = { [weak self] path in
             self?.onOpenNote(path, true)
@@ -92,8 +96,11 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.sidebar.onToggle = { [weak self] todo in
             self?.onToggle(todo)
         }
-        self.sidebar.onDelete = { [weak self] path in
-            self?.onDelete(path)
+        self.sidebar.onDelete = { [weak self] path, isTrashed in
+            self?.onDelete(path, isTrashed)
+        }
+        self.sidebar.onPutBack = { [weak self] path in
+            self?.onPutBack(path)
         }
         self.window.center()
     }
@@ -138,6 +145,30 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
                     x: TitleBarView.windowButtonCenter + CGFloat(index) * 20, y: container.bounds.height - TitleBarView.windowButtonCenter)
                 button.setFrameOrigin(NSPoint(x: center.x - button.frame.width / 2, y: center.y - button.frame.height / 2))
             }
+        }
+    }
+
+    private var isSidebarFocused: Bool {
+        return (self.window.firstResponder as? NSView)?.isDescendant(of: self.sidebar.view) == true
+    }
+
+    /// Runs a change of the tabs that starts in the sidebar. A tab that becomes active takes the focus for its text, and the
+    /// next press of a Delete key would delete text there instead of the selected note, so a focused sidebar keeps the focus.
+    private func keepingSidebarFocus<Result>(_ change: () -> Result) -> Result {
+        let isSidebarFocused = self.isSidebarFocused
+        let result = change()
+        if isSidebarFocused == true {
+            self.window.makeFirstResponder(self.sidebar.outlineView)
+        }
+        return result
+    }
+
+    /// Closes the tab of a note that is being deleted, keeping the focus in the sidebar.
+    @discardableResult
+    internal func closeDeletedNote(at url: URL) -> Task<Void, Never>? {
+        self.sidebar.releaseSelectedNote()
+        return self.keepingSidebarFocus {
+            return self.tabs.close(url)
         }
     }
 
@@ -215,7 +246,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     /// focus, so the menu item reaches it through here. A sidebar that closes while it has the focus gives it to the note, or to
     /// the window without one; AppKit would pick any control that is left.
     @objc internal func showOrHideSidebar(_ sender: Any?) -> Void {
-        if self.split.splitViewItems.first?.isCollapsed == false, (self.window.firstResponder as? NSView)?.isDescendant(of: self.sidebar.view) == true {
+        if self.split.splitViewItems.first?.isCollapsed == false, self.isSidebarFocused == true {
             self.window.makeFirstResponder(self.editor?.textView)
         }
         self.split.toggleSidebar(sender)

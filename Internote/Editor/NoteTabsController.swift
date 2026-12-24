@@ -169,6 +169,12 @@ internal final class NoteTabsController: NSViewController {
         return closing
     }
 
+    /// Closes the note's tab, if it has one.
+    @discardableResult
+    internal func close(_ url: URL) -> Task<Void, Never>? {
+        return self.editors.firstIndex { $0.requestedURL == url.standardizedFileURL }.map { self.closeTab(at: $0) }
+    }
+
     /// Closes the active tab; nothing without tabs.
     @discardableResult
     internal func closeActiveTab() -> Task<Void, Never>? {

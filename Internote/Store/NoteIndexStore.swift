@@ -158,19 +158,22 @@ internal actor NoteIndexStore {
             [.text(expression)] + condition.values, row: Self.summary)
     }
 
-    /// The counts for the sidebar's library entries, contexts, and tags.
+    /// The counts for the sidebar's library entries, contexts, and tags. Deleted notes count only for the Trash, which comes last.
     internal func counts() throws -> SidebarCounts {
         let connection = try self.open()
         var counts = SidebarCounts()
         let inbox = NoteFilter.inbox.condition.sql
-        _ = try connection.query("SELECT count(*), coalesce(sum(\(inbox)), 0), coalesce(sum(n.open_todos), 0) FROM notes n") { row in
+        _ = try connection.query("SELECT count(*), coalesce(sum(\(inbox)), 0), coalesce(sum(n.open_todos), 0) FROM notes n WHERE \(NoteFilter.all.condition.sql)") { row in
             counts.all = Int(row.integer(0))
             counts.inbox = Int(row.integer(1))
             counts.openTodos = Int(row.integer(2))
         }
         // Of several spellings the first in binary order is shown, which is the capitalized one.
-        counts.contexts = try connection.query("SELECT min(name), count(*) FROM note_contexts GROUP BY key ORDER BY key", row: Self.nameCount)
-        counts.tags = try connection.query("SELECT min(name), count(*) FROM note_tags GROUP BY key ORDER BY key", row: Self.nameCount)
+        let kept = "path NOT IN (SELECT path FROM note_contexts WHERE key = '\(NoteTrash.key)')"
+        counts.contexts = try connection.query(
+            "SELECT min(name), count(*) FROM note_contexts WHERE key = '\(NoteTrash.key)' OR \(kept) GROUP BY key ORDER BY key = '\(NoteTrash.key)', key",
+            row: Self.nameCount)
+        counts.tags = try connection.query("SELECT min(name), count(*) FROM note_tags WHERE \(kept) GROUP BY key ORDER BY key", row: Self.nameCount)
         return counts
     }
 

@@ -1,5 +1,8 @@
 /// Which notes a list shows: the sidebar selection.
 internal enum NoteFilter: Equatable, Hashable, Sendable {
+    /// The deleted notes; no other filter selects them.
+    internal static let trash = NoteFilter.context(NoteTrash.key)
+
     case all
     /// Notes without a context.
     case inbox

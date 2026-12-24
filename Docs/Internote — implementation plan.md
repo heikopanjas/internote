@@ -277,7 +277,7 @@ Changed on 2026-12-20: two columns instead of three, with the notes in the sideb
 - [x] Sidebar: source-list `NSOutlineView` with Library (All Notes, Inbox, Open TODOs), Contexts, and Tags, each with a count and its notes behind a disclosure triangle
 - [x] Open TODOs: holds the notes with open items, and under each note the open checklist items themselves, each with a working checkbox that calls `toggleCheckbox` through `LiveWorkspace.changeSet(for:)` (call `updateIndex()` first when the note has unsaved edits). This is the shopping-list view
 - [x] Title bar (changed 2026-12-20): drawn by the app to match Rex, with the sidebar symbol and the tabs; New Note is in the File menu; the search field sits at the top of the sidebar and narrows every entry
-- [ ] Delete moves the file to the Trash with `NSWorkspace.recycle`
+- [x] Delete puts the note into the special context `@Trash` (changed 2026-12-24), listed only there; Delete in the Trash moves the file to the system’s Trash with `NSWorkspace.recycle`, and Put Back takes a note out
 
 Acceptance: ticking an item in Open TODOs changes exactly the checkbox bytes and its parents and cookies in the file, and the item leaves the list; Emacs shows the change on revert.
 

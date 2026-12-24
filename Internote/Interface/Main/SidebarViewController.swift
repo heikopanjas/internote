@@ -33,7 +33,10 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         return isClick && event?.modifierFlags.contains(.command) == true
     }
     internal var onToggle: (OpenTodo) -> Void = { _ in }
-    internal var onDelete: (String) -> Void = { _ in }
+    /// Called with the note to delete, and whether it is in the Trash already.
+    internal var onDelete: (String, Bool) -> Void = { _, _ in }
+    /// Called with the note to take out of the Trash.
+    internal var onPutBack: (String) -> Void = { _ in }
     private var selectedKey = "entry:\(NoteFilter.all)"
     /// Set while the tree is replaced, so the selection it restores isn't reported, nor are the entries it opens.
     private var isReloading = false
@@ -53,7 +56,10 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         self.outlineView.doubleAction = #selector(self.doubleClicked(_:))
         let menu = NSMenu()
         menu.addItem(NSMenuItem(title: String(localized: "Open in New Tab"), action: #selector(self.openInNewTab(_:)), keyEquivalent: ""))
-        menu.items.first?.target = self
+        menu.addItem(NSMenuItem(title: String(localized: "Put Back"), action: #selector(self.putBack(_:)), keyEquivalent: ""))
+        for item in menu.items {
+            item.target = self
+        }
         self.outlineView.menu = menu
         let scrollView = NSScrollView()
         scrollView.documentView = self.outlineView
@@ -192,16 +198,32 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         return self.outlineView.item(atRow: self.outlineView.selectedRow) as? SidebarNode
     }
 
-    /// Moves the selected note to the Trash, through Edit › Delete or the Delete keys.
+    /// Deletes the selected note, through Edit › Delete or the Delete keys.
     @objc internal func delete(_ sender: Any?) -> Void {
-        if case .note(let path, _, _)? = self.selectedNode?.kind {
-            self.onDelete(path)
+        if case .note(let path, _, let filter)? = self.selectedNode?.kind {
+            self.onDelete(path, filter == .trash)
         }
+    }
+
+    @objc internal func putBack(_ sender: Any?) -> Void {
+        if let node = self.targetNode, let path = node.notePath, node.filter == .trash {
+            self.onPutBack(path)
+        }
+    }
+
+    /// Lets go of the selected note, which was deleted: its entry is selected from the next reload on, instead of the note
+    /// wherever it is listed now.
+    internal func releaseSelectedNote() -> Void {
+        self.selectedPath = nil
+        self.selectedKey = "entry:\(self.selectedFilter)"
     }
 
     internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         if menuItem.action == #selector(self.openInNewTab(_:)) {
             return self.targetNode?.notePath != nil
+        }
+        if menuItem.action == #selector(self.putBack(_:)) {
+            return self.targetNode?.notePath != nil && self.targetNode?.filter == .trash
         }
         guard menuItem.action == #selector(NSText.delete(_:)) else {
             return true

@@ -63,8 +63,11 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.onToggle = { [unowned self] todo in
             self.toggle(todo)
         }
-        self.mainWindow.onDelete = { [unowned self] path in
-            self.moveToTrash(path)
+        self.mainWindow.onDelete = { [unowned self] path, isTrashed in
+            self.deleteNote(path, isTrashed: isTrashed)
+        }
+        self.mainWindow.onPutBack = { [unowned self] path in
+            self.putBack(path)
         }
         self.mainWindow.onOpenNote = { [unowned self] path, inNewTab in
             if let folder = self.library?.folder {
@@ -210,12 +213,13 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return await library.createNote(text: text, fileName: NoteFileName(date: now, title: Mention.displayTitle(draft.title))) != nil
     }
 
-    /// The contexts and tags the index knows, for the mention pickers; none without an index.
+    /// The contexts and tags the index knows, for the mention pickers; none without an index. The Trash isn't offered: choosing it
+    /// would delete the note.
     internal func mentionSuggestions() async -> MentionSuggestions {
         guard let counts = try? await self.indexer?.store.counts() else {
             return MentionSuggestions()
         }
-        return MentionSuggestions(contexts: counts.contexts.map(\.name), tags: counts.tags.map(\.name))
+        return MentionSuggestions(contexts: counts.contexts.filter { $0.key != NoteTrash.key }.map(\.name), tags: counts.tags.map(\.name))
     }
 
     /// Saves every note with unsaved edits.
@@ -286,15 +290,42 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.scheduleReload()
     }
 
-    /// Moves a note to the Trash; the folder watcher then takes it out of the library and the index.
+    /// Deletes a note: it goes into the Trash context, or, when it is there already, its file goes to the system's Trash. Its tab
+    /// closes, and the index change refreshes the sidebar; a failed deletion reloads it.
     @discardableResult
-    internal func moveToTrash(_ path: String) -> Task<Void, Never>? {
+    internal func deleteNote(_ path: String, isTrashed: Bool) -> Task<Void, Never>? {
         guard let library = self.library else {
             return nil
         }
+        let url = library.folder.appending(path: path)
         let recycler = self.environment.recycler
         return Task {
-            _ = try? await recycler.recycle([library.folder.appending(path: path)])
+            if isTrashed == true {
+                // An open note whose file disappears counts as unsaved and would be written again, so it is closed first. The
+                // library looks at the file itself instead of waiting for the folder watcher.
+                await self.mainWindow.closeDeletedNote(at: url)?.value
+                _ = try? await recycler.recycle([url])
+                await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+            }
+            else if (try? await library.setTrashed(true, in: url)) != nil {
+                self.mainWindow.closeDeletedNote(at: url)
+            }
+            else {
+                self.mainWindow.scheduleReload()
+            }
+        }
+    }
+
+    /// Takes a note out of the Trash context; a failure reloads the sidebar.
+    @discardableResult
+    internal func putBack(_ path: String) -> Task<Void, Never>? {
+        guard let library = self.library else {
+            return nil
+        }
+        return Task {
+            if (try? await library.setTrashed(false, in: library.folder.appending(path: path))) == nil {
+                self.mainWindow.scheduleReload()
+            }
         }
     }
 

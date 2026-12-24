@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.9.0, trash context 13:39)
+
+- deleting a note puts it into the special context @trash instead of removing its file: the note gets @trash at the end of its title line, so the files stay the source of truth
+- notes in the trash are listed only there, not in all notes, the inbox, other contexts, tags, open todos, their counts or a search in them
+- delete in the trash moves the file to the trash of macos; put back in the context menu takes a note out of the trash
+- fixed: the sidebar kept showing a deleted note and its tab when the note was open, which it usually is, since selecting it opens it; the engine reports nothing for an open note whose file is gone, and closing it later wrote the file again
+- the tab of a deleted note closes, and the focus stays in the sidebar, so pressing delete again never deletes text in the next tab
+- selecting a note keeps the focus in the sidebar too, also when the note is open already or opens the first tab; opening it in a new tab still puts the focus in its text
+- version bump: 0.8.1 to 0.9.0 (minor - a new feature that changes what delete does)
+
 ### 2026-12-24 (v0.8.1, place of the new note shortcuts 13:25)
 
 - settings, general, shortcuts in new note: hide, top or bottom; bottom stays the default, and a change shows at once

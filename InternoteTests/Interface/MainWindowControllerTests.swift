@@ -165,7 +165,9 @@ struct MainWindowControllerTests {
         var deleted: [String] = []
         var selected: [String] = []
         controller.onToggle = { toggled.append($0) }
-        controller.onDelete = { deleted.append($0) }
+        controller.onDelete = { path, isTrashed in deleted.append("\(path) \(isTrashed)") }
+        var restored: [String] = []
+        controller.onPutBack = { restored.append($0) }
         var newTabs: [String] = []
         controller.onOpenNote = { path, inNewTab in
             if inNewTab == true {
@@ -177,11 +179,13 @@ struct MainWindowControllerTests {
         }
         let todo = OpenTodo(path: "a.org", noteTitle: "A", todo: NoteTodo(offset: 1, text: "x", state: .open))
         controller.sidebar.onToggle(todo)
-        controller.sidebar.onDelete("a.org")
+        controller.sidebar.onDelete("a.org", true)
+        controller.sidebar.onPutBack("b.org")
+        #expect(restored == ["b.org"])
         controller.sidebar.onSelectNote("a.org")
         controller.sidebar.onOpenInNewTab("b.org")
         #expect(toggled == [todo])
-        #expect(deleted == ["a.org"])
+        #expect(deleted == ["a.org true"])
         #expect(selected == ["a.org"])
         #expect(newTabs == ["b.org"])
     }
@@ -367,7 +371,8 @@ struct MainWindowControllerTests {
         let controller = self.make()
         controller.onClose()
         controller.onToggle(OpenTodo(path: "a", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open)))
-        controller.onDelete("a")
+        controller.onDelete("a", false)
+        controller.onPutBack("a")
         controller.onOpenNote("a", false)
     }
 }

@@ -50,6 +50,29 @@ struct NoteIndexStoreTests {
         #expect(try await self.filled().notes(in: filter).map(\.path) == paths)
     }
 
+    @Test func deletedNotesAreInTheTrashOnly() async throws {
+        let store = try await self.filled()
+        let old = NoteRecord.testing(
+            path: "old.org", title: "Alt", contexts: ["Arbeit", "Trash"], modified: 400, tags: ["work", "alt"], todos: [NoteTodo(offset: 1, text: "x", state: .open)],
+            body: "Brot")
+        try await store.upsert(old)
+        #expect(try await store.notes(in: .trash).map(\.path) == ["old.org"])
+        for filter in [NoteFilter.all, .inbox, .openTodos, .context("arbeit"), .tag("work"), .tag("alt")] {
+            #expect(try await store.notes(in: filter).contains { $0.path == "old.org" } == false)
+        }
+        #expect(try await store.search("Brot", in: .all).contains { $0.path == "old.org" } == false)
+        #expect(try await store.search("Brot", in: .trash).map(\.path) == ["old.org"])
+        #expect(try await store.openTodos().contains { $0.path == "old.org" } == false)
+        let counts = try await store.counts()
+        #expect(counts.all == 3)
+        #expect(counts.openTodos == 2)
+        #expect(counts.contexts == [NameCount(name: "Arbeit", count: 1), NameCount(name: "Haushalt", count: 1), NameCount(name: "Trash", count: 1)])
+        #expect(counts.tags.map(\.name).contains("alt") == false)
+        // The Trash comes last, whatever the alphabet says.
+        try await store.upsert(NoteRecord.testing(path: "zoo.org", title: "Zoo", contexts: ["Zoo"], modified: 500))
+        #expect(try await store.counts().contexts.map(\.name) == ["Arbeit", "Haushalt", "Zoo", "Trash"])
+    }
+
     @Test func unchangedNotesAreSkippedAndChangedOnesReplaced() async throws {
         let store = try await self.filled()
         #expect(try await store.upsert(Self.shopping) == false)

@@ -222,11 +222,81 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
-    @Test func deletingANoteMovesItToTheTrash() async throws {
+    /// Waits until the sidebar lists exactly these entries with notes, as `title: paths`.
+    func sidebarShows(_ expected: [String: [String]], in delegate: AppDelegate) async -> Bool {
+        return await waitUntil {
+            let entries = delegate.mainWindow.sidebar.nodes.flatMap(\.children).filter { $0.children.isEmpty == false }
+            var shown: [String: [String]] = [:]
+            for entry in entries {
+                if case .entry(_, let title, _, _) = entry.kind {
+                    shown[title] = entry.children.compactMap(\.notePath)
+                }
+            }
+            return shown == expected
+        }
+    }
+
+    @Test func deletingAnOpenNoteMovesItToTheTrashContextAndRefreshesTheSidebar() async throws {
         let (delegate, url) = try await self.launchWithNote()
-        delegate.mainWindow.onDelete("a.org")
-        #expect(await waitUntil { self.test.recycler.recycled.map(\.lastPathComponent) == [url.lastPathComponent] })
-        #expect(await waitUntil { delegate.library?.noteCount == 0 })
+        #expect(await self.sidebarShows(["All Notes": ["a.org"], "Inbox": ["a.org"]], in: delegate) == true)
+        // Selecting a note opens it, so a note that is deleted is usually open.
+        await delegate.mainWindow.tabs.open(url).value
+        delegate.mainWindow.window.makeFirstResponder(delegate.mainWindow.sidebar.outlineView)
+        delegate.mainWindow.onDelete("a.org", false)
+        #expect(await self.sidebarShows(["Trash": ["a.org"]], in: delegate) == true)
+        #expect(delegate.mainWindow.tabs.editors.isEmpty == true)
+        #expect(delegate.mainWindow.window.firstResponder === delegate.mainWindow.sidebar.outlineView)
+        #expect(try String(contentsOf: url, encoding: .utf8).contains("#+TITLE: Einkauf @Trash\n") == true)
+        #expect(self.test.recycler.recycled.isEmpty == true)
+        #expect(await delegate.mentionSuggestions().contexts.isEmpty == true)
+        delegate.mainWindow.onPutBack("a.org")
+        #expect(await self.sidebarShows(["All Notes": ["a.org"], "Inbox": ["a.org"]], in: delegate) == true)
+        #expect(try String(contentsOf: url, encoding: .utf8) == Self.note)
+        await self.finish(delegate)
+    }
+
+    @Test func deletingAnOpenNoteFromTheTrashRemovesItsFileForGood() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.deleteNote("a.org", isTrashed: false)?.value
+        await delegate.mainWindow.tabs.open(url).value
+        await delegate.deleteNote("a.org", isTrashed: true)?.value
+        #expect(self.test.recycler.recycled.map(\.lastPathComponent) == ["a.org"])
+        #expect(await self.sidebarShows([:], in: delegate) == true)
+        #expect(delegate.library?.noteCount == 0)
+        #expect(delegate.mainWindow.tabs.editors.isEmpty == true)
+        // Nothing writes the file again, as closing a note whose file is gone would.
+        await delegate.library?.saveAll()
+        #expect(FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) == false)
+        await self.finish(delegate)
+    }
+
+    @Test func selectingANoteKeepsTheFocusInTheSidebar() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let window = delegate.mainWindow
+        window.window.makeFirstResponder(window.sidebar.outlineView)
+        // The first note opens the first tab; selecting it again activates that tab. Neither takes the focus.
+        for _ in 0 ..< 2 {
+            window.sidebar.onSelectNote("a.org")
+            await window.editor?.switchTask?.value
+            #expect(window.editor?.url == url)
+            #expect(window.window.firstResponder === window.sidebar.outlineView)
+        }
+        // A new tab is for writing: its text gets the focus.
+        window.sidebar.onOpenInNewTab("a.org")
+        #expect(window.window.firstResponder === window.editor?.textView)
+        window.sidebar.onSelectNote("a.org")
+        #expect(window.window.firstResponder === window.editor?.textView)
+        await self.finish(delegate)
+    }
+
+    @Test func aFailedDeletionReloadsTheSidebar() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        await delegate.mainWindow.reloadTask?.value
+        await delegate.deleteNote("missing.org", isTrashed: false)?.value
+        #expect(delegate.mainWindow.reloadTask != nil)
+        await delegate.mainWindow.reloadTask?.value
+        await delegate.putBack("missing.org")?.value
+        #expect(delegate.mainWindow.reloadTask != nil)
         await self.finish(delegate)
     }
 
@@ -234,7 +304,8 @@ struct AppDelegateTests {
         let delegate = self.launch()
         defer { self.close(delegate) }
         #expect(delegate.toggle(OpenTodo(path: "a.org", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open))) == nil)
-        #expect(delegate.moveToTrash("a.org") == nil)
+        #expect(delegate.deleteNote("a.org", isTrashed: false) == nil)
+        #expect(delegate.putBack("a.org") == nil)
     }
 
     @Test func selectingANoteOpensItInATab() async throws {

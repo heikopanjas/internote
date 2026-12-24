@@ -80,7 +80,9 @@ internal final class SidebarNode: NSObject {
                 ])
         ]
         if counts.contexts.isEmpty == false {
-            let entries = counts.contexts.map { self.entry(.context($0.key), title: $0.name, symbol: "at", count: $0.count, content: content) }
+            let entries = counts.contexts.map {
+                self.entry(.context($0.key), title: $0.name, symbol: $0.key == NoteTrash.key ? "trash" : "at", count: $0.count, content: content)
+            }
             sections.append(SidebarNode(.section(String(localized: "Contexts")), children: entries))
         }
         if counts.tags.isEmpty == false {

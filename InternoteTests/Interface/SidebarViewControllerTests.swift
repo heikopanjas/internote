@@ -256,7 +256,10 @@ struct SidebarViewControllerTests {
     @Test func deleteMovesTheSelectedNoteOnly() throws {
         let sidebar = SidebarViewController()
         var deleted: [String] = []
-        sidebar.onDelete = { deleted.append($0) }
+        sidebar.onDelete = { path, isTrashed in
+            #expect(isTrashed == false)
+            deleted.append(path)
+        }
         sidebar.show(Self.content)
         let delete = NSMenuItem(title: "Delete", action: #selector(NSText.delete(_:)), keyEquivalent: "")
         #expect(sidebar.validateMenuItem(delete) == false)
@@ -277,6 +280,36 @@ struct SidebarViewControllerTests {
                 isARepeat: false, keyCode: 7))
         sidebar.outlineView.keyDown(with: other)
         #expect(deleted == ["b.org"])
+    }
+
+    @Test func theTrashDeletesForGoodAndPutsBack() throws {
+        let sidebar = SidebarViewController()
+        var deleted: [String] = []
+        var restored: [String] = []
+        sidebar.onDelete = { path, isTrashed in deleted.append("\(path) \(isTrashed)") }
+        sidebar.onPutBack = { restored.append($0) }
+        var content = Self.content
+        content.counts.contexts.append(NameCount(name: "Trash", count: 1))
+        content.notes[.trash] = [try #require(Self.content.notes[.all]?.first)]
+        let path = try #require(content.notes[.trash]?.first?.path)
+        sidebar.show(content)
+        let trash = try self.node(sidebar, "entry:\(NoteFilter.trash)")
+        #expect(trash.kind == .entry(.trash, title: "Trash", symbol: "trash", count: 1))
+        let item = try #require(sidebar.outlineView.menu?.item(withTitle: "Put Back"))
+        sidebar.putBack(item)
+        #expect(sidebar.validateMenuItem(item) == false)
+        sidebar.outlineView.expandItem(trash)
+        try self.select(sidebar, "note:\(NoteFilter.trash):\(path)")
+        #expect(sidebar.validateMenuItem(item) == true)
+        sidebar.putBack(item)
+        sidebar.delete(nil)
+        #expect(restored == [path])
+        #expect(deleted == ["\(path) true"])
+        // Once released, the note isn't looked for elsewhere: its entry is selected.
+        sidebar.releaseSelectedNote()
+        content.notes[.trash] = []
+        sidebar.show(content)
+        #expect(sidebar.selectedNode?.key == "entry:\(NoteFilter.trash)")
     }
 
     @Test func rowFontFollowsTheSidebarSize() {
@@ -316,6 +349,7 @@ struct SidebarViewControllerTests {
         sidebar.onSelectNote("a.org")
         sidebar.onOpenInNewTab("a.org")
         sidebar.onToggle(Self.milk)
-        sidebar.onDelete("a.org")
+        sidebar.onDelete("a.org", false)
+        sidebar.onPutBack("a.org")
     }
 }
