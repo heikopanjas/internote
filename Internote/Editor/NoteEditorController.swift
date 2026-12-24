@@ -122,6 +122,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         scrollView.hasVerticalScroller = true
         self.placeholder.textColor = .secondaryLabelColor
         self.placeholder.alignment = .center
+        self.placeholder.lineBreakMode = .byWordWrapping
+        self.placeholder.maximumNumberOfLines = 0
+        self.placeholder.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         self.banner.onResolve = { [weak self] keepingEdits in
             self?.resolveConflict(keepingEdits: keepingEdits)
         }
@@ -145,7 +148,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             self.banner.widthAnchor.constraint(equalTo: stack.widthAnchor),
             self.header.widthAnchor.constraint(equalTo: stack.widthAnchor),
             self.placeholder.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            self.placeholder.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+            self.placeholder.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            self.placeholder.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48)
         ])
         self.view = view
         self.showEmpty()
@@ -174,12 +178,27 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         return task
     }
 
+    /// Opens a session view on the note, or shows in the empty pane why it can't be opened. The pane holds no note then, so choosing the
+    /// note again tries again.
+    private func openView(on url: URL, in library: NotesLibrary) async -> ViewID? {
+        do {
+            return try await library.openView(on: url)
+        }
+        catch {
+            if self.requestedURL == url {
+                self.requestedURL = nil
+            }
+            let reason = (error as? LibraryError)?.reason ?? String(localized: "Its file no longer exists.")
+            self.placeholder.stringValue = String(localized: "Internote couldn't open “\(url.lastPathComponent)”. \(reason)")
+            return nil
+        }
+    }
+
     private func open(_ url: URL) async -> Void {
-        guard let library = self.library, let view = try? await library.openView(on: url), let document = library.live.session.documents[url.standardizedFileURL]
-        else {
+        guard let library = self.library, let view = await self.openView(on: url, in: library), let document = library.live.session.documents[url] else {
             return
         }
-        self.url = url.standardizedFileURL
+        self.url = url
         self.sessionView = view
         self.isShowingSource = false
         let source = document.text.string
@@ -224,6 +243,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         self.textView.isEditable = false
         self.updateBanner()
+        self.placeholder.stringValue = String(localized: "No Note Selected")
         self.placeholder.isHidden = false
         self.updateHeader()
     }
@@ -301,8 +321,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.header.show(ShownMention.unique(fileTags + NoteRecord.sourceMentions(in: content).map { ShownMention(mention: $0, isRemovable: false) }))
     }
 
-    /// Takes names that are still being typed out of the text and the title.
-    private func finishMentions() -> Void {
+    /// Takes names that are still being typed out of the text and the title, as before the user saves. Autosave leaves them alone.
+    internal func finishMentions() -> Void {
         self.mentionPicker.finish()
         self.titleView.mentionPicker.finish()
     }
@@ -612,7 +632,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             return true
         }
         var bullet = String(match.2)
-        if let number = Int(bullet.dropLast()) {
+        // A number too large to count on stays the same.
+        if let number = Int(bullet.dropLast()), number < Int.max {
             bullet = "\(number + 1)\(bullet.suffix(1))"
         }
         self.textView.insertText("\n\(match.1)\(bullet)\(match.3)" + (match.4 == nil ? "" : "[ ] "), replacementRange: selection)

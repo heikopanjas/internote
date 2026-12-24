@@ -403,6 +403,63 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    @Test func fileLinksStartWhereTheyAreWritten() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let folder = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: folder.appending(path: "sub"), withIntermediateDirectories: true)
+        for path in ["sub/a.org", "sub/n.org", "x:y.org", "bild.png"] {
+            try Data(Self.note.utf8).write(to: folder.appending(path: path))
+        }
+        let nested = folder.appending(path: "sub/n.org")
+        /// The note a click on this link in the note `n.org`, or in the capture panel, shows; nil for a link that opens none.
+        func opened(_ destination: String, inPanel: Bool = false) async -> String? {
+            await delegate.mainWindow.tabs.closeAll()
+            await delegate.mainWindow.tabs.open(nested).value
+            if inPanel == true {
+                delegate.capture.onOpenLink(destination)
+            }
+            else {
+                delegate.mainWindow.editor?.onOpenLink(destination)
+            }
+            await delegate.mainWindow.editor?.switchTask?.value
+            return delegate.mainWindow.editor?.url.flatMap { $0 == nested ? nil : delegate.mainWindow.path(of: $0) }
+        }
+        #expect(await opened("file:a.org") == "sub/a.org")
+        #expect(await opened("file:../a.org::*Kopf") == "a.org")
+        // The capture panel's note will be in the notes folder, whatever tab is active.
+        #expect(await opened("file:a.org", inPanel: true) == "a.org")
+        #expect(await opened("file:x:y.org", inPanel: true) == "x:y.org")
+        #expect(await opened("file:bild.png", inPanel: true) == nil)
+        #expect(await opened("file:../../außen.org", inPanel: true) == nil)
+        await self.finish(delegate)
+    }
+
+    @Test func savingTakesANameThatIsBeingTyped() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        delegate.mainWindow.window.layoutIfNeeded()
+        for (view, picker) in [(editor.textView, editor.mentionPicker), (editor.titleView.textView, editor.titleView.mentionPicker)] {
+            delegate.mainWindow.window.makeFirstResponder(view)
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            for character in view === editor.textView ? "@Home" : "#kauf" {
+                view.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+                await picker.loadTask?.value
+            }
+            #expect(picker.mention != nil)
+            // Autosave doesn't take a word away while it is typed.
+            await delegate.library?.saveAll()
+            #expect(picker.mention != nil)
+            delegate.saveNotes(nil)
+            #expect(picker.mention == nil)
+            await delegate.library?.saveAll()
+        }
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains("#+TITLE: Einkauf\n#+FILETAGS: :@Home:kauf:\n") == true)
+        #expect(text.contains("#kauf") == false)
+        await self.finish(delegate)
+    }
+
     @Test func theWindowKeepsItsFrame() async throws {
         let saved = MainWindowController(reloadDelay: .milliseconds(1))
         saved.window.setFrame(NSRect(x: 120, y: 140, width: 900, height: 600), display: false)
@@ -420,18 +477,18 @@ struct AppDelegateTests {
         try Data("Zweite\n".utf8).write(to: folder.appending(path: "b.org"))
         await delegate.library?.scan()
         await delegate.indexer?.flush()
-        delegate.openLink("file:b.org")
+        delegate.openLink("file:b.org", from: nil)
         await delegate.mainWindow.editor?.switchTask?.value
         #expect(delegate.mainWindow.editor?.url == folder.appending(path: "b.org"))
-        delegate.openLink("id:3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10")
+        delegate.openLink("id:3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10", from: nil)
         #expect(await waitUntil { delegate.mainWindow.editor?.url == url })
-        delegate.openLink("file:b.org::*Heading")
+        delegate.openLink("file:b.org::*Heading", from: nil)
         await delegate.mainWindow.editor?.switchTask?.value
         #expect(delegate.mainWindow.editor?.url == folder.appending(path: "b.org"))
-        delegate.openLink("https://example.com/a")
-        delegate.openLink("not a link")
+        delegate.openLink("https://example.com/a", from: nil)
+        delegate.openLink("not a link", from: nil)
         #expect(self.test.urlOpener.opened == [URL(string: "https://example.com/a")])
-        delegate.mainWindow.tabs.onOpenLink("id:unknown")
+        delegate.mainWindow.tabs.onOpenLink("id:unknown", nil)
         delegate.capture.onOpenLink("https://example.com/b")
         #expect(self.test.urlOpener.opened.last == URL(string: "https://example.com/b"))
         await self.finish(delegate)
@@ -463,7 +520,7 @@ struct AppDelegateTests {
     @Test func linksNeedALibrary() {
         let delegate = self.launch()
         defer { self.close(delegate) }
-        delegate.openLink("https://example.com")
+        delegate.openLink("https://example.com", from: nil)
         #expect(self.test.urlOpener.opened.isEmpty == true)
     }
 

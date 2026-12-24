@@ -20,8 +20,8 @@ internal final class NoteTabsController: NSViewController {
             }
         }
     }
-    /// Opens a link's destination from any tab.
-    internal var onOpenLink: (String) -> Void = { _ in }
+    /// Opens a link's destination from any tab, with the note the link is in.
+    internal var onOpenLink: (String, URL?) -> Void = { _, _ in }
     /// The contexts and tags to offer while typing in any tab.
     internal var mentionSuggestions: () async -> MentionSuggestions = { MentionSuggestions() }
     /// Called with the note of the tab that became active, or nil.
@@ -88,8 +88,8 @@ internal final class NoteTabsController: NSViewController {
         let editor = NoteEditorController(settings: self.settings)
         editor.library = self.library
         editor.sourceSettings = self.sourceSettings
-        editor.onOpenLink = { [weak self] destination in
-            self?.onOpenLink(destination)
+        editor.onOpenLink = { [weak self, weak editor] destination in
+            self?.onOpenLink(destination, editor?.url)
         }
         editor.suggestions = self.mentionSuggestions
         editor.onTitleChange = { [weak self] in
@@ -229,6 +229,13 @@ internal final class NoteTabsController: NSViewController {
         self.placeholder.isHidden = self.editors.isEmpty == false
         self.tabBar.show(self.editors.map { $0.noteTitle ?? String(localized: "New Tab") }, active: self.activeIndex)
         self.onChange()
+    }
+
+    /// Finishes the names that are being typed, as before the user saves.
+    internal func finishMentions() -> Void {
+        for editor in self.editors {
+            editor.finishMentions()
+        }
     }
 
     // MARK: - Following the library

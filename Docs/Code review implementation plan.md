@@ -47,7 +47,7 @@ Some results say more than the review did:
 | 9 | #6, #8 | P1 | Edits at the right place | Done, 0.12.4 |
 | 10 | #10, #14, #19, #24, #27 | P2 | Index matches the files | Done, 0.12.5 |
 | 11 | #15, #16, #17 | P2 | Line endings, blocks, and links | Done, 0.12.6 |
-| 12 | #18, #20, #21, #25 | P2 | Editor commands | Open |
+| 12 | #18, #20, #21, #25 | P2 | Editor commands | Done, 0.12.7 |
 | 13 | #22, #23 | P2 | Sidebar reloads and folder watcher | Open |
 | 14 | #29, #30, #32 | P2 and P3 | Tabs and accessibility | Open |
 | 15 | #26, #28, #31, #33 | P3 | Picker, tests, and String Catalog | Open |

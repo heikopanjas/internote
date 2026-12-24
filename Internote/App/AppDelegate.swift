@@ -92,10 +92,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             self.saveTabs()
         }
         self.capture.onOpenLink = { [unowned self] destination in
-            self.openLink(destination)
+            self.openLink(destination, from: nil)
         }
-        self.mainWindow.tabs.onOpenLink = { [unowned self] destination in
-            self.openLink(destination)
+        self.mainWindow.tabs.onOpenLink = { [unowned self] destination, note in
+            self.openLink(destination, from: note)
         }
         typography.onChange = { [unowned self] in
             self.applyTypography()
@@ -155,6 +155,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     /// Saves every note of the library, which goes on running. When one can't be saved, the user decides whether to give the library
     /// up anyway, with a button of this title.
     private func mayGiveUp(_ library: NotesLibrary, by title: String) async -> Bool {
+        self.mainWindow.tabs.finishMentions()
         let unsaved = await library.saveAll().filter(\.value.needsDecision)
         guard let (url, outcome) = unsaved.first else {
             return true
@@ -293,9 +294,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return MentionSuggestions(contexts: counts.contexts.filter { $0.key != NoteTrash.key }.map(\.name), tags: counts.tags.map(\.name))
     }
 
-    /// Saves every note with unsaved edits.
+    /// Saves every note with unsaved edits, with a context or a tag that is still being typed.
     @objc internal func saveNotes(_ sender: Any?) -> Void {
         if let library = self.library {
+            self.mainWindow.tabs.finishMentions()
             Task {
                 await library.saveAll()
             }
@@ -333,8 +335,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
-    /// Opens a link from a note: `id:` and `file:` links to notes in the editor, anything else in its default app.
-    internal func openLink(_ destination: String) -> Void {
+    /// Opens a link: `id:` and `file:` links to notes in the editor, anything else in its default app. A path is relative to `note`, the
+    /// one the link is in; without one, as in the capture panel, to the notes folder, where the note will be.
+    internal func openLink(_ destination: String, from note: URL?) -> Void {
         guard let library = self.library else {
             return
         }
@@ -348,8 +351,13 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             }
         }
         else if destination.hasPrefix("file:") == true {
-            let base = self.mainWindow.editor?.url?.deletingLastPathComponent() ?? library.folder
-            self.mainWindow.tabs.open(base.appending(path: String(destination.dropFirst(5).prefix { $0 != ":" })))
+            // What follows `::` is a place in the file; a single colon belongs to its name.
+            let path = destination.dropFirst("file:".count).components(separatedBy: "::")[0]
+            let url = (note?.deletingLastPathComponent() ?? library.folder).appending(path: path).standardizedFileURL
+            // Another file would only empty the tab.
+            if library.live.fileKey(for: url) != nil, NoteFiles.isNote(url, in: library.folder) == true {
+                self.mainWindow.tabs.open(url)
+            }
         }
         else if let url = URL(string: destination), url.scheme != nil {
             self.environment.urlOpener.open(url)

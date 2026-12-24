@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.7, editor commands 18:11)
+
+- fixed: cmd-s while a context or tag was being typed saved the word in the text; it now becomes a file tag first, also when the window closes and on quitting, but not with the autosave
+- fixed: a note that couldn't be read left an empty tab without a reason, and choosing it again did nothing; the pane says why, and the next try works
+- fixed: a relative link in the new note panel opened a file next to the note in the active tab; it starts in the notes folder now, where the new note will be
+- fixed: a file link was cut at the first colon instead of the two colons before a search
+- a file link to anything but a note no longer empties the tab
+- fixed: return after a list item with the largest possible number ended the app
+- twelfth step of the code review fixes (findings 18, 20, 21, and 25)
+- version bump: 0.12.6 to 0.12.7 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.6, line endings, blocks, and links 18:09)
 
 - fixed: in a note with windows line endings, a new title or tag line went before the property drawer, which then no longer counted as one, and a changed line lost its line ending; new lines now end like the note's own

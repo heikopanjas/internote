@@ -163,6 +163,38 @@ struct NoteEditorControllerTests {
         #expect(self.session(url) == Self.header + "- [ ] Milch\n")
     }
 
+    @Test func aNoteThatCannotBeReadSaysWhyAndOpensLater() async throws {
+        let url = try self.notes.write("b.org", "Zweite\n")
+        try self.notes.setPermissions(0, of: "b.org")
+        await self.editor.show(url).value
+        #expect(self.editor.url == nil)
+        // Nothing to come back to at the next launch.
+        #expect(self.editor.requestedURL == nil)
+        #expect(self.editor.placeholder.isHidden == false)
+        #expect(self.editor.placeholder.stringValue.hasPrefix("Internote couldn't open “b.org”.") == true)
+        try self.notes.setPermissions(0o644, of: "b.org")
+        await self.editor.show(url).value
+        #expect(self.shown == "Zweite\n")
+        await self.editor.show(self.notes.url("missing.org")).value
+        #expect(self.editor.placeholder.stringValue.hasSuffix("Its file no longer exists.") == true)
+        // A failure that comes after the next choice changes nothing about it.
+        self.editor.show(self.notes.url("missing.org"))
+        await self.editor.show(url).value
+        #expect(self.editor.requestedURL == url)
+        await self.editor.show(nil).value
+        #expect(self.editor.placeholder.stringValue == "No Note Selected")
+    }
+
+    @Test(arguments: [
+        ("9.", "10."), ("9223372036854775806)", "9223372036854775807)"), ("9223372036854775807.", "9223372036854775807."), ("99999999999999999999.", "99999999999999999999.")
+    ])
+    func aListCountsAsFarAsItCan(marker: String, next: String) async throws {
+        _ = try await self.open(Self.header + "\(marker) eins\n")
+        try self.caret(after: "eins")
+        #expect(self.editor.continueList() == true)
+        #expect(self.shown == "\(marker) eins\n\(next) \n")
+    }
+
     @Test func changesFromDiskAndConflictsReachThePane() async throws {
         let url = try await self.open("Alt\n")
         try self.notes.write("a.org", "Alt\nNeu\n")

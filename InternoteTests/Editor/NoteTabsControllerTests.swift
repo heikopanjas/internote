@@ -206,14 +206,14 @@ struct NoteTabsControllerTests {
 
     @Test func linksFromAnyTabReachTheOwner() {
         var opened: [String] = []
-        self.tabs.onOpenLink = { opened.append($0) }
+        self.tabs.onOpenLink = { destination, _ in opened.append(destination) }
         self.tabs.newTab()
         self.tabs.activeEditor?.onOpenLink("id:x")
         #expect(opened == ["id:x"])
         #expect(NoteTabsController(coder: NSCoder()) == nil)
         let tabs = NoteTabsController()
         tabs.onActivate(nil)
-        tabs.onOpenLink("x")
+        tabs.onOpenLink("x", nil)
         tabs.onChange()
     }
 }
