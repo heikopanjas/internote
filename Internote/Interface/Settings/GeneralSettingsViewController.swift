@@ -1,14 +1,13 @@
 import AppKit
 import KeyboardShortcuts
 
-/// The General tab: notes folder, capture shortcut, and the context new captures start in.
+/// The General tab: the notes folder and the capture shortcut.
 @MainActor
-internal final class GeneralSettingsViewController: NSViewController, SettingsPane, NSTextFieldDelegate {
+internal final class GeneralSettingsViewController: NSViewController, SettingsPane {
     internal let folderLabel = NSTextField(labelWithString: "")
     internal let changeFolderButton = NSButton(title: String(localized: "Change…"), target: nil, action: nil)
     internal let folderErrorLabel = SettingsLayout.note("")
     internal let shortcutRecorder = KeyboardShortcuts.RecorderCocoa(for: .capture)
-    internal let contextField = NSTextField(string: "")
     /// Called with the new notes folder once it was chosen and stored.
     internal var onFolderChange: (URL) -> Void = { _ in }
 
@@ -39,19 +38,13 @@ internal final class GeneralSettingsViewController: NSViewController, SettingsPa
         self.changeFolderButton.target = self
         self.changeFolderButton.action = #selector(self.changeFolder(_:))
         self.folderErrorLabel.textColor = .systemRed
-        self.contextField.placeholderString = String(localized: "Inbox")
-        self.contextField.delegate = self
         let grid = SettingsLayout.grid([
             [SettingsLayout.label(String(localized: "Notes Folder:")), self.folderLabel],
             [NSGridCell.emptyContentView, self.changeFolderButton],
             [NSGridCell.emptyContentView, self.folderErrorLabel],
-            [SettingsLayout.label(String(localized: "Capture Shortcut:")), self.shortcutRecorder],
-            [SettingsLayout.label(String(localized: "Default Context:")), self.contextField],
-            [NSGridCell.emptyContentView, SettingsLayout.note(String(localized: "New captures start in this context. Leave it empty for Inbox."))]
+            [SettingsLayout.label(String(localized: "Capture Shortcut:")), self.shortcutRecorder]
         ])
-        for groupStart in [3, 4] {
-            SettingsLayout.startGroup(at: groupStart, in: grid)
-        }
+        SettingsLayout.startGroup(at: 3, in: grid)
         self.grid = grid
         self.view = SettingsLayout.container(for: grid)
         self.showFolderError(nil)
@@ -71,7 +64,6 @@ internal final class GeneralSettingsViewController: NSViewController, SettingsPa
                 self.folderLabel.stringValue = String(localized: "No folder chosen")
         }
         self.folderLabel.toolTip = self.folderLabel.stringValue
-        self.contextField.stringValue = self.notesFolder.preferences.defaultCaptureContext
     }
 
     @objc internal func changeFolder(_ sender: Any?) -> Void {
@@ -96,10 +88,6 @@ internal final class GeneralSettingsViewController: NSViewController, SettingsPa
             self.showFolderError(String(localized: "Internote cannot use this folder: \(error.localizedDescription)"))
         }
         self.refresh()
-    }
-
-    internal func controlTextDidChange(_ notification: Notification) {
-        self.notesFolder.preferences.defaultCaptureContext = self.contextField.stringValue
     }
 
     private func showFolderError(_ message: String?) -> Void {

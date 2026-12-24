@@ -173,16 +173,19 @@ struct AppDelegateTests {
 
     @Test func capturedNotesAreWrittenAndOffered() async throws {
         let (delegate, _) = try await self.launchWithNote()
-        let draft = CaptureDraft(text: "Einkauf\n- [ ] Milch", context: "Haushalt", tags: ["einkauf"])
+        let draft = CaptureDraft(text: "Einkauf @Haushalt\n- [ ] Milch #einkauf")
         #expect(await delegate.capture.onSave(draft) == true)
         let folder = try #require(delegate.library?.folder)
         let name = NoteFileName(date: TestEnvironment.now, title: "Einkauf").name(attempt: 1)
         let text = try String(contentsOf: folder.appending(path: name), encoding: .utf8)
         #expect(text == NoteTemplate.text(id: TestEnvironment.noteID, created: TestEnvironment.now, draft: draft))
         await delegate.indexer?.flush()
-        let suggestions = await delegate.capture.suggestions()
+        let suggestions = await delegate.capture.mentionPicker.suggestions()
         #expect(suggestions.contexts == ["Haushalt"])
         #expect(suggestions.tags == ["einkauf"])
+        #expect(await delegate.mainWindow.tabs.mentionSuggestions() == suggestions)
+        delegate.mainWindow.tabs.newTab()
+        #expect(await delegate.mainWindow.editor?.mentionPicker.suggestions() == suggestions)
         await self.finish(delegate)
     }
 
@@ -224,15 +227,6 @@ struct AppDelegateTests {
         delegate.mainWindow.onDelete("a.org")
         #expect(await waitUntil { self.test.recycler.recycled.map(\.lastPathComponent) == [url.lastPathComponent] })
         #expect(await waitUntil { delegate.library?.noteCount == 0 })
-        await self.finish(delegate)
-    }
-
-    @Test func newNoteFromTheWindowOpensTheCapturePanelInItsContext() async throws {
-        let (delegate, _) = try await self.launchWithNote()
-        defer { delegate.capture.panel.orderOut(nil) }
-        delegate.mainWindow.onNewNote("Arbeit")
-        #expect(delegate.capture.panel.isVisible == true)
-        #expect(delegate.capture.contextBox.stringValue == "Arbeit")
         await self.finish(delegate)
     }
 
@@ -304,6 +298,8 @@ struct AppDelegateTests {
         delegate.openLink("not a link")
         #expect(self.test.urlOpener.opened == [URL(string: "https://example.com/a")])
         delegate.mainWindow.tabs.onOpenLink("id:unknown")
+        delegate.capture.onOpenLink("https://example.com/b")
+        #expect(self.test.urlOpener.opened.last == URL(string: "https://example.com/b"))
         await self.finish(delegate)
     }
 
@@ -313,11 +309,11 @@ struct AppDelegateTests {
         _ = pane.view
         pane.textSizePopUp.selectItem(withTitle: "Large")
         pane.settingChanged(nil)
-        #expect(abs((delegate.capture.textView.font?.pointSize ?? 0) - 20 * 1.15) < 0.001)
+        #expect(abs((delegate.capture.textView.font?.pointSize ?? 0) - 15 * 1.15) < 0.001)
         await self.finish(delegate)
     }
 
-    @Test func sourceChangesReachEveryTab() async throws {
+    @Test func sourceChangesReachEveryTabAndTheCapturePanel() async throws {
         let (delegate, _) = try await self.launchWithNote()
         let pane = try #require(delegate.settingsWindow.panes.last as? SourceSettingsViewController)
         _ = pane.view
@@ -325,6 +321,8 @@ struct AppDelegateTests {
         pane.settingChanged(nil)
         #expect(delegate.mainWindow.tabs.sourceSettings.textSize == .large)
         #expect(self.test.preferences.sourceSettings.textSize == .large)
+        delegate.capture.toggleSource()
+        #expect(delegate.capture.textView.font == self.test.preferences.sourceSettings.font)
         await self.finish(delegate)
     }
 
@@ -339,7 +337,7 @@ struct AppDelegateTests {
         let delegate = self.launch()
         defer { self.close(delegate) }
         #expect(await delegate.createNote(from: CaptureDraft(text: "x")) == false)
-        #expect(await delegate.captureSuggestions() == CaptureSuggestions())
+        #expect(await delegate.mentionSuggestions() == MentionSuggestions())
     }
 
     @Test func showSettingsOpensTheSettingsWindow() async throws {

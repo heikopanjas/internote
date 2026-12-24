@@ -5,12 +5,11 @@ extension NoteFilter {
             case .all:
                 return ("1", [])
             case .inbox:
-                return ("n.context IS NULL", [])
+                return ("NOT EXISTS (SELECT 1 FROM note_contexts c WHERE c.path = n.path)", [])
             case .context(let context):
-                return ("n.context = ?", [.text(context)])
+                return ("EXISTS (SELECT 1 FROM note_contexts c WHERE c.path = n.path AND c.key = ?)", [.text(Mention.key(context))])
             case .tag(let tag):
-                // The tag column compares without case, so the filter does too.
-                return ("EXISTS (SELECT 1 FROM note_tags t WHERE t.path = n.path AND t.tag = ?)", [.text(tag)])
+                return ("EXISTS (SELECT 1 FROM note_tags t WHERE t.path = n.path AND t.key = ?)", [.text(Mention.key(tag))])
             case .openTodos:
                 return ("n.open_todos > 0", [])
         }

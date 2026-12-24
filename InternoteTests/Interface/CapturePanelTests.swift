@@ -28,13 +28,34 @@ struct CapturePanelTests {
     @Test func commandKeysSaveAndToggle() throws {
         var saves = 0
         var toggles = 0
+        var sources = 0
         self.panel.onSave = { saves += 1 }
         self.panel.onToggleChecklist = { toggles += 1 }
+        self.panel.onToggleSource = { sources += 1 }
         #expect(self.panel.performKeyEquivalent(with: try self.key("\r")) == true)
         #expect(self.panel.performKeyEquivalent(with: try self.key("\u{3}")) == true)
         #expect(self.panel.performKeyEquivalent(with: try self.key("l")) == true)
         #expect(saves == 2)
         #expect(toggles == 1)
+        #expect(self.panel.performKeyEquivalent(with: try self.key(".")) == true)
+        #expect(sources == 1)
+    }
+
+    @Test func showSourceInTheMenuReachesThePanel() {
+        var sources = 0
+        self.panel.onToggleSource = { sources += 1 }
+        let item = NSMenuItem(title: "Show Source", action: #selector(MainWindowController.toggleSource(_:)), keyEquivalent: ".")
+        #expect(self.panel.responds(to: item.action) == true)
+        #expect(self.panel.validateMenuItem(item) == true)
+        #expect(item.title == "Show Source")
+        self.panel.isShowingSource = true
+        #expect(self.panel.validateMenuItem(item) == true)
+        #expect(item.title == "Hide Source")
+        self.panel.toggleSource(item)
+        #expect(sources == 1)
+        let other = NSMenuItem(title: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "")
+        _ = self.panel.validateMenuItem(other)
+        #expect(other.title == "Close")
     }
 
     @Test func otherKeysPassThrough() throws {
@@ -58,6 +79,7 @@ struct CapturePanelTests {
     @Test func defaultCallbacksDoNothing() throws {
         _ = self.panel.performKeyEquivalent(with: try self.key("\r"))
         _ = self.panel.performKeyEquivalent(with: try self.key("l"))
+        _ = self.panel.performKeyEquivalent(with: try self.key("."))
         self.panel.cancelOperation(nil)
     }
 }

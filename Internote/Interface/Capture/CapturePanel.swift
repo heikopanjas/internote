@@ -3,7 +3,7 @@ import AppKit
 /// The floating capture panel. It never activates the app, so the app the user was in keeps focus and gets it back when the
 /// panel closes; it joins every space, full-screen ones included.
 ///
-/// ⌘↩ saves, ⌘L toggles a checklist line, and Escape or the close button cancel.
+/// ⌘↩ saves, ⌘L toggles a checklist line, ⌘. switches between the note and its source, and Escape or the close button cancel.
 @MainActor
 internal final class CapturePanel: NSPanel {
     internal static let size = NSSize(width: 560, height: 320)
@@ -11,6 +11,9 @@ internal final class CapturePanel: NSPanel {
     internal var onSave: () -> Void = {}
     internal var onCancel: () -> Void = {}
     internal var onToggleChecklist: () -> Void = {}
+    internal var onToggleSource: () -> Void = {}
+    /// Whether the text shows as source, for the title of View › Show Source.
+    internal var isShowingSource = false
 
     internal init() {
         super.init(
@@ -39,9 +42,25 @@ internal final class CapturePanel: NSPanel {
             case "l":
                 self.onToggleChecklist()
                 return true
+            case ".":
+                self.onToggleSource()
+                return true
             default:
                 return super.performKeyEquivalent(with: event)
         }
+    }
+
+    /// View › Show Source while the panel is the key window; without this the item would reach the main window's note.
+    @objc internal func toggleSource(_ sender: Any?) {
+        self.onToggleSource()
+    }
+
+    override internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        guard menuItem.action == #selector(self.toggleSource(_:)) else {
+            return super.validateMenuItem(menuItem)
+        }
+        menuItem.title = self.isShowingSource == true ? String(localized: "Hide Source") : String(localized: "Show Source")
+        return true
     }
 
     override internal func cancelOperation(_ sender: Any?) {

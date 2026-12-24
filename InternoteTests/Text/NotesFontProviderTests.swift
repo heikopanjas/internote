@@ -48,12 +48,4 @@ struct NotesFontProviderTests {
         #expect(NotesFontProvider.isItalic(monaco) == false)
         #expect(NotesFontProvider.isItalic(provider.font(family: "System Serif", size: 15)) == false)
     }
-
-    @Test func readingFontFollowsTheSettings() {
-        var settings = TypographySettings()
-        settings.readingFont = .sanFrancisco
-        settings.textSize = .large
-        #expect(abs(self.fonts.readingFont(settings, size: 20).pointSize - 23) < 0.001)
-        #expect(NotesFontProvider.shared.readingFont(.standard, size: 15).pointSize == 15)
-    }
 }

@@ -18,6 +18,8 @@ import IntertextText
 internal final class NoteEditorController: NSViewController, NSTextViewDelegate, @preconcurrency NSTextStorageDelegate {
     internal let textView = NoteTextView(frame: .zero)
     internal let banner = ConflictBannerView()
+    /// Offers contexts and tags after `@` and `#`; off while the source shows.
+    internal let mentionPicker: MentionPicker
     internal let placeholder = NSTextField(labelWithString: String(localized: "No Note Selected"))
     /// The library the notes live in; set by the app when a notes folder opens.
     internal weak var library: NotesLibrary?
@@ -53,9 +55,13 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal init(settings: TypographySettings = .standard, transclusions: @escaping @Sendable (TransclusionBlock) -> [Block] = { _ in [] }) {
         let theme = NotesTheme.make(from: settings)
         self.transclusions = transclusions
+        self.mentionPicker = MentionPicker(textView: self.textView)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: transclusions)
         self.styler = NoteStyler(theme: theme)
         super.init(nibName: nil, bundle: nil)
+        self.mentionPicker.isEnabled = { [weak self] in
+            return self?.isShowingSource == false
+        }
     }
 
     internal required init?(coder: NSCoder) {
@@ -165,6 +171,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
 
     private func showEmpty() -> Void {
         _ = self.view
+        self.mentionPicker.close()
         self.url = nil
         self.sessionView = nil
         self.snapshot = nil
@@ -181,12 +188,12 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.placeholder.isHidden = false
     }
 
-    /// The note's title for its tab: its `#+TITLE:`, else its file name; nil without a note.
+    /// The note's title for its tab: its `#+TITLE:` without mentions, else its file name; nil without a note.
     internal var noteTitle: String? {
         guard let url = self.requestedURL else {
             return nil
         }
-        return self.snapshot?.content.metadata.fields["title"] ?? url.deletingPathExtension().lastPathComponent
+        return self.snapshot?.content.metadata.fields["title"].map(Mention.displayTitle) ?? url.deletingPathExtension().lastPathComponent
     }
 
     /// The text the editor shows of a source, and where it starts in the source: the body, or the whole source while it
@@ -203,6 +210,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             return
         }
         let caret = self.bodyStart + SourceMap.utf8Length(of: storage.mutableString, in: NSRange(location: 0, length: self.textView.selectedRange().location))
+        self.mentionPicker.close()
         self.isShowingSource.toggle()
         let source = document.text.string
         let shown = self.shown(source)
@@ -308,23 +316,12 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
     }
 
-    /// Shows the hidden emphasis markers of the paragraphs the selection touches, and hides those it left, so the caret
-    /// never steps over characters it can't see on the line being edited.
+    /// Shows the hidden emphasis markers where the selection is; the source hides none.
     internal func revealMarkers() -> Void {
         guard let storage = self.textView.textStorage, self.isShowingSource == false else {
             return
         }
-        let whole = NSRange(location: 0, length: storage.length)
-        let selection = NSIntersectionRange(self.textView.selectedRange(), whole)
-        let paragraph = storage.mutableString.paragraphRange(for: selection)
-        guard paragraph != self.revealedRange else {
-            return
-        }
-        if let revealed = self.revealedRange {
-            NoteStyler.setMarkersVisible(false, in: storage, range: NSIntersectionRange(revealed, whole))
-        }
-        NoteStyler.setMarkersVisible(true, in: storage, range: paragraph)
-        self.revealedRange = paragraph
+        self.revealedRange = NoteStyler.revealMarkers(in: storage, selection: self.textView.selectedRange(), revealed: self.revealedRange)
     }
 
     /// Shows a source the text doesn't follow yet, such as one Emacs or a ticked checkbox changed: the part of the text that
@@ -493,8 +490,21 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
 
     // MARK: - Text view delegate
 
+    internal func textDidChange(_ notification: Notification) {
+        self.mentionPicker.textDidChange()
+    }
+
     internal func textViewDidChangeSelection(_ notification: Notification) {
         self.revealMarkers()
+        self.mentionPicker.follow()
+    }
+
+    internal func textDidEndEditing(_ notification: Notification) {
+        self.mentionPicker.close()
+    }
+
+    internal func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        return self.mentionPicker.handle(commandSelector)
     }
 
     internal func undoManager(for view: NSTextView) -> UndoManager? {
@@ -503,7 +513,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
 
     /// A checkbox's link ticks it; every other link opens through the owner.
     internal func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
-        let destination = (link as? String) ?? (link as? URL)?.absoluteString ?? ""
+        let destination = NoteStyler.destination(of: link)
         if destination == NoteStyler.checkboxLink, let storage = textView.textStorage {
             self.toggleCheckbox(at: self.bodyStart + SourceMap.utf8Length(of: storage.mutableString, in: NSRange(location: 0, length: charIndex)))
         }

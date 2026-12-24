@@ -37,16 +37,13 @@ struct GeneralSettingsViewControllerTests {
         #expect(general.isViewLoaded == false)
     }
 
-    @Test func showsTheNotesFolderAndTheContext() throws {
+    @Test func showsTheNotesFolder() throws {
         try self.test.chooseNotesFolder()
-        self.test.preferences.defaultCaptureContext = "Haushalt"
         let general = self.test.makeGeneralSettings()
         _ = general.view
         #expect(general.folderLabel.stringValue == self.storedPath())
         #expect(general.folderLabel.toolTip == general.folderLabel.stringValue)
         #expect(general.folderErrorLabel.isHidden == true)
-        #expect(general.contextField.stringValue == "Haushalt")
-        #expect(general.contextField.placeholderString == "Inbox")
         #expect(general.view.subviews(of: KeyboardShortcuts.RecorderCocoa.self).first === general.shortcutRecorder)
     }
 
@@ -56,14 +53,6 @@ struct GeneralSettingsViewControllerTests {
         let general = self.test.makeGeneralSettings()
         _ = general.view
         #expect(general.folderLabel.stringValue == text)
-    }
-
-    @Test func typingStoresTheContext() {
-        let general = self.test.makeGeneralSettings()
-        _ = general.view
-        general.contextField.stringValue = " Arbeit "
-        general.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: general.contextField))
-        #expect(self.test.preferences.defaultCaptureContext == "Arbeit")
     }
 
     @Test func changeNeedsTheWindow() {

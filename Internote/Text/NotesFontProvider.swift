@@ -38,12 +38,6 @@ internal final class NotesFontProvider {
         return font
     }
 
-    /// The reading font of the settings at a size before scaling, such as note titles in the list.
-    internal func readingFont(_ settings: TypographySettings, size: Double, weight: FontWeight = .regular) -> NSFont {
-        return self.font(
-            family: settings.readingFont.themeFamily, size: size * Double(settings.textSize.scale), weight: weight, figures: settings.figures.numberStyle)
-    }
-
     private func make(_ key: Key) -> NSFont {
         let size = CGFloat(key.size)
         let weight = Self.weight(key.weight)

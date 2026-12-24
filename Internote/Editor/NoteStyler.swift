@@ -11,7 +11,7 @@ import IntertextText
 /// markers (`/`, `*`, `_`, `+`, `=`, `~` right around the text they mark) are hidden, as Emacs's `org-hide-emphasis-markers`
 /// hides them; they keep `hiddenMarkerAttribute`, so the editor can show them on the caret's line.
 /// Text no block covers, such as blank lines and comments, is dimmed body text. `TODO` keywords get the accent color, `DONE`
-/// is dimmed, and checkboxes are links the editor handles.
+/// is dimmed, and checkboxes are links the editor handles. Mentions of contexts and tags get the accent color.
 @MainActor
 internal struct NoteStyler {
     /// The link of a checkbox: the text view reports a click on it to its delegate, without a mouse handler of the app's own.
@@ -47,12 +47,23 @@ internal struct NoteStyler {
         return attributes
     }
 
+    /// The attributes of a paragraph's text, for typing into an empty text.
+    internal var paragraphAttributes: [NSAttributedString.Key: Any] {
+        return self.styled("x").attributes(at: 0, effectiveRange: nil)
+    }
+
     /// A whole note's source, styled, as the editor would show it with a body starting at the top; for previews.
     internal func styled(_ source: String) -> NSAttributedString {
-        let document = SourceDocument(identity: SourceIdentity(uri: URL(filePath: "/preview.org"), format: .org, language: nil), text: TextSnapshot(source))
         let text = NSMutableAttributedString(string: source)
-        self.style(text, in: NSRange(location: 0, length: text.length), bodyStart: 0, snapshot: DocumentAnalyzer(theme: self.theme).analyze(document))
+        self.style(text)
         return text
+    }
+
+    /// Styles all of a text that is no note of the library yet, such as a draft.
+    internal func style(_ text: NSMutableAttributedString) {
+        let identity = SourceIdentity(uri: URL(filePath: "/draft.org"), format: .org, language: nil)
+        let document = SourceDocument(identity: identity, text: TextSnapshot(text.string))
+        self.style(text, in: NSRange(location: 0, length: text.length), bodyStart: 0, snapshot: DocumentAnalyzer(theme: self.theme).analyze(document))
     }
 
     /// Styles the paragraphs `range` touches in `text`, which shows the snapshot's source from `bodyStart` on. `blocks` are
@@ -96,6 +107,9 @@ internal struct NoteStyler {
                 text.addAttributes(runAttributes, range: map.range(forSource: origin.source))
             }
         }
+        if checkbox != .checked {
+            self.styleMentions(of: block, in: text, map: map)
+        }
         self.hideMarkers(of: block, in: text, map: map, font: attributes[.font])
         let firstLine = string.paragraphRange(for: NSRange(location: lines.location, length: 0))
         if case .heading(let level, let keyword?, _) = block.kind {
@@ -110,6 +124,32 @@ internal struct NoteStyler {
         if checkbox != nil, let match = string.substring(with: firstLine).firstMatch(of: /^\s*(?:[-+*]|\d+[.)])\s+(\[[ xX-]\])/) {
             let start = string.substring(with: firstLine)[..<match.1.startIndex].utf16.count
             text.addAttributes([.link: Self.checkboxLink, .foregroundColor: NSColor.controlAccentColor], range: NSRange(location: firstLine.location + start, length: 3))
+        }
+    }
+
+    /// Colors the block's mentions. Its runs are read as one text, with a placeholder for code, links, and everything else that
+    /// can't hold mentions, as the index reads it.
+    private func styleMentions(of block: PresentationBlock, in text: NSMutableAttributedString, map: SourceMap) {
+        var shown = ""
+        var origins: [TextOrigin] = []
+        for run in block.runs {
+            let start = shown.utf8.count
+            if run.decorations.isEmpty == true {
+                shown += run.text
+                origins += run.origins.filter(\.mapsEveryOffset).map { TextOrigin(text: $0.text.lowerBound + start ..< $0.text.upperBound + start, source: $0.source) }
+            }
+            else {
+                shown += Mention.placeholder
+            }
+        }
+        for mention in Mention.all(in: shown) {
+            let start = shown.utf8.distance(from: shown.startIndex, to: mention.range.lowerBound)
+            let range = start ..< start + shown[mention.range].utf8.count
+            for origin in origins where origin.text.overlaps(range) == true {
+                let part = range.clamped(to: origin.text)
+                let shift = origin.source.lowerBound - origin.text.lowerBound
+                text.addAttribute(.foregroundColor, value: NSColor.controlAccentColor, range: map.range(forSource: part.lowerBound + shift ..< part.upperBound + shift))
+            }
         }
     }
 
@@ -136,6 +176,27 @@ internal struct NoteStyler {
                 after += 1
             }
         }
+    }
+
+    /// The destination of a clicked link, which AppKit hands over as text or as a URL.
+    internal static func destination(of link: Any) -> String {
+        return (link as? String) ?? (link as? URL)?.absoluteString ?? ""
+    }
+
+    /// Shows the hidden emphasis markers of the paragraphs the selection touches, and hides those of `revealed`, which it
+    /// touched before, so the caret never steps over characters it can't see. Returns the paragraphs whose markers show now.
+    internal static func revealMarkers(in text: NSMutableAttributedString, selection: NSRange, revealed: NSRange?) -> NSRange {
+        let whole = NSRange(location: 0, length: text.length)
+        // Not `NSIntersectionRange`: for a caret at the end of the text it gives the start of the text.
+        let start = min(selection.location, whole.length)
+        let paragraph = text.mutableString.paragraphRange(for: NSRange(location: start, length: min(selection.length, whole.length - start)))
+        if paragraph != revealed {
+            if let revealed = revealed {
+                Self.setMarkersVisible(false, in: text, range: NSIntersectionRange(revealed, whole))
+            }
+            Self.setMarkersVisible(true, in: text, range: paragraph)
+        }
+        return paragraph
     }
 
     /// Shows the hidden markers in `range` dimmed in the font they hide in, or hides them again.

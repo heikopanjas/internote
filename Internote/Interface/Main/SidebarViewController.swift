@@ -4,7 +4,7 @@ import AppKit
 /// behind a disclosure triangle, and in Open TODOs each note's open items with working checkboxes.
 ///
 /// A search field above the tree filters it: its owner narrows every entry to the notes the text matches.
-/// Selecting a note, or one of its open items, opens the note; selecting an entry picks the context a new note goes to.
+/// Selecting a note, or one of its open items, opens the note.
 /// Reloads build new nodes, so open entries and the selection are kept by key.
 @MainActor
 internal final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuItemValidation {

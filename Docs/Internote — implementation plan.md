@@ -11,7 +11,7 @@ What v1 does:
 - **Capture window:** a floating panel opened by a global hotkey from any app; a note is saved in seconds
 - **Main window:** lists earlier notes, filtered by context, tag, or search, with an editor for the selected note
 - **Full-text search** through SQLite FTS5
-- **Organization** by one context (project) per note plus any number of tags
+- **Organization** by any number of contexts and tags per note, typed in the text as `@Name` and `#name`
 - **Simple TODO lists**, such as grocery lists, as org checkboxes that can be ticked in the app
 
 Out of scope for v1: org-agenda features (scheduling, deadlines, recurring tasks), sync, iOS, Markdown notes, attachments, and Sparkle updates.
@@ -56,9 +56,7 @@ Every note is an ordinary org file that Emacs and org-roam read without changes.
 :ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10
 :CREATED:  [2026-12-20 Sun 15:27]
 :END:
-#+TITLE: Wochenendeinkauf
-#+CATEGORY: Haushalt
-#+FILETAGS: :einkauf:wochenende:
+#+TITLE: Wochenendeinkauf @Haushalt #einkauf
 
 - [ ] Milch
 - [X] Brot
@@ -68,14 +66,16 @@ Every note is an ordinary org file that Emacs and org-roam read without changes.
 | Concept | Org construct | Rule when absent |
 | --- | --- | --- |
 | Identity | `:ID:` in the file-level property drawer, a lowercase UUID | The app writes one at capture; for other files, Intertext’s `idInsertionChanges()` adds one when the file is first opened for editing in the app |
-| Title | `#+TITLE:` | First heading’s text, else the first line, else the file name |
-| Context (project) | `#+CATEGORY:`, exactly one per note | Shown under “Inbox” |
-| Tags | `#+FILETAGS:` plus the tags of every heading, merged, case kept, deduplicated case-insensitively | No tags |
+| Title | `#+TITLE:`, shown without its contexts and tags | First heading’s text, else the first line, else the file name |
+| Contexts (projects) | `@Name` anywhere in the title or text outside code, verbatim text, and links, any number per note, plus `#+CATEGORY:` when a file has it | Shown under “Inbox” |
+| Tags | `#name` in the same places, plus `#+FILETAGS:` and the tags of every heading, merged | No tags |
 | Created | `:CREATED:` property as an inactive timestamp | File creation date |
 | Modified | File modification time | Never absent |
 | Checklist item | `- [ ]`, `- [X]`, `- [-]` (partial), in any list | Not a TODO |
 | Progress counter | `[/]` or `[%]` on a heading or a parent list item | No counter shown |
 | TODO heading | `* TODO …` / `* DONE …` | Counts as an open TODO when `TODO` |
+
+Changed on 2026-12-24: contexts and tags are typed in the text, and new notes no longer get `#+CATEGORY:` and `#+FILETAGS:`. Names hold letters, digits, `-`, and `_`, with at least one letter; the sign starts the text or follows white space or an opening bracket or quote. Names are compared without case, umlauts included, and the text is never changed to match. Emacs doesn’t treat `#name` in the text as an org tag.
 
 File names: `YYYYMMDDTHHMMSS-<slug>.org`, using the local capture time. The slug is the title folded to ASCII (`ü` → `ue`, `ß` → `ss`), lowercased, with runs of other characters replaced by one `-`, at most 40 characters. A later title change never renames the file, so links and Emacs buffers stay valid.
 
@@ -191,7 +191,7 @@ Six phases, each ending in a working app. B3 and B5 need Intertext phases L and 
 
 - [ ] Set up the repository as in “Part B: App project setup”, with `build.sh` building, signing, and testing
 - [ ] `AppDelegate`, code-built `MainMenu` (File › New Note ⌘N, Edit › Find ⌘F, standard items), empty main window
-- [ ] Settings window with a General pane: notes folder (shows the current path, with a Change button), capture hotkey (`KeyboardShortcuts.RecorderCocoa`, default ⌃⌥N), default capture context
+- [ ] Settings window with a General pane: notes folder (shows the current path, with a Change button), capture hotkey (`KeyboardShortcuts.RecorderCocoa`, default ⌃⌥N)
 
 First start: before any other window opens, a welcome window asks the user to choose her notes folder through an `NSOpenPanel` with folder creation enabled. The app does nothing else until a folder is chosen; there is no default folder. The choice is stored in `Preferences` as bookmark data (`URL.bookmarkData()`), so a renamed or moved folder is still found. When the bookmark no longer resolves, the welcome window appears again at launch.
 
@@ -222,7 +222,6 @@ CREATE TABLE notes (
   path         TEXT PRIMARY KEY,     -- relative to the notes folder
   id           TEXT,                 -- org :ID:, NULL when absent
   title        TEXT NOT NULL,
-  context      TEXT,                 -- #+CATEGORY, NULL = Inbox
   created      INTEGER NOT NULL,     -- Unix seconds
   modified     INTEGER NOT NULL,
   disk_version TEXT NOT NULL,
@@ -230,13 +229,14 @@ CREATE TABLE notes (
   done_todos   INTEGER NOT NULL
 );
 CREATE INDEX notes_modified ON notes(modified DESC);
-CREATE INDEX notes_context ON notes(context, modified DESC);
 CREATE TABLE note_tags (
   path TEXT NOT NULL REFERENCES notes(path) ON DELETE CASCADE,
-  tag  TEXT NOT NULL COLLATE NOCASE,
-  PRIMARY KEY (path, tag)
+  key  TEXT NOT NULL,                -- lowercased, umlauts included; what tags are compared by
+  name TEXT NOT NULL,                -- as written in the note
+  PRIMARY KEY (path, key)
 ) WITHOUT ROWID;
-CREATE INDEX note_tags_tag ON note_tags(tag);
+CREATE INDEX note_tags_key ON note_tags(key);
+-- note_contexts has the same columns and index; a note without rows there is in the Inbox
 CREATE TABLE todos (
   path   TEXT NOT NULL REFERENCES notes(path) ON DELETE CASCADE,
   offset INTEGER NOT NULL,           -- UTF-8 offset of the checkbox or TODO keyword
@@ -251,7 +251,7 @@ CREATE VIRTUAL TABLE notes_fts USING fts5(
 ```
 
 - [ ] `SQLiteConnection`: open, prepare with a statement cache, bind, step, finalize, transactions; errors carry the SQLite code and message; `PRAGMA foreign_keys = ON`
-- [ ] `NoteRecord` extraction from Intertext’s `workspace.files[key].document`: title, context from `metadata.fields["category"]`, tags from `metadata.tags` plus heading tags, TODOs from checkbox list items and `TODO`/`DONE` headings, body from `document.plainText`
+- [ ] `NoteRecord` extraction from Intertext’s `workspace.files[key].document`: title, contexts from `metadata.fields["category"]` and `@` mentions, tags from `metadata.tags`, heading tags, and `#` mentions, TODOs from checkbox list items and `TODO`/`DONE` headings, body from `document.plainText`
 - [ ] Upsert one note per transaction (notes row, tags, todos, FTS row deleted and inserted); skip notes whose `disk_version` is unchanged
 - [ ] Queries: notes for All, Inbox, a context, a tag, or Open TODOs, newest first; counts per context and tag for the sidebar
 - [ ] Search: each typed term quoted and given a `*` suffix for prefix matching, ranked by `bm25(notes_fts, 0, 5.0, 1.0, 2.0)` (title weighs most), with `snippet()` on the body for the list, joined with the current sidebar filter, limit 200
@@ -261,8 +261,8 @@ Acceptance: deleting the database and relaunching rebuilds the same rows; search
 ### B4: Capture panel
 
 - [ ] An `NSPanel` subclass with `.nonactivatingPanel`, `canBecomeKey` true, level `.floating`, collection behavior `.canJoinAllSpaces` and `.fullScreenAuxiliary`, 560 × 320 points, centered on the screen under the pointer. Because it does not activate the app, focus returns to the previous app when it closes
-- [ ] A text view in the reading font (typography role `input`): the first line becomes the title, the rest the body
-- [ ] Under it, an `NSComboBox` for the context (existing contexts from the index, free entry, last used as default) and an `NSTokenField` for tags, completing from existing tags
+- [x] A text view that looks like the editor, with the Typography settings, or after ⌘. the Source settings (changed 2026-12-24): the first line becomes the title, the rest the body
+- [x] Contexts and tags typed in the text with `@` and `#`, with a list of existing names under the caret, as in the editor (changed 2026-12-24, replacing a combo box and a token field)
 - [ ] ⌘L turns the current line into ` - [ ]  ` or back into plain text
 - [ ] ⌘↩ saves: `NoteTemplate` builds the file shown in “Note file format”, `NoteFileName` names it (a `-2`, `-3` suffix on a clash), the file is written atomically and reported with `fileChanged`, and the panel closes
 - [ ] Esc hides the panel and keeps the draft until the next open; a save clears it

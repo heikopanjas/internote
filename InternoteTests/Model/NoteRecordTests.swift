@@ -34,7 +34,7 @@ struct NoteRecordTests {
         #expect(record.path == "20261220T152700-note.org")
         #expect(record.id == "3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10")
         #expect(record.title == "Wochenendeinkauf")
-        #expect(record.context == "Haushalt")
+        #expect(record.contexts == ["Haushalt"])
         #expect(record.tags == ["einkauf", "wochenende"])
         #expect(record.created == OrgTimestamp.date(from: "[2026-12-20 Sun 15:27]"))
         #expect(record.modified == Self.dates.modified)
@@ -57,14 +57,38 @@ struct NoteRecordTests {
     }
 
     @Test func emptyCategoryIsInbox() {
-        #expect(self.record("#+CATEGORY:   \nText\n").context == nil)
-        #expect(self.record("Text\n").context == nil)
-        #expect(self.record("#+CATEGORY:  Arbeit \nText\n").context == "Arbeit")
+        #expect(self.record("#+CATEGORY:   \nText\n").contexts.isEmpty == true)
+        #expect(self.record("Text\n").contexts.isEmpty == true)
+        #expect(self.record("#+CATEGORY:  Arbeit \nText\n").contexts == ["Arbeit"])
     }
 
     @Test func headingTagsJoinFileTagsWithoutRepeats() {
         let record = self.record("#+FILETAGS: :Work:\n* A :work:urgent:\n* B :Urgent:home:\n")
         #expect(record.tags == ["Work", "urgent", "home"])
+    }
+
+    @Test func mentionsAreContextsAndTags() {
+        let source = """
+            #+TITLE: Buy milk @home #shopping. Do it now!
+            #+CATEGORY: Haushalt
+            #+FILETAGS: :Einkauf:
+
+            * Plan @Büro
+            Text mit *@Garden-Work* und #einkauf,
+            #zeile und a@b.de, =@code=, ~#code~ und [[https://example.com/#anker][#link]].
+            - [ ] Milch @HOME
+              - Brot #bäcker
+
+            #+BEGIN_SRC sh
+            echo @quelle #quelle
+            #+END_SRC
+
+            """
+        let record = self.record(source)
+        #expect(record.title == "Buy milk. Do it now!")
+        #expect(record.contexts == ["Haushalt", "home", "Büro", "Garden-Work"])
+        #expect(record.tags == ["Einkauf", "shopping", "zeile", "bäcker"])
+        #expect(self.record("Anruf @Anna\n").title == "Anruf")
     }
 
     @Test func todoHeadingsAndNestedChecklistsAreTodos() {
@@ -88,11 +112,12 @@ struct NoteRecordTests {
 
     @Test func quotedChecklistsCountToo() {
         let item = ListItem(
-            blocks: [.paragraph(Paragraph(inlines: [.text("Quoted")]))], checkbox: .unchecked,
+            blocks: [.paragraph(Paragraph(inlines: [.text("Quoted"), .lineBreak(nil), .text("@there")]))], checkbox: .unchecked,
             checkboxSpan: SourceSpan(start: SourceLocation(utf8Offset: 4, line: 1, column: 5), end: SourceLocation(utf8Offset: 7, line: 1, column: 8)))
         let document = Document(blocks: [.quote([.list(ListBlock(kind: .unordered, items: [item]))]), .thematicBreak(nil)])
         let record = NoteRecord(path: "q.md", document: document, dates: Self.dates, diskVersion: "v")
-        #expect(record.todos == [NoteTodo(offset: 4, text: "Quoted", state: .open)])
+        #expect(record.todos == [NoteTodo(offset: 4, text: "Quoted @there", state: .open)])
+        #expect(record.contexts == ["there"])
         #expect(record.title == "Quoted")
     }
 }

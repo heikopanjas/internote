@@ -16,12 +16,12 @@ struct SidebarViewControllerTests {
 
     static func note(_ path: String, _ title: String) -> NoteSummary {
         return NoteSummary(
-            path: path, title: title, context: nil, tags: [], modified: Date(timeIntervalSince1970: 0), openTodos: 0, doneTodos: 0, excerpt: "")
+            path: path, title: title, tags: [], modified: Date(timeIntervalSince1970: 0), openTodos: 0, doneTodos: 0, excerpt: "")
     }
 
     static var content: SidebarContent {
         var content = SidebarContent(counts: Self.counts)
-        content.notes = [.all: [Self.first, Self.second], .inbox: [Self.second], .context("Arbeit"): [Self.first]]
+        content.notes = [.all: [Self.first, Self.second], .inbox: [Self.second], .context("arbeit"): [Self.first]]
         content.todos = [Self.milk, Self.bread, Self.agenda]
         return content
     }
@@ -84,14 +84,14 @@ struct SidebarViewControllerTests {
         var opened: [String?] = []
         sidebar.onSelectNote = { opened.append($0) }
         sidebar.show(Self.content)
-        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.context("Arbeit"))"))
+        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.context("arbeit"))"))
         sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.openTodos)"))
         try self.select(sidebar, "entry:\(NoteFilter.inbox)")
         #expect(opened.isEmpty == true)
         #expect(sidebar.selectedFilter == .inbox)
-        try self.select(sidebar, "note:\(NoteFilter.context("Arbeit")):a.org")
+        try self.select(sidebar, "note:\(NoteFilter.context("arbeit")):a.org")
         #expect(opened == ["a.org"])
-        #expect(sidebar.selectedFilter == .context("Arbeit"))
+        #expect(sidebar.selectedFilter == .context("arbeit"))
         try self.select(sidebar, "todo:b.org:5")
         #expect(opened == ["a.org", "b.org"])
         #expect(sidebar.selectedFilter == .openTodos)
@@ -104,11 +104,11 @@ struct SidebarViewControllerTests {
         var opened: [String] = []
         sidebar.onSelectNote = { opened.append($0) }
         sidebar.show(Self.content)
-        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.context("Arbeit"))"))
-        try self.select(sidebar, "note:\(NoteFilter.context("Arbeit")):a.org")
-        sidebar.outlineView.collapseItem(try self.node(sidebar, "entry:\(NoteFilter.context("Arbeit"))"))
+        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.context("arbeit"))"))
+        try self.select(sidebar, "note:\(NoteFilter.context("arbeit")):a.org")
+        sidebar.outlineView.collapseItem(try self.node(sidebar, "entry:\(NoteFilter.context("arbeit"))"))
         sidebar.show(Self.content)
-        #expect(sidebar.selectedNode?.key == "note:\(NoteFilter.context("Arbeit")):a.org")
+        #expect(sidebar.selectedNode?.key == "note:\(NoteFilter.context("arbeit")):a.org")
         // Its context is gone: the note is selected where it is still listed.
         var moved = Self.content
         moved.counts.contexts = []
@@ -198,10 +198,10 @@ struct SidebarViewControllerTests {
         #expect(sidebar.selectedPath == "a.org")
         #expect(sidebar.selectedNode?.key == "entry:\(NoteFilter.all)")
         sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.all)"))
-        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.context("Arbeit"))"))
-        try self.select(sidebar, "entry:\(NoteFilter.context("Arbeit"))")
+        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.context("arbeit"))"))
+        try self.select(sidebar, "entry:\(NoteFilter.context("arbeit"))")
         sidebar.reveal("a.org")
-        #expect(sidebar.selectedNode?.key == "note:\(NoteFilter.context("Arbeit")):a.org")
+        #expect(sidebar.selectedNode?.key == "note:\(NoteFilter.context("arbeit")):a.org")
         sidebar.reveal("b.org")
         #expect(sidebar.selectedNode?.key == "note:\(NoteFilter.all):b.org")
         sidebar.reveal(nil)

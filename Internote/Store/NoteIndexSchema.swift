@@ -1,6 +1,7 @@
-/// The index database's tables. A database with another `user_version` is deleted and rebuilt from the notes.
+/// The index database's tables. Contexts and tags are stored with the key they are compared by (`Mention.key`), since SQLite's
+/// `NOCASE` only knows A to Z. A database with another `user_version` is deleted and rebuilt from the notes.
 internal enum NoteIndexSchema {
-    internal static let version: Int64 = 1
+    internal static let version: Int64 = 2
 
     /// Per-connection settings: write-ahead logging, which persists in the file, and foreign keys for the cascading deletes.
     internal static let pragmas = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;"
@@ -10,7 +11,6 @@ internal enum NoteIndexSchema {
           path         TEXT PRIMARY KEY,
           id           TEXT,
           title        TEXT NOT NULL,
-          context      TEXT,
           created      INTEGER NOT NULL,
           modified     INTEGER NOT NULL,
           disk_version TEXT NOT NULL,
@@ -18,13 +18,20 @@ internal enum NoteIndexSchema {
           done_todos   INTEGER NOT NULL
         );
         CREATE INDEX notes_modified ON notes(modified DESC);
-        CREATE INDEX notes_context ON notes(context, modified DESC);
         CREATE TABLE note_tags (
           path TEXT NOT NULL REFERENCES notes(path) ON DELETE CASCADE,
-          tag  TEXT NOT NULL COLLATE NOCASE,
-          PRIMARY KEY (path, tag)
+          key  TEXT NOT NULL,
+          name TEXT NOT NULL,
+          PRIMARY KEY (path, key)
         ) WITHOUT ROWID;
-        CREATE INDEX note_tags_tag ON note_tags(tag);
+        CREATE INDEX note_tags_key ON note_tags(key);
+        CREATE TABLE note_contexts (
+          path TEXT NOT NULL REFERENCES notes(path) ON DELETE CASCADE,
+          key  TEXT NOT NULL,
+          name TEXT NOT NULL,
+          PRIMARY KEY (path, key)
+        ) WITHOUT ROWID;
+        CREATE INDEX note_contexts_key ON note_contexts(key);
         CREATE TABLE todos (
           path   TEXT NOT NULL REFERENCES notes(path) ON DELETE CASCADE,
           offset INTEGER NOT NULL,

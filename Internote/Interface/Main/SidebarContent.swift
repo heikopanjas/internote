@@ -10,6 +10,6 @@ internal struct SidebarContent: Equatable {
 
     /// Every entry's filter, in sidebar order.
     internal var filters: [NoteFilter] {
-        return [.all, .inbox, .openTodos] + self.counts.contexts.map { .context($0.name) } + self.counts.tags.map { .tag($0.name) }
+        return [.all, .inbox, .openTodos] + self.counts.contexts.map { .context($0.key) } + self.counts.tags.map { .tag($0.key) }
     }
 }

@@ -1,37 +1,43 @@
 import AppKit
 
-/// Runs the capture panel: the note's text, whose first line is the title, a context, and tags.
+/// Runs the capture panel: the note's text, whose first line is the title. As in the editor, `@` offers contexts and `#` tags.
 ///
-/// Escape hides the panel and keeps the draft for the next open; a save clears it. The context starts as the default context
-/// from Settings, else the last one saved, unless the caller names one.
+/// The text looks like a note in the editor, with the Typography settings, or, after ⌘., like a note's source, with the Source
+/// settings. Escape hides the panel and keeps the draft for the next open; a save clears it.
 @MainActor
-internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFieldDelegate {
+internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal static let checklistPrefix = "- [ ] "
     private static let checklistPrefixes = ["- [ ] ", "- [X] ", "- [x] "]
     private static let margin: CGFloat = 12
 
     internal let panel = CapturePanel()
     internal let textView = NSTextView(usingTextLayoutManager: true)
-    internal let contextBox = NSComboBox()
-    internal let tagField = NSTokenField()
+    /// Offers contexts and tags after `@` and `#`; off while the source shows.
+    internal let mentionPicker: MentionPicker
     internal let statusLabel = NSTextField(labelWithString: "")
     /// Writes the draft; returns whether the note is on disk.
     internal var onSave: (CaptureDraft) async -> Bool = { _ in false }
-    /// The contexts and tags to offer, read each time the panel opens.
-    internal var suggestions: () async -> CaptureSuggestions = { CaptureSuggestions() }
+    /// Opens a link's destination.
+    internal var onOpenLink: (String) -> Void = { _ in }
     internal private(set) var saveTask: Task<Void, Never>?
-    internal private(set) var suggestionTask: Task<Void, Never>?
-    internal private(set) var tagSuggestions: [String] = []
 
-    private let preferences: Preferences
     private let screens: any ScreenLocating
     private var isSaving = false
+    private var styler: NoteStyler
+    private var sourceSettings = SourceSettings(fontFamily: SourceSettings.systemMono)
+    /// The paragraph whose hidden emphasis markers show, where the caret is.
+    private var revealedRange: NSRange?
 
-    internal init(preferences: Preferences, screens: any ScreenLocating, font: NSFont = NotesFontProvider.shared.readingFont(.standard, size: 20)) {
-        self.preferences = preferences
+    internal init(screens: any ScreenLocating, settings: TypographySettings = .standard) {
         self.screens = screens
+        self.styler = NoteStyler(theme: NotesTheme.make(from: settings))
+        self.mentionPicker = MentionPicker(textView: self.textView)
         super.init()
-        self.configure(font: font)
+        self.configure()
+        self.restyle()
+        self.mentionPicker.isEnabled = { [weak self] in
+            return self?.panel.isShowingSource == false
+        }
         self.panel.onSave = { [weak self] in
             self?.save()
         }
@@ -41,12 +47,14 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
         self.panel.onToggleChecklist = { [weak self] in
             self?.toggleChecklist()
         }
-        self.clear()
+        self.panel.onToggleSource = { [weak self] in
+            self?.toggleSource()
+        }
     }
 
     /// The panel's current content.
     internal var draft: CaptureDraft {
-        return CaptureDraft(text: self.textView.string, context: self.contextBox.stringValue, tags: self.tagField.stringValue.split(separator: ",").map(String.init))
+        return CaptureDraft(text: self.textView.string)
     }
 
     /// Where the panel opens: centered on the visible frame, as large as `CapturePanel.size` allows.
@@ -58,12 +66,8 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
 
     // MARK: - Showing
 
-    /// Opens the panel on the screen under the pointer with the draft as it was left, in `context` when given, without
-    /// activating the app.
-    internal func show(context: String? = nil) -> Void {
-        if let context = context {
-            self.contextBox.stringValue = context
-        }
+    /// Opens the panel on the screen under the pointer with the draft as it was left, without activating the app.
+    internal func show() -> Void {
         self.statusLabel.stringValue = ""
         if let visibleFrame = self.screens.visibleFrameUnderPointer() {
             self.panel.setFrame(Self.frame(in: visibleFrame), display: false)
@@ -71,16 +75,6 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
         self.panel.orderFrontRegardless()
         self.panel.makeKey()
         self.panel.makeFirstResponder(self.textView)
-        self.suggestionTask = Task { [weak self] in
-            await self?.loadSuggestions()
-        }
-    }
-
-    private func loadSuggestions() async -> Void {
-        let suggestions = await self.suggestions()
-        self.contextBox.removeAllItems()
-        self.contextBox.addItems(withObjectValues: suggestions.contexts)
-        self.tagSuggestions = suggestions.tags
     }
 
     // MARK: - Commands
@@ -92,13 +86,15 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
         guard draft.isEmpty == false, self.isSaving == false else {
             return
         }
+        self.mentionPicker.close()
         self.isSaving = true
         self.saveTask = Task {
             let saved = await self.onSave(draft)
             self.isSaving = false
             if saved == true {
-                self.preferences.lastCaptureContext = draft.trimmedContext ?? ""
-                self.clear()
+                self.textView.string = ""
+                self.panel.isShowingSource = false
+                self.restyle()
                 self.panel.orderOut(nil)
             }
             else {
@@ -109,6 +105,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
 
     /// Hides the panel and keeps the draft.
     internal func cancel() -> Void {
+        self.mentionPicker.close()
         self.panel.orderOut(nil)
     }
 
@@ -121,26 +118,104 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
         let existing = Self.checklistPrefixes.first { lineText.hasPrefix($0) }
         let range = NSRange(location: line.location, length: existing.map { ($0 as NSString).length } ?? 0)
         let replacement = existing == nil ? Self.checklistPrefix : ""
-        if self.textView.shouldChangeText(in: range, replacementString: replacement) == true {
-            self.textView.replaceCharacters(in: range, with: replacement)
-            self.textView.didChangeText()
-        }
+        self.replace(range, with: replacement)
         let shift = (replacement as NSString).length - range.length
         self.textView.setSelectedRange(NSRange(location: max(line.location, selection.location + shift), length: selection.length))
     }
 
-    /// Empties the panel for the next note, starting in the default context.
-    private func clear() -> Void {
-        self.textView.string = ""
-        self.tagField.objectValue = []
-        let preferred = self.preferences.defaultCaptureContext
-        self.contextBox.stringValue = preferred.isEmpty == true ? self.preferences.lastCaptureContext : preferred
+    /// Switches between the text as a note and as its source. A draft has no header yet, so only the look changes; the text,
+    /// the caret, and the undo history stay.
+    internal func toggleSource() -> Void {
+        self.mentionPicker.close()
+        self.panel.isShowingSource.toggle()
+        self.restyle()
+        self.updateTypingAttributes()
+    }
+
+    private func replace(_ range: NSRange, with replacement: String) -> Void {
+        if self.textView.shouldChangeText(in: range, replacementString: replacement) == true {
+            self.textView.replaceCharacters(in: range, with: replacement)
+            self.textView.didChangeText()
+        }
+    }
+
+    // MARK: - Look
+
+    /// Follows the Typography settings.
+    internal func apply(_ settings: TypographySettings) -> Void {
+        self.styler = NoteStyler(theme: NotesTheme.make(from: settings))
+        self.restyle()
+        self.updateTypingAttributes()
+    }
+
+    /// Follows the Source settings.
+    internal func apply(source settings: SourceSettings) -> Void {
+        self.sourceSettings = settings
+        self.restyle()
+        self.updateTypingAttributes()
+    }
+
+    /// Styles the whole draft as the editor would. A composition, such as a dead key's, is left alone until it ends.
+    private func restyle() -> Void {
+        guard let storage = self.textView.textStorage, self.textView.hasMarkedText() == false else {
+            return
+        }
+        if self.panel.isShowingSource == true {
+            self.sourceSettings.style(storage, in: NSRange(location: 0, length: storage.length))
+        }
+        else {
+            self.styler.style(storage)
+            self.revealedRange = NoteStyler.revealMarkers(in: storage, selection: self.textView.selectedRange(), revealed: nil)
+        }
+        if storage.length == 0 {
+            self.updateTypingAttributes()
+        }
+    }
+
+    /// Gives the caret and what is typed next the look of the text.
+    private func updateTypingAttributes() -> Void {
+        self.textView.typingAttributes = self.panel.isShowingSource == true ? self.sourceSettings.attributes : self.styler.paragraphAttributes
     }
 
     // MARK: - Delegates
 
-    /// Escape in the text view cancels instead of completing words.
+    internal func textDidChange(_ notification: Notification) {
+        self.restyle()
+        self.mentionPicker.textDidChange()
+    }
+
+    internal func textViewDidChangeSelection(_ notification: Notification) {
+        if let storage = self.textView.textStorage, self.panel.isShowingSource == false {
+            self.revealedRange = NoteStyler.revealMarkers(in: storage, selection: self.textView.selectedRange(), revealed: self.revealedRange)
+        }
+        self.mentionPicker.follow()
+    }
+
+    internal func textDidEndEditing(_ notification: Notification) {
+        self.mentionPicker.close()
+    }
+
+    /// A checkbox's link ticks or unticks it in the draft; every other link opens through the owner.
+    internal func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+        let destination = NoteStyler.destination(of: link)
+        if destination == NoteStyler.checkboxLink, let storage = textView.textStorage {
+            var box = NSRange()
+            storage.attribute(.link, at: charIndex, longestEffectiveRange: &box, in: NSRange(location: 0, length: storage.length))
+            let selection = textView.selectedRange()
+            self.replace(box, with: storage.mutableString.substring(with: box) == "[ ]" ? "[X]" : "[ ]")
+            textView.setSelectedRange(selection)
+        }
+        else {
+            self.onOpenLink(destination)
+        }
+        return true
+    }
+
+    /// The picker takes its commands first; then Escape cancels instead of completing words.
     internal func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        if self.mentionPicker.handle(commandSelector) == true {
+            return true
+        }
         guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else {
             return false
         }
@@ -148,23 +223,16 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
         return true
     }
 
-    internal func tokenField(
-        _ tokenField: NSTokenField, completionsForSubstring substring: String, indexOfToken tokenIndex: Int,
-        indexOfSelectedItem selectedIndex: UnsafeMutablePointer<Int>?
-    ) -> [Any]? {
-        let prefix = substring.lowercased()
-        return self.tagSuggestions.filter { $0.lowercased().hasPrefix(prefix) }
-    }
-
     // MARK: - Layout
 
-    private func configure(font: NSFont) -> Void {
-        self.textView.font = font
+    private func configure() -> Void {
         self.textView.isRichText = false
         self.textView.allowsUndo = true
         self.textView.isAutomaticQuoteSubstitutionEnabled = false
         self.textView.isAutomaticDashSubstitutionEnabled = false
         self.textView.textContainerInset = NSSize(width: 8, height: 8)
+        // Links and checkboxes bring their own look from the styler, as in the editor.
+        self.textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         self.textView.isVerticallyResizable = true
         self.textView.autoresizingMask = [.width]
         self.textView.delegate = self
@@ -172,20 +240,14 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
         scrollView.documentView = self.textView
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
-        self.contextBox.placeholderString = String(localized: "Inbox")
-        self.contextBox.completes = true
-        self.tagField.placeholderString = String(localized: "Tags")
-        self.tagField.delegate = self
         self.statusLabel.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         self.statusLabel.textColor = .systemRed
-        let hint = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⌘L Checklist   Esc Close"))
+        let hint = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
         hint.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         hint.textColor = .secondaryLabelColor
-        let fields = NSStackView(views: [self.contextBox, self.tagField])
-        fields.orientation = .horizontal
         let footer = NSStackView(views: [hint, self.statusLabel])
         footer.orientation = .horizontal
-        let stack = NSStackView(views: [scrollView, fields, footer])
+        let stack = NSStackView(views: [scrollView, footer])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 8
@@ -199,10 +261,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate, NSTokenFie
             stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
             scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            fields.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: Self.margin),
-            fields.trailingAnchor.constraint(equalTo: stack.trailingAnchor, constant: -Self.margin),
-            footer.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: Self.margin),
-            self.contextBox.widthAnchor.constraint(equalToConstant: 180)
+            footer.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: Self.margin)
         ])
         self.panel.contentView = content
     }

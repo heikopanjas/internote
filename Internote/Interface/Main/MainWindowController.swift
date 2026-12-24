@@ -19,8 +19,6 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal let split = NSSplitViewController()
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
-    /// Called with the selected context, if any, to start a note there.
-    internal var onNewNote: (String?) -> Void = { _ in }
     internal var onToggle: (OpenTodo) -> Void = { _ in }
     internal var onDelete: (String) -> Void = { _ in }
     /// Called with a note's path to open in the active tab, or with `true` in a new tab.
@@ -207,14 +205,6 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     }
 
     // MARK: - Actions
-
-    @objc internal func newNote(_ sender: Any?) -> Void {
-        guard case .context(let context) = self.sidebar.selectedFilter else {
-            self.onNewNote(nil)
-            return
-        }
-        self.onNewNote(context)
-    }
 
     /// Shows the active note's whole source, or the note again (⌘.).
     @objc internal func toggleSource(_ sender: Any?) -> Void {

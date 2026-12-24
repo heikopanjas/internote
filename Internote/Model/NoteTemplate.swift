@@ -7,26 +7,18 @@ import Foundation
 /// :ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10
 /// :CREATED:  [2026-12-20 Sun 15:27]
 /// :END:
-/// #+TITLE: Wochenendeinkauf
-/// #+CATEGORY: Haushalt
-/// #+FILETAGS: :einkauf:wochenende:
+/// #+TITLE: Wochenendeinkauf @Haushalt
 ///
-/// - [ ] Milch
+/// - [ ] Milch #einkauf
 /// ```
 ///
-/// `#+CATEGORY:` and `#+FILETAGS:` are left out when empty, the body and its blank line when there is none.
+/// Contexts and tags stay in the title and the text as they were typed. The body and its blank line are left out when there is
+/// none.
 internal enum NoteTemplate {
     private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     internal static func text(id: String, created: Date, draft: CaptureDraft, calendar: Calendar = .current) -> String {
         var lines = [":PROPERTIES:", ":ID:       \(id)", ":CREATED:  \(Self.timestamp(created, calendar: calendar))", ":END:", "#+TITLE: \(draft.title)"]
-        if let context = draft.trimmedContext {
-            lines.append("#+CATEGORY: \(context)")
-        }
-        let tags = draft.orgTags
-        if tags.isEmpty == false {
-            lines.append("#+FILETAGS: :\(tags.joined(separator: ":")):")
-        }
         if draft.body.isEmpty == false {
             lines += ["", draft.body]
         }

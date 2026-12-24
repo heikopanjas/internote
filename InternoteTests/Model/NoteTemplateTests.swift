@@ -5,7 +5,7 @@ import Testing
 
 struct NoteTemplateTests {
     @Test func fullNoteHasThePlansShape() {
-        let draft = CaptureDraft(text: "Wochenendeinkauf\n- [ ] Milch\n- [X] Brot\n- [ ] Kartoffeln, 2 kg", context: "Haushalt", tags: ["einkauf", "wochenende"])
+        let draft = CaptureDraft(text: "Wochenendeinkauf @Haushalt\n- [ ] Milch #einkauf\n- [X] Brot\n- [ ] Kartoffeln, 2 kg")
         let text = NoteTemplate.text(id: "3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10", created: NoteFileNameTests.date, draft: draft, calendar: NoteFileNameTests.calendar)
         #expect(
             text == """
@@ -13,11 +13,9 @@ struct NoteTemplateTests {
                 :ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10
                 :CREATED:  [2026-12-20 Sun 15:27]
                 :END:
-                #+TITLE: Wochenendeinkauf
-                #+CATEGORY: Haushalt
-                #+FILETAGS: :einkauf:wochenende:
+                #+TITLE: Wochenendeinkauf @Haushalt
 
-                - [ ] Milch
+                - [ ] Milch #einkauf
                 - [X] Brot
                 - [ ] Kartoffeln, 2 kg
 
@@ -37,7 +35,7 @@ struct NoteTemplateTests {
     }
 
     @Test func templateReadsBackAsTheSameNote() {
-        let draft = CaptureDraft(text: "Einkauf\n- [ ] Milch", context: "Haushalt", tags: ["a"])
+        let draft = CaptureDraft(text: "Einkauf\n- [ ] Milch")
         #expect(OrgTimestamp.date(from: NoteTemplate.timestamp(NoteFileNameTests.date)) != nil)
         #expect(NoteTemplate.text(id: "x", created: NoteFileNameTests.date, draft: draft).hasSuffix("\n\n- [ ] Milch\n") == true)
     }

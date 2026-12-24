@@ -6,8 +6,6 @@ import Foundation
 internal final class Preferences {
     internal enum Key: String, CaseIterable {
         case notesFolderBookmark
-        case defaultCaptureContext
-        case lastCaptureContext
         case readingFont
         case textSize
         case figures
@@ -125,26 +123,6 @@ internal final class Preferences {
         }
         set {
             self.store.set(newValue, forKey: Key.mainWindowFrame.rawValue)
-        }
-    }
-
-    /// The context of the last saved capture, which new captures start in when no default context is set.
-    internal var lastCaptureContext: String {
-        get {
-            return (self.store.object(forKey: Key.lastCaptureContext.rawValue) as? String) ?? ""
-        }
-        set {
-            self.store.set(newValue, forKey: Key.lastCaptureContext.rawValue)
-        }
-    }
-
-    /// The context that new captures start in. Empty means Inbox.
-    internal var defaultCaptureContext: String {
-        get {
-            return (self.store.object(forKey: Key.defaultCaptureContext.rawValue) as? String) ?? ""
-        }
-        set {
-            self.store.set(newValue.trimmingCharacters(in: .whitespacesAndNewlines), forKey: Key.defaultCaptureContext.rawValue)
         }
     }
 }

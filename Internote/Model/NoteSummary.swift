@@ -8,7 +8,6 @@ internal struct NoteSummary: Equatable, Sendable {
 
     internal let path: String
     internal let title: String
-    internal let context: String?
     internal let tags: [String]
     internal let modified: Date
     internal let openTodos: Int

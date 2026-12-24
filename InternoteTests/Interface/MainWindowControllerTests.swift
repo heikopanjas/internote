@@ -119,7 +119,7 @@ struct MainWindowControllerTests {
         await controller.reloadTask?.value
         #expect(controller.sidebar.nodes.map(\.children.count) == [3, 2, 3])
         #expect(self.children(controller, .all).map(\.notePath) == [NoteIndexStoreTests.shopping.path, NoteIndexStoreTests.meeting.path, NoteIndexStoreTests.idea.path])
-        #expect(self.children(controller, .context("Arbeit")).map(\.notePath) == [NoteIndexStoreTests.meeting.path])
+        #expect(self.children(controller, .context("arbeit")).map(\.notePath) == [NoteIndexStoreTests.meeting.path])
         let todos = self.children(controller, .openTodos)
         #expect(todos.map(\.notePath) == [NoteIndexStoreTests.shopping.path, NoteIndexStoreTests.meeting.path])
         #expect(todos.map(\.children.count) == [1, 1])
@@ -157,18 +157,6 @@ struct MainWindowControllerTests {
         await controller.reloadTask?.value
         #expect(self.children(controller, .all).isEmpty == true)
         #expect(self.children(controller, .openTodos).isEmpty == true)
-    }
-
-    @Test func newNoteStartsInTheSelectedContext() async throws {
-        let controller = self.make()
-        var contexts: [String?] = []
-        controller.onNewNote = { contexts.append($0) }
-        controller.store = try await self.store()
-        await controller.reloadTask?.value
-        controller.newNote(nil)
-        controller.sidebar.outlineView.selectRowIndexes(IndexSet(integer: 5), byExtendingSelection: false)
-        controller.newNote(nil)
-        #expect(contexts == [nil, "Arbeit"])
     }
 
     @Test func sidebarEventsReachTheOwner() {
@@ -378,7 +366,6 @@ struct MainWindowControllerTests {
     @Test func defaultCallbacksDoNothing() {
         let controller = self.make()
         controller.onClose()
-        controller.onNewNote(nil)
         controller.onToggle(OpenTodo(path: "a", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open)))
         controller.onDelete("a")
         controller.onOpenNote("a", false)

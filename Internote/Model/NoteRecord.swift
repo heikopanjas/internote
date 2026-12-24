@@ -5,13 +5,14 @@ internal struct NoteRecord: Equatable, Sendable {
     /// The path relative to the notes folder.
     internal let path: String
     internal let id: String?
+    /// The title as it is shown, without mentions.
     internal let title: String
-    /// The note's `#+CATEGORY`; nil means Inbox.
-    internal let context: String?
+    /// The `#+CATEGORY:` and every `@Name` in the title and the text, without repeats ignoring case; none means Inbox.
+    internal let contexts: [String]
     internal let created: Date
     internal let modified: Date
     internal let diskVersion: String
-    /// File tags and heading tags, case kept, without repeats ignoring case.
+    /// File tags, heading tags, and every `#name` in the title and the text, case kept, without repeats ignoring case.
     internal let tags: [String]
     internal let todos: [NoteTodo]
     /// The reader's text of the note, for search.

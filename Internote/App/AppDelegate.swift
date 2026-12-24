@@ -35,12 +35,14 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let typography = TypographySettingsViewController(preferences: environment.preferences)
         let source = SourceSettingsViewController(preferences: environment.preferences)
         self.settingsWindow = SettingsWindowController(panes: [general, typography, source], application: environment.application)
-        self.capture = CaptureController(
-            preferences: environment.preferences, screens: environment.screens, font: NotesFontProvider.shared.readingFont(settings, size: 20))
+        self.capture = CaptureController(screens: environment.screens, settings: settings)
         super.init()
-        // The delegate owns the capture controller, so it outlives every call of these closures.
-        self.capture.suggestions = { [unowned self] in
-            return await self.captureSuggestions()
+        // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
+        self.capture.mentionPicker.suggestions = { [unowned self] in
+            return await self.mentionSuggestions()
+        }
+        self.mainWindow.tabs.mentionSuggestions = { [unowned self] in
+            return await self.mentionSuggestions()
         }
         self.capture.onSave = { [unowned self] draft in
             return await self.createNote(from: draft)
@@ -53,9 +55,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.mainWindow.onClose = { [weak self] in
             self?.saveNotes(nil)
-        }
-        self.mainWindow.onNewNote = { [unowned self] context in
-            self.capture.show(context: context)
         }
         self.mainWindow.onToggle = { [unowned self] todo in
             self.toggle(todo)
@@ -77,15 +76,18 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.tabs.onChange = { [unowned self] in
             self.saveTabs()
         }
+        self.capture.onOpenLink = { [unowned self] destination in
+            self.openLink(destination)
+        }
         self.mainWindow.tabs.onOpenLink = { [unowned self] destination in
             self.openLink(destination)
         }
         typography.onChange = { [unowned self] in
             self.applyTypography()
         }
-        self.mainWindow.tabs.sourceSettings = environment.preferences.sourceSettings
+        self.applySource()
         source.onChange = { [unowned self] in
-            self.mainWindow.tabs.sourceSettings = self.environment.preferences.sourceSettings
+            self.applySource()
         }
     }
 
@@ -201,15 +203,15 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         let now = self.environment.now()
         let text = NoteTemplate.text(id: self.environment.makeID(), created: now, draft: draft)
-        return await library.createNote(text: text, fileName: NoteFileName(date: now, title: draft.title)) != nil
+        return await library.createNote(text: text, fileName: NoteFileName(date: now, title: Mention.displayTitle(draft.title))) != nil
     }
 
-    /// The contexts and tags the index knows, for the capture panel; none without an index.
-    internal func captureSuggestions() async -> CaptureSuggestions {
+    /// The contexts and tags the index knows, for the mention pickers; none without an index.
+    internal func mentionSuggestions() async -> MentionSuggestions {
         guard let counts = try? await self.indexer?.store.counts() else {
-            return CaptureSuggestions()
+            return MentionSuggestions()
         }
-        return CaptureSuggestions(contexts: counts.contexts.map(\.name), tags: counts.tags.map(\.name))
+        return MentionSuggestions(contexts: counts.contexts.map(\.name), tags: counts.tags.map(\.name))
     }
 
     /// Saves every note with unsaved edits.
@@ -265,11 +267,18 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
+    /// Gives the editor and the capture panel the Source settings.
+    private func applySource() -> Void {
+        let settings = self.environment.preferences.sourceSettings
+        self.mainWindow.tabs.sourceSettings = settings
+        self.capture.apply(source: settings)
+    }
+
     /// Restyles the editor and the capture panel after the Typography settings changed.
     private func applyTypography() -> Void {
         let settings = self.environment.preferences.typographySettings
         self.mainWindow.tabs.apply(settings)
-        self.capture.textView.font = NotesFontProvider.shared.readingFont(settings, size: 20)
+        self.capture.apply(settings)
         self.mainWindow.scheduleReload()
     }
 

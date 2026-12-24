@@ -4,6 +4,28 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.8.0, new note panel follows typography 13:15)
+
+- the new note panel looks like the editor: it takes every typography setting, including spacing, alignment and text size, and styles headings, lists and emphasis; it had its own larger font at 20 points and ignored the rest
+- command period switches the panel between the note and its source, with the source settings; a draft has no header yet, so only the look changes, and a saved draft goes back to the normal view
+- checkboxes in the panel can be clicked, and links open
+- fixed, in the editor too: with the caret at the very end of a note, the hidden emphasis markers showed on the first line instead of the last
+- no further version bump: 0.8.0 isn't committed yet
+
+### 2026-12-24 (v0.8.0, contexts and tags in the text 13:05)
+
+- contexts and tags are typed in the note itself, @name and #name, any number of each; category, filetags and heading tags in existing files still count, but new notes no longer get the category and filetags lines
+- typing @ or # opens a list of existing names under the caret, in the editor outside the source view and in the new note panel; it also creates new names
+- the new note panel lost its context and tag fields, and the default context setting and the remembered last context are gone: one way to set them everywhere
+- contexts and tags ignore case, umlauts included, and show the capitalized spelling when notes differ
+- titles are shown without their contexts and tags in tabs, the sidebar, open todos and new file names; the file keeps the title as typed
+- the inbox holds notes without any context; the contexts section shows once a context exists
+- the index has schema version 2 and rebuilds itself at the first launch
+- fixed before release: the closed list emptied its rows without telling its table, which crashed the test host when the table was laid out once more; rows and table now change together
+- trade-off: emacs doesn't see #name in the text as an org tag
+- agents.md no longer says that undo uses intertext's history, which stopped being true when appkit took over editing
+- version bump: 0.7.3 to 0.8.0 (minor - a new feature)
+
 ### 2026-12-24 (v0.7.3, no focus ring on the sidebar button 12:31)
 
 - fixed: with keyboard navigation on in the system settings, closing the sidebar while its list had the focus put the focus on the sidebar button, whose ring stayed after the sidebar reopened

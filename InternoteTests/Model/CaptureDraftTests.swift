@@ -34,14 +34,4 @@ struct CaptureDraftTests {
         #expect(draft.body == "")
         #expect(CaptureDraft().isEmpty == true)
     }
-
-    @Test func contextIsTrimmedAndEmptyMeansInbox() {
-        #expect(CaptureDraft(context: "  Haushalt ").trimmedContext == "Haushalt")
-        #expect(CaptureDraft(context: "   ").trimmedContext == nil)
-    }
-
-    @Test func tagsBecomeValidOrgTags() {
-        let draft = CaptureDraft(tags: [" einkauf ", "zum mitnehmen", "a:b", "", "Einkauf", "@home", "100%"])
-        #expect(draft.orgTags == ["einkauf", "zum_mitnehmen", "a_b", "@home", "100%"])
-    }
 }

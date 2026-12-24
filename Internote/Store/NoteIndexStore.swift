@@ -71,27 +71,30 @@ internal actor NoteIndexStore {
             try Self.delete(record.path, in: connection)
             try connection.run(
                 """
-                INSERT INTO notes (path, id, title, context, created, modified, disk_version, open_todos, done_todos)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO notes (path, id, title, created, modified, disk_version, open_todos, done_todos)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
-                    .text(record.path), .text(record.id), .text(record.title), .text(record.context), .integer(Self.seconds(record.created)),
-                    .integer(Self.seconds(record.modified)), .text(record.diskVersion), .integer(Int64(record.openTodos)),
-                    .integer(Int64(record.doneTodos))
+                    .text(record.path), .text(record.id), .text(record.title), .integer(Self.seconds(record.created)), .integer(Self.seconds(record.modified)),
+                    .text(record.diskVersion), .integer(Int64(record.openTodos)), .integer(Int64(record.doneTodos))
                 ])
             let rowID = connection.lastInsertRowID
-            for tag in record.tags {
-                try connection.run("INSERT INTO note_tags (path, tag) VALUES (?, ?)", [.text(record.path), .text(tag)])
+            for (table, names) in [("note_contexts", record.contexts), ("note_tags", record.tags)] {
+                for name in names {
+                    try connection.run(
+                        "INSERT INTO \(table) (path, key, name) VALUES (?, ?, ?)", [.text(record.path), .text(Mention.key(name)), .text(name)])
+                }
             }
             for todo in record.todos {
                 try connection.run(
                     "INSERT INTO todos (path, offset, text, state) VALUES (?, ?, ?, ?)",
                     [.text(record.path), .integer(Int64(todo.offset)), .text(todo.text), .integer(todo.state.rawValue)])
             }
-            // The full-text row shares the note's rowid, so lists join it without scanning.
+            // The full-text row shares the note's rowid, so lists join it without scanning. Its tags hold the contexts too: the title
+            // is stored without its mentions, and the ones in it are still found.
             try connection.run(
                 "INSERT INTO notes_fts (rowid, path, title, body, tags) VALUES (?, ?, ?, ?, ?)",
-                [.integer(rowID), .text(record.path), .text(record.title), .text(record.body), .text(record.tags.joined(separator: " "))])
+                [.integer(rowID), .text(record.path), .text(record.title), .text(record.body), .text((record.contexts + record.tags).joined(separator: " "))])
         }
         return true
     }
@@ -125,8 +128,8 @@ internal actor NoteIndexStore {
         let condition = filter.condition
         return try self.open().query(
             """
-            SELECT n.path, n.title, n.context, n.modified, n.open_todos, n.done_todos,
-              (SELECT group_concat(tag, char(31)) FROM note_tags t WHERE t.path = n.path),
+            SELECT n.path, n.title, n.modified, n.open_todos, n.done_todos,
+              (SELECT group_concat(name, char(31)) FROM note_tags t WHERE t.path = n.path),
               substr(f.body, 1, instr(f.body || char(10), char(10)) - 1)
             FROM notes n JOIN notes_fts f ON f.rowid = n.rowid
             WHERE \(condition.sql)
@@ -144,8 +147,8 @@ internal actor NoteIndexStore {
         let condition = filter.condition
         return try self.open().query(
             """
-            SELECT n.path, n.title, n.context, n.modified, n.open_todos, n.done_todos,
-              (SELECT group_concat(tag, char(31)) FROM note_tags t WHERE t.path = n.path),
+            SELECT n.path, n.title, n.modified, n.open_todos, n.done_todos,
+              (SELECT group_concat(name, char(31)) FROM note_tags t WHERE t.path = n.path),
               snippet(notes_fts, 2, char(2), char(3), '…', 12)
             FROM notes_fts f JOIN notes n ON n.rowid = f.rowid
             WHERE notes_fts MATCH ? AND \(condition.sql)
@@ -159,14 +162,15 @@ internal actor NoteIndexStore {
     internal func counts() throws -> SidebarCounts {
         let connection = try self.open()
         var counts = SidebarCounts()
-        _ = try connection.query("SELECT count(*), coalesce(sum(context IS NULL), 0), coalesce(sum(open_todos), 0) FROM notes") { row in
+        let inbox = NoteFilter.inbox.condition.sql
+        _ = try connection.query("SELECT count(*), coalesce(sum(\(inbox)), 0), coalesce(sum(n.open_todos), 0) FROM notes n") { row in
             counts.all = Int(row.integer(0))
             counts.inbox = Int(row.integer(1))
             counts.openTodos = Int(row.integer(2))
         }
-        counts.contexts = try connection.query(
-            "SELECT context, count(*) FROM notes WHERE context IS NOT NULL GROUP BY context ORDER BY context COLLATE NOCASE", row: Self.nameCount)
-        counts.tags = try connection.query("SELECT tag, count(*) FROM note_tags GROUP BY tag ORDER BY tag", row: Self.nameCount)
+        // Of several spellings the first in binary order is shown, which is the capitalized one.
+        counts.contexts = try connection.query("SELECT min(name), count(*) FROM note_contexts GROUP BY key ORDER BY key", row: Self.nameCount)
+        counts.tags = try connection.query("SELECT min(name), count(*) FROM note_tags GROUP BY key ORDER BY key", row: Self.nameCount)
         return counts
     }
 
@@ -196,10 +200,9 @@ internal actor NoteIndexStore {
 
     private static func summary(_ row: SQLiteRow) -> NoteSummary {
         return NoteSummary(
-            path: row.text(0), title: row.text(1), context: row.optionalText(2),
-            tags: row.optionalText(6).map { $0.split(separator: "\u{1F}").map(String.init) } ?? [],
-            modified: Date(timeIntervalSince1970: TimeInterval(row.integer(3))), openTodos: Int(row.integer(4)), doneTodos: Int(row.integer(5)),
-            excerpt: row.text(7))
+            path: row.text(0), title: row.text(1), tags: row.optionalText(5).map { $0.split(separator: "\u{1F}").map(String.init) } ?? [],
+            modified: Date(timeIntervalSince1970: TimeInterval(row.integer(2))), openTodos: Int(row.integer(3)), doneTodos: Int(row.integer(4)),
+            excerpt: row.text(6))
     }
 
     private static func nameCount(_ row: SQLiteRow) -> NameCount {

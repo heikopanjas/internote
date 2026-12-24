@@ -266,6 +266,12 @@ struct NoteEditorControllerTests {
         try self.caret(after: "Drei ")
         #expect(isVisible("/zwei") == false)
         #expect(isVisible("/vier") == true)
+        // At the very end of the text, the last line counts, not the first.
+        self.editor.textView.setSelectedRange(NSRange(location: (self.shown as NSString).length - 1, length: 0))
+        #expect(isVisible("/vier") == true)
+        self.editor.textView.setSelectedRange(NSRange(location: (self.shown as NSString).length, length: 0))
+        #expect(isVisible("/zwei") == false)
+        try self.caret(after: "Drei ")
         // Typing restyles the line and keeps its markers shown.
         self.type("x")
         #expect(isVisible("/vier") == true)

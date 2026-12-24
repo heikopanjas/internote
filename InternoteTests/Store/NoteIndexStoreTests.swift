@@ -13,11 +13,11 @@ struct NoteIndexStoreTests {
     }
 
     static let shopping = NoteRecord.testing(
-        path: "20261220T152700-wochenendeinkauf.org", title: "Wochenendeinkauf", context: "Haushalt", modified: 300, tags: ["einkauf", "Wochenende"],
+        path: "20261220T152700-wochenendeinkauf.org", title: "Wochenendeinkauf", contexts: ["Haushalt"], modified: 300, tags: ["einkauf", "Wochenende"],
         todos: [NoteTodo(offset: 10, text: "Milch", state: .open), NoteTodo(offset: 20, text: "Brot", state: .done)],
         body: "Milch\nBrot\nKartoffeln, 2 kg")
     static let meeting = NoteRecord.testing(
-        path: "meeting.org", title: "Meeting mit Müller", context: "Arbeit", modified: 200, tags: ["work"],
+        path: "meeting.org", title: "Meeting mit Müller", contexts: ["Arbeit"], modified: 200, tags: ["work"],
         todos: [NoteTodo(offset: 5, text: "Agenda", state: .partial)], body: "Brot holen danach")
     static let idea = NoteRecord.testing(path: "sub/idea.org", title: "Idee", modified: 100, body: "Eine Idee über Brot")
 
@@ -34,13 +34,11 @@ struct NoteIndexStoreTests {
         #expect(notes.map(\.path) == [Self.shopping.path, Self.meeting.path, Self.idea.path])
         let first = try #require(notes.first)
         #expect(first.title == "Wochenendeinkauf")
-        #expect(first.context == "Haushalt")
         #expect(first.tags == ["einkauf", "Wochenende"])
         #expect(first.modified == Date(timeIntervalSince1970: 300))
         #expect(first.openTodos == 1)
         #expect(first.doneTodos == 1)
         #expect(first.excerpt == "Milch")
-        #expect(notes[2].context == nil)
         #expect(notes[2].tags.isEmpty == true)
     }
 
@@ -109,6 +107,29 @@ struct NoteIndexStoreTests {
         #expect(try await NoteIndexStore(url: self.folder.url.appending(path: "empty.sqlite")).counts() == SidebarCounts())
     }
 
+    @Test func aNoteCanBeInSeveralContexts() async throws {
+        let store = try await self.filled()
+        try await store.upsert(NoteRecord.testing(path: "both.org", contexts: ["Arbeit", "Haushalt"], modified: 50))
+        #expect(try await store.notes(in: .context("arbeit")).map(\.path) == ["meeting.org", "both.org"])
+        #expect(try await store.notes(in: .context("haushalt")).map(\.path) == [Self.shopping.path, "both.org"])
+        #expect(try await store.counts().contexts.map(\.count) == [2, 2])
+        #expect(try await store.counts().inbox == 1)
+        // A context found only through the search text, as when just the title names it.
+        #expect(try await store.search("haush", in: .all).map(\.path).contains("both.org") == true)
+    }
+
+    @Test func caseNeverMattersUmlautsIncluded() async throws {
+        let store = try NoteIndexStore(url: self.url)
+        try await store.upsert(NoteRecord.testing(path: "a.org", contexts: ["garden-work", "büro"], tags: ["shopping"]))
+        try await store.upsert(NoteRecord.testing(path: "b.org", contexts: ["Garden-Work", "BÜRO"], tags: ["Shopping"]))
+        let counts = try await store.counts()
+        #expect(counts.contexts == [NameCount(name: "BÜRO", count: 2), NameCount(name: "Garden-Work", count: 2)])
+        #expect(counts.tags == [NameCount(name: "Shopping", count: 2)])
+        #expect(counts.contexts.map(\.key) == ["büro", "garden-work"])
+        #expect(try await store.notes(in: .context("Büro")).count == 2)
+        #expect(try await store.notes(in: .tag("SHOPPING")).count == 2)
+    }
+
     @Test func openTodosListOpenAndPartialItemsByNote() async throws {
         let todos = try await self.filled().openTodos()
         #expect(todos.map(\.todo.text) == ["Milch", "Agenda"])
@@ -127,7 +148,7 @@ struct NoteIndexStoreTests {
 
     @Test func anotherSchemaVersionIsRebuilt() async throws {
         _ = try await self.filled()
-        try SQLiteConnection(url: self.url).setUserVersion(99)
+        try SQLiteConnection(url: self.url).setUserVersion(1)
         let store = try NoteIndexStore(url: self.url)
         #expect(try await store.paths().isEmpty == true)
         try await store.upsert(Self.idea)
@@ -161,7 +182,7 @@ struct NoteIndexStoreTests {
         let store = try NoteIndexStore(url: self.url)
         for number in 0 ..< 1_000 {
             let record = NoteRecord.testing(
-                path: "note-\(number).org", context: number.isMultiple(of: 3) ? "Arbeit" : nil, modified: number, tags: ["tag\(number % 10)"],
+                path: "note-\(number).org", contexts: number.isMultiple(of: 3) ? ["Arbeit"] : [], modified: number, tags: ["tag\(number % 10)"],
                 todos: [NoteTodo(offset: 1, text: "Punkt", state: number.isMultiple(of: 2) ? .open : .done)], body: "Text \(number)\nmore")
             try await store.upsert(record)
         }

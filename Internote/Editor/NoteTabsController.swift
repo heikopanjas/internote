@@ -22,6 +22,8 @@ internal final class NoteTabsController: NSViewController {
     }
     /// Opens a link's destination from any tab.
     internal var onOpenLink: (String) -> Void = { _ in }
+    /// The contexts and tags to offer while typing in any tab.
+    internal var mentionSuggestions: () async -> MentionSuggestions = { MentionSuggestions() }
     /// Called with the note of the tab that became active, or nil.
     internal var onActivate: (URL?) -> Void = { _ in }
     /// Called when the open notes or the active tab changed, so they can be restored at the next launch.
@@ -89,6 +91,7 @@ internal final class NoteTabsController: NSViewController {
         editor.onOpenLink = { [weak self] destination in
             self?.onOpenLink(destination)
         }
+        editor.mentionPicker.suggestions = self.mentionSuggestions
         return editor
     }
 
