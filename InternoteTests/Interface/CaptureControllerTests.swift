@@ -16,7 +16,7 @@ struct CaptureControllerTests {
         defer { controller.panel.orderOut(nil) }
         controller.show()
         #expect(controller.panel.isVisible == true)
-        #expect(controller.panel.frame == NSRect(x: 320, y: 290, width: 560, height: 320))
+        #expect(controller.panel.frame == NSRect(x: 40, y: 130, width: 1120, height: 640))
         #expect(controller.panel.firstResponder === controller.textView)
         #expect(controller.textView.textLayoutManager != nil)
     }

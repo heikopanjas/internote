@@ -4,7 +4,7 @@ import AppKit
 @MainActor
 internal final class MentionBarView: NSView {
     private static let spacing: CGFloat = 6
-    private static let padding: CGFloat = 8
+    private static let padding: CGFloat = 12
 
     /// Called with a context or a tag to take out of the note.
     internal var onRemove: (Mention) -> Void = { _ in }

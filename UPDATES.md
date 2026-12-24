@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.10.1, larger new note and tag panels 14:49)
+
+- the new note panel is twice as wide and twice as high, 1120 by 640 points instead of 560 by 320, for more room to write; on a smaller screen it still shrinks to fit
+- the panel with the contexts and tags is half as high again, 47 points instead of 31 for one row; the names have more room around them, and the text size stays
+- version bump: 0.10.0 to 0.10.1 (patch - a small change within the current app phase)
+
 ### 2026-12-24 (v0.10.0, contexts and tags as org file tags 14:38)
 
 - the source holds contexts and tags only in ways org knows: both are entries in filetags, a context with a leading @, such as :@recipes:german:; names in the text weren't seen by emacs, and a note could have them twice

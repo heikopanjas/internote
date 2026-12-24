@@ -16,6 +16,8 @@ struct MentionBarViewTests {
         #expect(bar.isHidden == false)
         #expect(Set(bar.chips.map(\.frame.minY)).count == 1)
         let oneRow = bar.intrinsicContentSize.height
+        #expect(oneRow == 47)
+        #expect(bar.chips.allSatisfy { $0.frame.height == MentionChipView.height })
         bar.setFrameSize(NSSize(width: 300, height: 100))
         #expect(Set(bar.chips.map(\.frame.minY)).count > 1)
         #expect(bar.chips.allSatisfy { $0.frame.minX >= 20 && $0.frame.maxX <= 280 })
@@ -49,12 +51,12 @@ struct MentionBarViewTests {
 
     @Test func drawsAPanelWithChips() throws {
         let bar = MentionBarView(inset: 10)
-        bar.setFrameSize(NSSize(width: 200, height: 40))
+        bar.setFrameSize(NSSize(width: 200, height: 47))
         bar.show([ShownMention(mention: Mention(kind: .context, name: "Home"), isRemovable: true)])
         let image = try #require(bar.bitmapImageRepForCachingDisplay(in: bar.bounds))
         bar.cacheDisplay(in: bar.bounds, to: image)
         let scale = image.pixelsWide / 200
-        #expect(image.colorAt(x: 100 * scale, y: 4 * scale) != image.colorAt(x: 14 * scale, y: 12 * scale))
+        #expect(image.colorAt(x: 100 * scale, y: 4 * scale) != image.colorAt(x: 14 * scale, y: 16 * scale))
     }
 
     @Test func namesAppearOnceContextsFirst() {

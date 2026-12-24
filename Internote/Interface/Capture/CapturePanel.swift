@@ -6,7 +6,7 @@ import AppKit
 /// ⌘↩ saves, ⌘L toggles a checklist line, ⌘. switches between the note and its source, and Escape or the close button cancel.
 @MainActor
 internal final class CapturePanel: NSPanel {
-    internal static let size = NSSize(width: 560, height: 320)
+    internal static let size = NSSize(width: 1120, height: 640)
 
     internal var onSave: () -> Void = {}
     internal var onCancel: () -> Void = {}

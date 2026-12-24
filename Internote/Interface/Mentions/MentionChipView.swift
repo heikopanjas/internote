@@ -3,6 +3,8 @@ import AppKit
 /// A context or a tag in the panel above a note's text: its symbol, its name, and a button that takes it out of the note.
 @MainActor
 internal final class MentionChipView: NSView {
+    internal static let height: CGFloat = 23
+
     internal let mention: ShownMention
     internal let label: NSTextField
     internal let removeButton = NSButton()
@@ -32,7 +34,7 @@ internal final class MentionChipView: NSView {
         self.toolTip = mention.isRemovable == true ? nil : String(localized: "Set in the note’s source")
         let stack = NSStackView(views: [icon, self.label, self.removeButton])
         stack.spacing = 4
-        stack.edgeInsets = NSEdgeInsets(top: 3, left: 7, bottom: 3, right: 7)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 7, bottom: 0, right: 7)
         stack.translatesAutoresizingMaskIntoConstraints = false
         self.addSubview(stack)
         // The bar sets the chip's frame, which starts out empty and may be too narrow for the content.
@@ -41,7 +43,8 @@ internal final class MentionChipView: NSView {
         bottom.priority = .defaultHigh
         trailing.priority = .defaultHigh
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: self.topAnchor), stack.leadingAnchor.constraint(equalTo: self.leadingAnchor), bottom, trailing
+            stack.topAnchor.constraint(equalTo: self.topAnchor), stack.leadingAnchor.constraint(equalTo: self.leadingAnchor), bottom, trailing,
+            stack.heightAnchor.constraint(equalToConstant: Self.height)
         ])
     }
 
