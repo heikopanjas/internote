@@ -45,7 +45,7 @@ Some results say more than the review did:
 | 7 | #9, #11 | P1 | Trash | Done, 0.12.2 |
 | 8 | #7 | P1 | Typing while a capture is saved | Done, 0.12.3 |
 | 9 | #6, #8 | P1 | Edits at the right place | Done, 0.12.4 |
-| 10 | #10, #14, #19, #24, #27 | P2 | Index matches the files | Open |
+| 10 | #10, #14, #19, #24, #27 | P2 | Index matches the files | Done, 0.12.5 |
 | 11 | #15, #16, #17 | P2 | Line endings, blocks, and links | Open |
 | 12 | #18, #20, #21, #25 | P2 | Editor commands | Open |
 | 13 | #22, #23 | P2 | Sidebar reloads and folder watcher | Open |

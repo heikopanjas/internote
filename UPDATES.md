@@ -4,6 +4,18 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.5, index matches the files 18:06)
+
+- fixed: after use the file, the lists and the search kept the title, items, and words of the text that was given up; the same when another app wrote exactly the unsaved text
+- fixed: typing while a note was being saved could put words into the index that were not on disk yet
+- fixed: an index with a missing table opened and stayed empty; it is rebuilt when it opens, and once if it breaks while the app runs
+- fixed: a note containing a nul character lost everything after it in the search
+- the index stores an id only when the file has one; before, a note without an id got another one with every rebuild
+- the first tick or deletion of a note without an id now writes one into its file, as the first typed edit always did
+- a test compares the running index with one built anew from the same files
+- tenth step of the code review fixes (findings 10, 14, 19, 24, and 27)
+- version bump: 0.12.4 to 0.12.5 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.4, edits at the right place 18:02)
 
 - fixed: the first edit in the source view of a note whose property drawer had no id could change the new id instead of the selected text; the edit now comes first and the id after it

@@ -87,16 +87,8 @@ internal final class SQLiteConnection {
             sqlite3_reset(statement)
             sqlite3_clear_bindings(statement)
         }
-        for (index, value) in values.enumerated() {
-            let position = Int32(index + 1)
-            switch value {
-                case .integer(let integer):
-                    sqlite3_bind_int64(statement, position, integer)
-                case .text(let text):
-                    sqlite3_bind_text(statement, position, text, -1, Self.transient)
-                case .null:
-                    sqlite3_bind_null(statement, position)
-            }
+        for (index, value) in values.enumerated() where Self.bind(value, at: Int32(index + 1), of: statement) != SQLITE_OK {
+            throw self.lastError()
         }
         var result = sqlite3_step(statement)
         while result == SQLITE_ROW {
@@ -105,6 +97,18 @@ internal final class SQLiteConnection {
         }
         if result != SQLITE_DONE {
             throw self.lastError()
+        }
+    }
+
+    private static func bind(_ value: SQLiteValue, at position: Int32, of statement: OpaquePointer) -> Int32 {
+        switch value {
+            case .integer(let integer):
+                return sqlite3_bind_int64(statement, position, integer)
+            case .text(let text):
+                // With its length, since a note may contain a NUL character, which would end the text otherwise.
+                return sqlite3_bind_text(statement, position, text, Int32(text.utf8.count), Self.transient)
+            case .null:
+                return sqlite3_bind_null(statement, position)
         }
     }
 

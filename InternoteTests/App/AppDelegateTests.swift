@@ -205,7 +205,8 @@ struct AppDelegateTests {
 
     @Test func tickingAnOpenItemWritesTheNote() async throws {
         let folder = try self.test.chooseNotesFolder()
-        let source = "#+TITLE: Einkauf\n- [ ] Milch\n"
+        let header = ":PROPERTIES:\n:ID: x\n:END:\n#+TITLE: Einkauf\n"
+        let source = header + "- [ ] Milch\n"
         try Data(source.utf8).write(to: folder.appending(path: "list.org"))
         let delegate = self.launch()
         await delegate.libraryTask?.value
@@ -216,7 +217,7 @@ struct AppDelegateTests {
             return
         }
         delegate.mainWindow.onToggle(todo)
-        #expect(await waitUntil { (try? String(contentsOf: folder.appending(path: "list.org"), encoding: .utf8)) == "#+TITLE: Einkauf\n- [X] Milch\n" })
+        #expect(await waitUntil { (try? String(contentsOf: folder.appending(path: "list.org"), encoding: .utf8)) == header + "- [X] Milch\n" })
         #expect(await waitUntil { self.openTodos(in: delegate).isEmpty })
         // Nothing to tick at the title line: the failure only reloads the list.
         let stale = OpenTodo(path: todo.path, noteTitle: todo.noteTitle, todo: NoteTodo(offset: 0, text: "", state: .open), diskVersion: "v1")

@@ -16,9 +16,13 @@ struct NoteIndexerTests {
         self.recovery = try TemporaryFolder()
     }
 
+    var indexFile: URL {
+        return self.recovery.url.appending(path: "index.sqlite")
+    }
+
     func make() throws -> (NotesLibrary, NoteIndexer) {
         let library = NotesLibrary(folder: self.notes.url, configuration: .testing(recovery: self.recovery.url))
-        let store = try NoteIndexStore(url: self.recovery.url.appending(path: "index.sqlite"))
+        let store = try NoteIndexStore(url: self.indexFile)
         let indexer = NoteIndexer(library: library, store: store)
         library.onEvent = indexer.handle
         return (library, indexer)
@@ -143,9 +147,132 @@ struct NoteIndexerTests {
         await indexer.shutDown()
     }
 
+    /// Every stored column of an index but the dates of the files.
+    func contents(of url: URL) throws -> [String] {
+        let connection = try SQLiteConnection(url: url)
+        return try [
+            "SELECT path || '|' || ifnull(id, '-') || '|' || title || '|' || disk_version || '|' || open_todos || '|' || done_todos || '|' || is_trashed FROM notes",
+            "SELECT path || '|' || key || '|' || name FROM note_tags", "SELECT path || '|' || key || '|' || name FROM note_contexts",
+            "SELECT path || '|' || offset || '|' || text || '|' || state FROM todos", "SELECT path || '|' || title || '|' || body || '|' || tags FROM notes_fts"
+        ].flatMap { sql in
+            return try connection.query(sql) { $0.text(0) }.sorted()
+        }
+    }
+
+    /// Whether the running index is the one a new start would build from the same files.
+    func isUpToDate(_ indexer: NoteIndexer) async throws -> Bool {
+        await indexer.flush()
+        let fresh = self.recovery.url.appending(path: "\(UUID().uuidString).sqlite")
+        let library = NotesLibrary(folder: self.notes.url, configuration: .testing(recovery: self.recovery.url.appending(path: "none")))
+        let other = NoteIndexer(library: library, store: try NoteIndexStore(url: fresh))
+        library.onEvent = other.handle
+        await library.scan()
+        await other.flush()
+        let expected = try self.contents(of: fresh)
+        let isSame = try self.contents(of: self.indexFile) == expected
+        await other.shutDown()
+        return isSame && expected.isEmpty == false
+    }
+
+    @Test func theIndexIsWhatTheFilesSay() async throws {
+        let url = try self.notes.write("a.org", Self.note)
+        let list = try self.notes.write("list.org", "- [ ] eins\n- [ ] zwei\n")
+        let (library, indexer) = try self.make()
+        await library.start()
+        // Without an ID in the file there is none in the index.
+        #expect(try await self.isUpToDate(indexer) == true)
+        try await library.toggleTodo(in: list, at: 2)
+        #expect(try await self.isUpToDate(indexer) == true)
+        try await library.setTrashed(true, in: list)
+        #expect(try await self.isUpToDate(indexer) == true)
+
+        // Taking the file in a conflict.
+        let view = try await library.openView(on: url)
+        let edit = { (text: String) in
+            let end = library.live.session.documents[url]?.text.utf8Count ?? 0
+            _ = library.replace(end ..< end, with: text, in: url)
+        }
+        edit("mine\n")
+        try self.notes.write("a.org", Self.note.replacing("Einkauf", with: "Anders") + "- [ ] Brot\n")
+        await library.save(url)
+        #expect(library.conflicts == [url])
+        _ = await library.resolveConflict(in: url, keepingEdits: false)
+        #expect(try await self.isUpToDate(indexer) == true)
+        #expect(try await indexer.store.notes(in: .all).map(\.title) == ["Anders"])
+
+        // Another app writes just the unsaved text.
+        edit("gleich\n")
+        try self.notes.write("a.org", try #require(library.live.session.documents[url]?.text.string))
+        await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        #expect(try await self.isUpToDate(indexer) == true)
+
+        // Typing goes on while the note is written: the index never has words that aren't on disk.
+        edit("erstens\n")
+        let save = Task { await library.save(url) }
+        // The save starts and waits for the disk, which comes back to the main actor only after this edit.
+        await Task.yield()
+        edit("zweitens\n")
+        _ = await save.value
+        await indexer.flush()
+        #expect(try await indexer.store.search("zweitens", in: .all).isEmpty == true)
+        await library.save(url)
+        #expect(try await self.isUpToDate(indexer) == true)
+        await library.closeView(view)
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
+    @Test func aNoteWithANULCharacterIsFoundByAllItsWords() async throws {
+        try self.notes.write("a.org", "#+TITLE: Null\n\nvorher\u{0}nachher ende\n")
+        let (library, indexer) = try self.make()
+        await library.start()
+        await indexer.flush()
+        #expect(try await indexer.store.search("vorher", in: .all).count == 1)
+        #expect(try await indexer.store.search("ende", in: .all).count == 1)
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
+    @Test func anIndexWithAMissingTableIsBuiltAnewWhenItOpens() async throws {
+        try self.notes.write("a.org", Self.note)
+        _ = try NoteIndexStore(url: self.indexFile)
+        try SQLiteConnection(url: self.indexFile).execute("DROP TABLE notes_fts")
+        let (library, indexer) = try self.make()
+        await library.start()
+        await indexer.reconcile()
+        #expect(try await self.isUpToDate(indexer) == true)
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
+    @Test func anIndexThatBreaksWhileItIsUsedIsRebuiltOnce() async throws {
+        let url = try self.notes.write("a.org", Self.note)
+        try self.notes.write("b.org", "Zweite\n")
+        let (library, indexer) = try self.make()
+        await library.start()
+        await indexer.flush()
+        let other = try SQLiteConnection(url: self.indexFile)
+        try other.execute("DROP TABLE todos")
+        try self.notes.write("a.org", Self.note + "- [ ] Brot\n")
+        await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        #expect(try await self.isUpToDate(indexer) == true)
+        // The second time the note waits, and other notes are stored on.
+        try SQLiteConnection(url: self.indexFile).execute("ALTER TABLE todos RENAME TO gone")
+        let third = try self.notes.write("c.org", "- [ ] Dritte\n")
+        await library.handle([FileWatcher.Event(url: third, needsRescan: false)])
+        await indexer.flush()
+        #expect(try await indexer.store.paths() == ["a.org", "b.org"])
+        try SQLiteConnection(url: self.indexFile).execute("ALTER TABLE gone RENAME TO todos")
+        let fourth = try self.notes.write("d.org", "Vierte\n")
+        await library.handle([FileWatcher.Event(url: fourth, needsRescan: false)])
+        #expect(try await self.isUpToDate(indexer) == true)
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
     @Test func reconcilingWithoutTheLibraryDoesNothing() async throws {
         var library: NotesLibrary? = NotesLibrary(folder: self.notes.url, configuration: .testing(recovery: self.recovery.url))
-        let store = try NoteIndexStore(url: self.recovery.url.appending(path: "index.sqlite"))
+        let store = try NoteIndexStore(url: self.indexFile)
         let indexer = NoteIndexer(library: try #require(library), store: store)
         try await store.upsert(NoteRecord.testing(path: "kept.org"))
         library = nil

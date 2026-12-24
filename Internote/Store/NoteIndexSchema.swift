@@ -6,6 +6,13 @@ internal enum NoteIndexSchema {
     /// Per-connection settings: write-ahead logging, which persists in the file, and foreign keys for the cascading deletes.
     internal static let pragmas = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;"
 
+    /// Reads one row of each table with every column, which fails when one is missing or damaged.
+    internal static let checks = [
+        "SELECT path, id, title, created, modified, disk_version, open_todos, done_todos, is_trashed FROM notes LIMIT 1",
+        "SELECT path, key, name FROM note_tags LIMIT 1", "SELECT path, key, name FROM note_contexts LIMIT 1", "SELECT path, offset, text, state FROM todos LIMIT 1",
+        "SELECT path, title, body, tags FROM notes_fts LIMIT 1"
+    ]
+
     internal static let tables = """
         CREATE TABLE notes (
           path         TEXT PRIMARY KEY,

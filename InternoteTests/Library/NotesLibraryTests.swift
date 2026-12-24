@@ -279,7 +279,8 @@ struct NotesLibraryTests {
 
     // MARK: - Ticking
 
-    static let groceries = "* Groceries [1/3]\n- [X] Bread\n- [ ] Milk\n- [-] Fruit [0/1]\n  - [ ] Apples\n* TODO Call back\n"
+    static let drawer = ":PROPERTIES:\n:ID: x\n:END:\n"
+    static let groceries = Self.drawer + "* Groceries [1/3]\n- [X] Bread\n- [ ] Milk\n- [-] Fruit [0/1]\n  - [ ] Apples\n* TODO Call back\n"
 
     func offset(of marker: String, in text: String) throws -> Int {
         let range = try #require(text.range(of: marker))
@@ -333,22 +334,45 @@ struct NotesLibraryTests {
     }
 
     @Test func trashingAddsAFileTagAndPuttingBackRemovesIt() async throws {
-        let url = try self.notes.write("a.org", "* Kopf\n")
-        let titled = try self.notes.write("b.org", "#+TITLE: Einkauf\n\nMilch\n")
+        let url = try self.notes.write("a.org", Self.drawer + "* Kopf\n")
+        let titled = try self.notes.write("b.org", Self.drawer + "#+TITLE: Einkauf\n\nMilch\n")
         let library = self.makeLibrary()
         await library.scan()
         try await library.setTrashed(true, in: url)
-        #expect(try self.notes.read("a.org") == "#+FILETAGS: :@Trash:\n* Kopf\n")
+        #expect(try self.notes.read("a.org") == Self.drawer + "#+FILETAGS: :@Trash:\n* Kopf\n")
         #expect(self.recorder.events.last == .indexed(url))
         try await library.setTrashed(true, in: titled)
-        #expect(try self.notes.read("b.org") == "#+TITLE: Einkauf\n#+FILETAGS: :@Trash:\n\nMilch\n")
+        #expect(try self.notes.read("b.org") == Self.drawer + "#+TITLE: Einkauf\n#+FILETAGS: :@Trash:\n\nMilch\n")
         // An open note is edited in its session and saved, with its unsaved edits.
         let view = try await library.openView(on: titled)
-        _ = library.replace(0 ..< 0, with: "# x\n", in: titled)
+        _ = library.replace(Self.drawer.utf8.count ..< Self.drawer.utf8.count, with: "# x\n", in: titled)
         try await library.setTrashed(false, in: titled)
         #expect(try self.notes.read("b.org").contains("#+TITLE: Einkauf\n\nMilch\n") == true)
         #expect(try self.notes.read("b.org").contains("# x\n") == true)
         await library.closeView(view)
+    }
+
+    @Test func theFirstTickOrDeletionBringsAnID() async throws {
+        let library = self.makeLibrary()
+        let list = try self.notes.write("list.org", "- [ ] eins\n- [ ] zwei\n")
+        let note = try self.notes.write("note.org", "Text\n")
+        let open = try self.notes.write("open.org", ":PROPERTIES:\n:CREATED: x\n:END:\n- [ ] eins\n")
+        await library.scan()
+        // Putting back a note that isn't deleted changes nothing, so it brings no ID either.
+        try await library.setTrashed(false, in: note)
+        #expect(try self.notes.read("note.org") == "Text\n")
+        let version = try #require(self.notes.version("list.org"))
+        try await library.toggleTodo(in: list, at: 2, of: version)
+        // The drawer above moved the second item, which its row doesn't know yet.
+        try await library.toggleTodo(in: list, at: 13, of: version)
+        try await library.setTrashed(true, in: note)
+        _ = try await library.openView(on: open)
+        try await library.toggleTodo(in: open, at: 37)
+        let isExpected = { (path: String, pattern: Regex<Substring>) in try self.notes.read(path).wholeMatch(of: pattern) != nil }
+        #expect(try isExpected("list.org", /:PROPERTIES:\n:ID: \S+\n:END:\n- \[X\] eins\n- \[X\] zwei\n/) == true)
+        #expect(try isExpected("note.org", /:PROPERTIES:\n:ID: \S+\n:END:\n#\+FILETAGS: :@Trash:\nText\n/) == true)
+        #expect(try isExpected("open.org", /:PROPERTIES:\n:ID: \S+\n:CREATED: x\n:END:\n- \[X\] eins\n/) == true)
+        try await library.setTrashed(false, in: open)
     }
 
     @Test func onlyANoteThatIsDeletedOnDiskGoesToTheSystemsTrash() async throws {
@@ -428,19 +452,20 @@ struct NotesLibraryTests {
     }
 
     @Test func overlappingTicksInAClosedNoteBothCount() async throws {
-        let url = try self.notes.write("list.org", "- [ ] eins\n- [ ] zwei\n- [ ] drei\n")
+        let url = try self.notes.write("list.org", Self.drawer + "- [ ] eins\n- [ ] zwei\n- [ ] drei\n")
+        let start = Self.drawer.utf8.count
         let library = self.makeLibrary()
         await library.scan()
-        async let first: Void = library.toggleTodo(in: url, at: 2)
-        async let second: Void = library.toggleTodo(in: url, at: 13)
-        async let third: Void = library.toggleTodo(in: url, at: 24)
+        async let first: Void = library.toggleTodo(in: url, at: start + 2)
+        async let second: Void = library.toggleTodo(in: url, at: start + 13)
+        async let third: Void = library.toggleTodo(in: url, at: start + 24)
         _ = try await (first, second, third)
-        #expect(try self.notes.read("list.org") == "- [X] eins\n- [X] zwei\n- [X] drei\n")
+        #expect(try self.notes.read("list.org") == Self.drawer + "- [X] eins\n- [X] zwei\n- [X] drei\n")
     }
 
     /// A note with an ID and two items of the same name, the offsets of their boxes, and the version the sidebar's rows have.
     func twins(in library: NotesLibrary) async throws -> (url: URL, offsets: [Int], version: DiskVersion) {
-        let header = ":PROPERTIES:\n:ID: x\n:END:\n"
+        let header = Self.drawer
         let url = try self.notes.write("list.org", header + "- [ ] Milch\n- [ ] Milch\n")
         await library.scan()
         return (url, [header.utf8.count + 2, header.utf8.count + 14], try #require(self.notes.version("list.org")))
@@ -466,14 +491,14 @@ struct NotesLibraryTests {
     }
 
     @Test func rowsStayUsableAcrossSeveralTicks() async throws {
-        let url = try self.notes.write("list.org", "- [ ] Kopf [9/11]\n  - [ ] a\n  - [ ] b\n" + String(repeating: "  - [X] c\n", count: 9))
+        let url = try self.notes.write("list.org", Self.drawer + "- [ ] Kopf [9/11]\n  - [ ] a\n  - [ ] b\n" + String(repeating: "  - [X] c\n", count: 9))
         let library = self.makeLibrary()
         await library.scan()
         let version = try #require(self.notes.version("list.org"))
         // The first tick makes the counter a byte longer, which moves the second item.
-        try await library.toggleTodo(in: url, at: 22, of: version)
-        try await library.toggleTodo(in: url, at: 32, of: version)
-        #expect(try self.notes.read("list.org").hasPrefix("- [X] Kopf [11/11]\n  - [X] a\n  - [X] b\n") == true)
+        try await library.toggleTodo(in: url, at: Self.drawer.utf8.count + 22, of: version)
+        try await library.toggleTodo(in: url, at: Self.drawer.utf8.count + 32, of: version)
+        #expect(try self.notes.read("list.org").hasPrefix(Self.drawer + "- [X] Kopf [11/11]\n  - [X] a\n  - [X] b\n") == true)
     }
 
     @Test func aRowOfAnotherTextIsRefused() async throws {
@@ -502,13 +527,13 @@ struct NotesLibraryTests {
     }
 
     @Test func aTickAndOpeningTheNoteDoNotOverlap() async throws {
-        let url = try self.notes.write("list.org", "- [ ] eins\n")
+        let url = try self.notes.write("list.org", Self.drawer + "- [ ] eins\n")
         let library = self.makeLibrary()
         await library.scan()
-        async let tick: Void = library.toggleTodo(in: url, at: 2)
+        async let tick: Void = library.toggleTodo(in: url, at: Self.drawer.utf8.count + 2)
         async let view = library.openView(on: url)
         _ = try await (tick, view)
-        #expect(self.text(of: url, in: library) == "- [X] eins\n")
+        #expect(self.text(of: url, in: library) == Self.drawer + "- [X] eins\n")
         #expect(library.live.isDirty(url) == false)
     }
 
@@ -808,9 +833,11 @@ struct NotesLibraryTests {
         let library = self.makeLibrary()
         _ = try await self.edit(url, in: library, typing: "same")
         try self.notes.write("a.org", Self.withID + "same")
-        await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
-        #expect(self.recorder.events.isEmpty == true)
+        #expect(await waitUntil { self.recordExists(for: url) })
+        await self.report(url, to: library)
+        #expect(self.recorder.events == [.indexed(url), .conflict(url)])
         #expect(library.live.isDirty(url) == false)
+        #expect(await waitUntil { self.recordExists(for: url) == false })
     }
 
     @Test func concurrentSavesWriteOnce() async throws {

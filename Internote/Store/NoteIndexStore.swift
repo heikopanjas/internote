@@ -23,8 +23,7 @@ internal actor NoteIndexStore {
     }
 
     private static func open(_ url: URL) throws -> SQLiteConnection {
-        if let existing = try? SQLiteConnection(url: url), (try? existing.userVersion()) == NoteIndexSchema.version {
-            try existing.execute(NoteIndexSchema.pragmas)
+        if let existing = try? Self.openExisting(url) {
             return existing
         }
         Self.removeFiles(at: url)
@@ -35,6 +34,27 @@ internal actor NoteIndexStore {
             try connection.setUserVersion(NoteIndexSchema.version)
         }
         return connection
+    }
+
+    /// The database at `url` when every table can be used; nil for another version.
+    private static func openExisting(_ url: URL) throws -> SQLiteConnection? {
+        let existing = try SQLiteConnection(url: url)
+        guard try existing.userVersion() == NoteIndexSchema.version else {
+            return nil
+        }
+        try existing.execute(NoteIndexSchema.pragmas)
+        for check in NoteIndexSchema.checks {
+            try existing.run(check)
+        }
+        return existing
+    }
+
+    /// Starts over with an empty database, after the file turned out to be damaged. The notes have to be stored again.
+    internal func rebuild() throws -> Void {
+        // SQLite must let go of the file before it is deleted.
+        self.connection = nil
+        Self.removeFiles(at: self.url)
+        self.connection = try Self.open(self.url)
     }
 
     /// Deletes the database and its write-ahead log files.

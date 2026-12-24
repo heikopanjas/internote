@@ -30,6 +30,24 @@ struct SQLiteConnectionTests {
         #expect(try self.connection.query("SELECT count(*) FROM items WHERE note IS NULL") { $0.integer(0) } == [2])
     }
 
+    @Test func textKeepsItsNULCharacters() throws {
+        try self.connection.run("INSERT INTO items (name) VALUES (?)", [.text("vor\u{0}nach")])
+        #expect(try self.names() == ["vor\u{0}nach"])
+        #expect(try self.connection.query("SELECT length(CAST(name AS BLOB)) FROM items") { $0.integer(0) } == [8])
+    }
+
+    @Test func aValueThatCannotBeBoundRollsTheTransactionBack() throws {
+        let error = #expect(throws: SQLiteError.self) {
+            try self.connection.transaction {
+                try self.connection.run("INSERT INTO items (name) VALUES ('dropped')")
+                try self.connection.run("INSERT INTO items (name) VALUES (?)", [.text("a"), .text("b")])
+            }
+        }
+        #expect(error?.code == 25)
+        #expect(error?.isDamage == false)
+        #expect(try self.names().isEmpty == true)
+    }
+
     @Test func preparedStatementsAreReused() throws {
         for name in ["a", "b", "c"] {
             try self.connection.run("INSERT INTO items (name) VALUES (?)", [.text(name)])

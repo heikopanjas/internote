@@ -193,21 +193,27 @@ internal final class NotesLibrary {
         if isKnown == true, self.live.conflict(in: content.url) == nil {
             return
         }
-        switch try? self.live.fileChanged(at: content.url, text: content.text, version: content.version) {
+        let change = try? self.live.fileChanged(at: content.url, text: content.text, version: content.version)
+        switch change {
             case .indexed?:
                 self.onEvent(.indexed(content.url.standardizedFileURL))
             case .reloaded(let changes)?:
                 // The workspace indexes the reloaded text first, so listeners read the new document.
                 self.live.updateIndex()
                 self.onEvent(.reloaded(content.url.standardizedFileURL, changes))
+            case .unchanged?, .removed?, .removedWhileOpen?, nil:
+                // A change is never reported as a removal, and an org file in the folder is always accepted, so this is `.unchanged`:
+                // another app wrote just the unsaved text. The note is saved then, and a conflict is settled.
+                self.live.updateIndex()
+                self.forgetRecord(of: content.url)
+                self.onEvent(.indexed(content.url.standardizedFileURL))
+                self.onEvent(.conflict(content.url.standardizedFileURL))
             case .conflict?:
                 if isKnown == true {
                     // The other app took its change back: the file is the one the edits started from again.
                     _ = self.live.resolveConflict(in: content.url, keepingEdits: true)
                 }
                 self.onEvent(.conflict(content.url.standardizedFileURL))
-            default:
-                break
         }
     }
 
@@ -316,9 +322,17 @@ internal final class NotesLibrary {
             throw LibraryError.unknownNote(url)
         }
         let edit = try Self.todoEdit(in: self.live.workspace, document: document, file: key, at: offset)
-        let changeSet = try self.live.changeSet(for: [edit])
-        _ = try self.live.apply(changeSet.transactions)
-        return changeSet.closedFileEdits
+        if self.live.session.documents[url] != nil {
+            _ = try self.live.apply(try self.live.changeSet(for: [edit]).transactions)
+            _ = self.insertID(into: url)
+            return []
+        }
+        return try self.live.changeSet(for: self.idInsertion(for: key) + [edit]).closedFileEdits
+    }
+
+    /// The edit that gives a note without an ID its `:ID:`, for its first change; none for a note with one.
+    private func idInsertion(for key: FileKey) -> [FileEdit] {
+        return self.live.workspace.files[key]?.idInsertion.map { [FileEdit(file: key, edit: $0)] } ?? []
     }
 
     // MARK: - Title, contexts, and tags
@@ -356,7 +370,7 @@ internal final class NotesLibrary {
     ///   and the errors of applying or writing the change.
     internal func setTrashed(_ isTrashed: Bool, in url: URL) async throws -> Void {
         let url = url.standardizedFileURL
-        guard self.live.fileKey(for: url) != nil else {
+        guard let key = self.live.fileKey(for: url) else {
             throw LibraryError.unknownNote(url)
         }
         let edits = { (source: String) -> [TextReplacement] in
@@ -364,12 +378,22 @@ internal final class NotesLibrary {
         }
         try await self.inTurn(for: url) {
             if let document = self.live.session.documents[url] {
-                _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])
+                let replacements = edits(document.text.string)
+                if replacements.isEmpty == false {
+                    _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: replacements)])
+                    _ = self.insertID(into: url)
+                }
                 try await self.saveInTurn(url).check(url)
             }
             else {
+                // The index follows the file first, since the place of the ID comes from it.
                 let content = try await self.content(of: url)
-                try await self.write(ClosedFileEdit(file: url, expectedVersion: content.version, replacements: edits(content.text)))
+                self.report(content)
+                let replacements = edits(content.text)
+                if replacements.isEmpty == false {
+                    let id = self.idInsertion(for: key).map { TextReplacement($0.edit) }
+                    try await self.write(ClosedFileEdit(file: url, expectedVersion: content.version, replacements: id + replacements))
+                }
             }
         }
     }
@@ -545,13 +569,20 @@ internal final class NotesLibrary {
         return changes + self.insertID(into: url)
     }
 
-    /// Settles a conflict between unsaved edits and the file on disk. Keeping the edits saves them over the file right away.
+    /// Settles a conflict between unsaved edits and the file on disk. Keeping the edits saves them over the file right away; taking the
+    /// file gives them up.
     internal func resolveConflict(in url: URL, keepingEdits: Bool) async -> [DocumentChange] {
-        let changes = self.live.resolveConflict(in: url, keepingEdits: keepingEdits)
-        if keepingEdits == true {
-            await self.save(url)
+        let url = url.standardizedFileURL
+        return await self.inTurn(for: url) {
+            let changes = self.live.resolveConflict(in: url, keepingEdits: keepingEdits)
+            if keepingEdits == false {
+                // The note shows the file now, like after any reload.
+                self.live.updateIndex()
+                self.onEvent(.reloaded(url, changes))
+            }
+            _ = await self.saveInTurn(url)
+            return changes
         }
-        return changes
     }
 
     /// Whether a command can change the note's text.
@@ -680,13 +711,17 @@ internal final class NotesLibrary {
         guard self.live.session.documents[url] != nil, self.live.isDirty(url) == false else {
             return await self.writeRecord(of: url)
         }
-        self.recordTimers[url]?.cancel()
-        self.recordTimers[url] = nil
-        self.recovery.remove(for: url)
+        self.forgetRecord(of: url)
         if self.live.session.views.values.contains(where: { $0.document == url }) == false {
             self.live.close(url)
         }
         return true
+    }
+
+    private func forgetRecord(of url: URL) -> Void {
+        self.recordTimers[url]?.cancel()
+        self.recordTimers[url] = nil
+        self.recovery.remove(for: url)
     }
 
     // MARK: - Recovery
