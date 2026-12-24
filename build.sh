@@ -159,7 +159,7 @@ run_tests() {
     echo "==> Linting..."
     xcrun swift-format lint --strict --recursive "${ROOT}/Internote" "${ROOT}/InternoteTests"
     echo "==> Checking coverage..."
-    "${ROOT}/scripts/coverage-gate.sh" "$RESULT_BUNDLE"
+    "${ROOT}/Scripts/coverage-gate.sh" "$RESULT_BUNDLE"
     echo "==> Tests, lint, and coverage passed."
 }
 

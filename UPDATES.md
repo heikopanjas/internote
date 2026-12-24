@@ -4,6 +4,11 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.11.1, scripts folder renamed 15:21)
+
+- scripts is now Scripts, so it matches the other folders of the project, such as Docs and Internote; build.sh and the instructions follow
+- version bump: 0.11.0 to 0.11.1 (patch - no change in the app)
+
 ### 2026-12-24 (v0.11.0, title above the text 15:06)
 
 - the title has a place of its own above the contexts and tags, the same in the editor and the new note panel; before, the first line of a new note became its title and disappeared from the text on saving

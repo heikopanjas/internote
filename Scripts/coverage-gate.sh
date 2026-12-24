@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fails unless every executable line of the Internote app target is covered.
-# Usage: scripts/coverage-gate.sh <result bundle .xcresult>
+# Usage: Scripts/coverage-gate.sh <result bundle .xcresult>
 set -euo pipefail
 
 if [ "$#" -ne 1 ]; then

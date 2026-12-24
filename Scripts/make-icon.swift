@@ -1,5 +1,5 @@
 // Renders the AppIcon: Interdict's black calligraphic capital I, on a light blue instead of an eggshell white rounded square.
-// Usage: xcrun swiftc scripts/make-icon.swift -o .build/make-icon && .build/make-icon <AppIcon.appiconset directory> [font name]
+// Usage: xcrun swiftc Scripts/make-icon.swift -o .build/make-icon && .build/make-icon <AppIcon.appiconset directory> [font name]
 // The font name is a PostScript name and defaults to Apple-Chancery.
 
 import AppKit

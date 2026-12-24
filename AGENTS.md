@@ -199,10 +199,10 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 
 ### Build and Release
 
-- `build.sh` is Interdict's, adapted: Debug by default, `--test` for the ad-hoc signed tests plus lint and the coverage gate (`scripts/coverage-gate.sh`), `--release` to archive and export with Developer ID signing through `exportOptions.plist`, and `--notarize` with the `Panjas-Notarize` keychain profile. It fails with instructions when the "Internote macOS" profile for `8J2G689FCZ.com.panjas.internote` is not installed
+- `build.sh` is Interdict's, adapted: Debug by default, `--test` for the ad-hoc signed tests plus lint and the coverage gate (`Scripts/coverage-gate.sh`), `--release` to archive and export with Developer ID signing through `exportOptions.plist`, and `--notarize` with the `Panjas-Notarize` keychain profile. It fails with instructions when the "Internote macOS" profile for `8J2G689FCZ.com.panjas.internote` is not installed
 - Test builds go to `.build/TestProducts`, so the ad-hoc signed test host never replaces the signed Debug app at `.build/Products/Debug`
 - No entitlements file and no `Info.plist` file: Xcode generates the Info.plist from `INFOPLIST_KEY_*` settings in `project.yml`
-- The app icon is Interdict's on another background (decided 2026-12-24): a light blue (#BEDCF2) instead of an eggshell white rounded square with the same black calligraphic capital I in Apple Chancery, placed by the letter's outline. `scripts/make-icon.swift`, adapted from Interdict's, renders every `AppIcon` size into `Internote/Resources/Assets.xcassets`; change the artwork there and rerun it (usage in its header), never edit the PNGs by hand
+- The app icon is Interdict's on another background (decided 2026-12-24): a light blue (#BEDCF2) instead of an eggshell white rounded square with the same black calligraphic capital I in Apple Chancery, placed by the letter's outline. `Scripts/make-icon.swift`, adapted from Interdict's, renders every `AppIcon` size into `Internote/Resources/Assets.xcassets`; change the artwork there and rerun it (usage in its header), never edit the PNGs by hand
 - The provisioning profile must contain the Developer ID Application certificate that is in the login keychain (SHA-1 `F055D7EF…`, valid until 2030-08-30), the same one as Interdict's profile
 
 ### Security & Safety
