@@ -19,6 +19,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal private(set) var indexer: NoteIndexer?
     /// The latest library switch: shutting down the old library, then starting the new one.
     internal private(set) var libraryTask: Task<Void, Never>?
+    /// The latest change of the notes folder in the settings, with the question it may ask.
+    internal private(set) var switchTask: Task<Void, Never>?
     /// Set until the first library restored the last session's tabs, and while a folder's tabs close or reopen, so the
     /// tabs saved for the next launch aren't overwritten by the empty tabs of a window still starting.
     private var isRestoringTabs = true
@@ -54,8 +56,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         general.onHintsChange = { [unowned self] in
             self.capture.show(hints: self.environment.preferences.captureHints)
         }
-        general.onFolderChange = { [weak self] folder in
-            self?.openLibrary(in: folder)
+        general.onFolderChange = { [unowned self, unowned general] folder in
+            self.changeLibrary(to: folder, chosenIn: general)
         }
         self.mainWindow.onClose = { [weak self] in
             self?.saveNotes(nil)
@@ -125,7 +127,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return false
     }
 
-    /// Quitting waits until every note with unsaved edits is saved.
+    /// Quitting waits until every note with unsaved edits is saved, and asks when one can't be.
     internal func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard let library = self.library else {
             return .terminateNow
@@ -133,11 +135,50 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let terminator = self.environment.terminator
         let indexer = self.indexer
         Task {
-            await library.shutDown()
-            await indexer?.shutDown()
-            terminator.reply(toApplicationShouldTerminate: true)
+            let mayQuit = await self.mayGiveUp(library, by: String(localized: "Quit Anyway"))
+            if mayQuit == true {
+                await library.shutDown()
+                await indexer?.shutDown()
+            }
+            terminator.reply(toApplicationShouldTerminate: mayQuit)
         }
         return .terminateLater
+    }
+
+    /// Saves every note of the library, which goes on running. When one can't be saved, the user decides whether to give the library
+    /// up anyway, with a button of this title.
+    private func mayGiveUp(_ library: NotesLibrary, by title: String) async -> Bool {
+        let unsaved = await library.saveAll().filter(\.value.needsDecision)
+        guard let (url, outcome) = unsaved.first else {
+            return true
+        }
+        var details: [String] = []
+        if case .failed(let reason, _) = outcome {
+            details.append(reason)
+        }
+        details.append(
+            unsaved.values.contains(where: \.isAtRisk) == true
+                ? String(localized: "The unsaved text can't be kept elsewhere either and will be lost.")
+                : String(localized: "Internote keeps the unsaved text and brings it back the next time it opens this folder."))
+        self.mainWindow.show()
+        let message = unsaved.count == 1 ? String(localized: "Internote couldn't save “\(library.title(of: url))”.") : String(localized: "Internote couldn't save \(unsaved.count) notes.")
+        let buttons = [String(localized: "Cancel"), title]
+        return await self.environment.alerts.show(message, detail: details.joined(separator: " "), buttons: buttons, in: self.mainWindow.window) == 1
+    }
+
+    /// Opens the library of a folder chosen in the settings, unless unsaved notes keep the user in the current one.
+    private func changeLibrary(to folder: URL, chosenIn settings: GeneralSettingsViewController) -> Void {
+        let waiting = self.libraryTask
+        self.switchTask = Task {
+            await waiting?.value
+            if let library = self.library, await self.mayGiveUp(library, by: String(localized: "Change Folder Anyway")) == false {
+                try? self.notesFolder.choose(library.folder)
+                settings.refresh()
+                return
+            }
+            self.openLibrary(in: folder)
+            await self.libraryTask?.value
+        }
     }
 
     internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
@@ -182,6 +223,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             library.onEvent = { [weak self, weak indexer] event in
                 indexer?.handle(event)
                 self?.mainWindow.tabs.handle(event)
+                self?.reopenUnsavedNote(after: event)
             }
             await library.start()
             let urls = reopened.paths.map { library.folder.appending(path: $0) }.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
@@ -193,6 +235,14 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             self.isRestoringTabs = false
             self.saveTabs()
             await indexer?.reconcile()
+        }
+    }
+
+    /// A note that couldn't be saved when its tab closed gets a tab again, which says why.
+    private func reopenUnsavedNote(after event: LibraryEvent) -> Void {
+        let tabs = self.mainWindow.tabs
+        if case .saveFailed(let url) = event, self.isRestoringTabs == false, self.library?.saveFailures[url] != nil, tabs.openURLs.contains(url) == false {
+            tabs.open(url, inNewTab: true)
         }
     }
 

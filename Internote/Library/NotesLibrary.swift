@@ -58,6 +58,16 @@ internal final class NotesLibrary {
         return self.openNotes.filter { self.live.conflict(in: $0) != nil }
     }
 
+    /// The open notes whose last save failed, with the system's reason.
+    internal private(set) var saveFailures: [URL: String] = [:]
+
+    /// The note's title as the lists show it.
+    internal func title(of url: URL) -> String {
+        let fileName = url.deletingPathExtension().lastPathComponent
+        let document = self.live.fileKey(for: url).flatMap { self.live.workspace.files[$0]?.document }
+        return document.map { NoteRecord.title(of: $0, fileName: fileName) } ?? fileName
+    }
+
     // MARK: - Lifecycle
 
     /// Starts watching the folder, indexes every note, then recovers the unsaved edits an earlier session left.
@@ -77,9 +87,11 @@ internal final class NotesLibrary {
         }
     }
 
-    /// Saves every note with unsaved edits and stops watching the folder.
+    /// Saves every note with unsaved edits and stops watching the folder. What can't be saved is only kept as a recovery record; see
+    /// `saveAll()` to know before.
     internal func shutDown() async -> Void {
         await self.saveAll()
+        await self.recovery.finish()
         self.watcher?.stop()
         self.watcher = nil
         await self.watchTask?.value
@@ -236,14 +248,14 @@ internal final class NotesLibrary {
         let url = url.standardizedFileURL
         if self.live.session.documents[url] != nil {
             _ = try self.tick(url, at: offset)
-            await self.save(url)
+            try await self.save(url).check(url)
             return
         }
         try await self.inTurn(for: url) {
             for edit in try self.tick(url, at: offset) {
                 try await self.write(edit)
             }
-            await self.saveInTurn(url)
+            try await self.saveInTurn(url).check(url)
         }
     }
 
@@ -305,7 +317,7 @@ internal final class NotesLibrary {
         try await self.inTurn(for: url) {
             if let document = self.live.session.documents[url] {
                 _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])
-                await self.saveInTurn(url)
+                try await self.saveInTurn(url).check(url)
             }
             else {
                 let content = try await self.content(of: url)
@@ -425,12 +437,13 @@ internal final class NotesLibrary {
 
     /// Closes the view. When it was the note's last view, the note is saved and closed; a note that could not be saved stays open
     /// with its recovery record.
-    internal func closeView(_ view: ViewID) async -> Void {
+    @discardableResult
+    internal func closeView(_ view: ViewID) async -> NoteSaveOutcome {
         guard let url = self.live.session.views[view]?.document else {
-            return
+            return .saved
         }
         self.live.closeView(view)
-        await self.save(url)
+        return await self.save(url)
     }
 
     /// Runs an editor command. Before the first command that changes the text of a note without an ID, the note gets its
@@ -511,74 +524,95 @@ internal final class NotesLibrary {
             let interval = self.configuration.recordInterval
             self.recordTimers[url] = Task { [weak self] in
                 try? await Task.sleep(for: interval)
-                self?.writeRecord(of: url)
+                await self?.writeRecord(of: url)
             }
         }
     }
 
-    private func writeRecord(of url: URL) -> Void {
+    /// Keeps the note's unsaved text on disk. Returns false when that failed and the text is only in memory.
+    @discardableResult
+    private func writeRecord(of url: URL) async -> Bool {
         self.recordTimers[url] = nil
-        if self.live.isDirty(url) == true, let journal = self.live.recoveryJournal(for: url), let document = self.live.session.documents[url] {
-            self.recovery.write(RecoveryRecord(journal, text: document.text.string))
+        guard self.live.isDirty(url) == true, let journal = self.live.recoveryJournal(for: url), let document = self.live.session.documents[url] else {
+            return true
+        }
+        return await withCheckedContinuation { continuation in
+            self.recovery.write(RecoveryRecord(journal, text: document.text.string)) { continuation.resume(returning: $0) }
         }
     }
 
     // MARK: - Saving
 
-    /// Saves every note with unsaved edits.
-    internal func saveAll() async -> Void {
+    /// Saves every note with unsaved edits. Returns the outcome of each note that isn't saved.
+    @discardableResult
+    internal func saveAll() async -> [URL: NoteSaveOutcome] {
+        var unsaved: [URL: NoteSaveOutcome] = [:]
         for url in self.openNotes {
-            await self.save(url)
+            let outcome = await self.save(url)
+            unsaved[url] = outcome == .saved ? nil : outcome
         }
+        return unsaved
     }
 
     /// Writes the note when it has unsaved edits, only while the file is still at the version the edits started from; otherwise
-    /// the file's text is reported and becomes a conflict. Afterwards a clean note loses its recovery record, and a note without views
-    /// is closed.
-    internal func save(_ url: URL) async -> Void {
-        await self.inTurn(for: url) {
-            await self.saveInTurn(url)
+    /// the file's text is reported and becomes a conflict. Afterwards a clean note loses its recovery record, and a note without
+    /// views is closed.
+    @discardableResult
+    internal func save(_ url: URL) async -> NoteSaveOutcome {
+        return await self.inTurn(for: url) {
+            return await self.saveInTurn(url)
         }
     }
 
     /// Saves the note in a turn that was already taken.
-    private func saveInTurn(_ url: URL) async -> Void {
+    private func saveInTurn(_ url: URL) async -> NoteSaveOutcome {
         self.saveTimers[url]?.cancel()
         self.saveTimers[url] = nil
-        if self.live.isDirty(url) == true, let request = self.live.saveRequest(for: url) {
-            await self.write(request)
+        var reason: String?
+        if case .failed(let message) = await self.write(url) {
+            reason = message
         }
-        self.finishSave(url)
+        if reason != nil || self.saveFailures[url] != nil {
+            self.saveFailures[url] = reason
+            self.onEvent(.saveFailed(url))
+        }
+        let unsaved: NoteSaveOutcome.Unsaved = await self.finishSave(url) == true ? .kept : .atRisk
+        if let reason = reason {
+            return .failed(reason, unsaved)
+        }
+        return self.live.conflict(in: url) == nil ? .saved : .conflict(unsaved)
     }
 
-    private func write(_ request: SaveRequest) async -> Void {
+    /// Writes the note's unsaved text, if it has any. Returns why nothing was written, if so. A file that was removed is written again.
+    private func write(_ url: URL) async -> NoteWriteResult? {
+        guard self.live.isDirty(url) == true, let request = self.live.saveRequest(for: url) else {
+            return nil
+        }
         let result = await NoteFiles.write(request.text.string, to: request.document, expecting: request.expectedVersion)
         guard case .saved(let version) = result else {
             _ = self.refused(result, for: request.document)
-            return
+            return result == .removed ? await self.write(url) : result
         }
         self.live.didSave(request, version: version)
         // The saved text becomes what the workspace and the note index describe.
         self.live.updateIndex()
         self.onEvent(.indexed(request.document))
+        return nil
     }
 
-    private func finishSave(_ url: URL) -> Void {
-        if self.live.session.documents[url] == nil {
-            return
+    /// Forgets the recovery record of a saved note and closes it when it has no views, or keeps the unsaved text. Returns false when
+    /// that text is only in memory.
+    private func finishSave(_ url: URL) async -> Bool {
+        guard self.live.session.documents[url] != nil, self.live.isDirty(url) == false else {
+            return await self.writeRecord(of: url)
         }
-        if self.live.isDirty(url) == false {
-            self.recordTimers[url]?.cancel()
-            self.recordTimers[url] = nil
-            self.recovery.remove(for: url)
-        }
-        else {
-            self.writeRecord(of: url)
-        }
-        let hasViews = self.live.session.views.values.contains { $0.document == url }
-        if hasViews == false, self.live.isDirty(url) == false {
+        self.recordTimers[url]?.cancel()
+        self.recordTimers[url] = nil
+        self.recovery.remove(for: url)
+        if self.live.session.views.values.contains(where: { $0.document == url }) == false {
             self.live.close(url)
         }
+        return true
     }
 
     // MARK: - Recovery
@@ -594,7 +628,7 @@ internal final class NotesLibrary {
                 }
                 try? self.open(url, from: state.content)
                 if self.live.conflict(in: url) == nil {
-                    await self.saveInTurn(url)
+                    _ = await self.saveInTurn(url)
                 }
             }
         }

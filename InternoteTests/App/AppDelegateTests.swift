@@ -452,6 +452,111 @@ struct AppDelegateTests {
         self.close(delegate)
     }
 
+    /// Launches with one note that has unsaved edits and a folder that can't be written.
+    func launchWithUnsavableNote() async throws -> (delegate: AppDelegate, note: URL, folder: String) {
+        let (delegate, url) = try await self.launchWithNote()
+        try await self.edit(url, in: delegate)
+        let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        return (delegate, url, folder)
+    }
+
+    func makeWritable(_ path: String) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+    }
+
+    @Test func cancellingTheQuestionKeepsTheAppAndItsLibraryRunning() async throws {
+        let (delegate, url, folder) = try await self.launchWithUnsavableNote()
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [false] })
+        #expect(self.test.alerts.messages == ["Internote couldn't save “Einkauf”."])
+        #expect(self.test.alerts.details.first?.hasSuffix("brings it back the next time it opens this folder.") == true)
+        #expect(self.test.alerts.buttons == [["Cancel", "Quit Anyway"]])
+        // The library still follows its folder and saves once it can.
+        try self.makeWritable(folder)
+        try Data("Zweite\n".utf8).write(to: url.deletingLastPathComponent().appending(path: "b.org"))
+        #expect(await waitUntil { delegate.library?.noteCount == 2 })
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [false, true] })
+        #expect(self.saved(url) == true)
+        self.close(delegate)
+    }
+
+    @Test func quittingAnywayKeepsTheTextForTheNextLaunch() async throws {
+        let (delegate, url, folder) = try await self.launchWithUnsavableNote()
+        self.test.alerts.answer = 1
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [true] })
+        try self.makeWritable(folder)
+        self.close(delegate)
+        let next = self.launch()
+        await next.libraryTask?.value
+        #expect(self.saved(url) == true)
+        await self.finish(next)
+    }
+
+    @Test func theQuestionSaysWhenTextWouldBeLost() async throws {
+        let (delegate, url, folder) = try await self.launchWithUnsavableNote()
+        let second = url.deletingLastPathComponent().appending(path: "b.org")
+        try self.makeWritable(folder)
+        try Data(Self.note.utf8).write(to: second)
+        try await self.edit(second, in: delegate)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        let recovery = self.test.recovery.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: recovery)
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [false] })
+        try self.makeWritable(recovery)
+        try self.makeWritable(folder)
+        #expect(self.test.alerts.messages == ["Internote couldn't save 2 notes."])
+        #expect(self.test.alerts.details.first?.hasSuffix("will be lost.") == true)
+        await self.finish(delegate)
+    }
+
+    @Test func aKeptConflictDoesNotHoldUpQuitting() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try await self.edit(url, in: delegate)
+        try Data("Anders\n".utf8).write(to: url)
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [true] })
+        #expect(self.test.alerts.messages.isEmpty == true)
+        #expect(try String(contentsOf: url, encoding: .utf8) == "Anders\n")
+        self.close(delegate)
+    }
+
+    @Test func cancellingTheQuestionKeepsTheNotesFolder() async throws {
+        let (delegate, url, folder) = try await self.launchWithUnsavableNote()
+        let library = try #require(delegate.library)
+        let general = try #require(delegate.settingsWindow.panes.first as? GeneralSettingsViewController)
+        _ = general.view
+        general.useFolder(try self.test.folders.makeFolder("Other"))
+        await delegate.switchTask?.value
+        #expect(delegate.library === library)
+        #expect(self.test.alerts.buttons == [["Cancel", "Change Folder Anyway"]])
+        #expect(general.folderLabel.stringValue.hasSuffix("/Notes") == true)
+        try self.makeWritable(folder)
+        #expect(await library.saveAll().isEmpty == true)
+        #expect(self.saved(url) == true)
+        await self.finish(delegate)
+    }
+
+    @Test func aNoteThatCannotBeSavedKeepsItsTab() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.mainWindow.tabs.open(url).value
+        delegate.mainWindow.editor?.textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        await delegate.mainWindow.tabs.closeActiveTab()?.value
+        await delegate.mainWindow.editor?.switchTask?.value
+        #expect(delegate.mainWindow.editor?.url == url)
+        #expect(delegate.mainWindow.editor?.banner.isHidden == false)
+        // Neither does deleting it give up its tab.
+        await delegate.deleteNote("a.org", isTrashed: false)?.value
+        #expect(delegate.mainWindow.tabs.openURLs == [url])
+        try self.makeWritable(folder)
+        await self.finish(delegate)
+    }
+
     @Test func saveCommandSavesTheNotes() async throws {
         let (delegate, url) = try await self.launchWithNote()
         try await self.edit(url, in: delegate)
@@ -491,7 +596,7 @@ struct AppDelegateTests {
             try Data(Self.note.utf8).write(to: other.appending(path: name))
         }
         general.useFolder(other)
-        await delegate.libraryTask?.value
+        await delegate.switchTask?.value
         #expect(delegate.library !== previous)
         #expect(delegate.library?.folder == NoteFiles.canonical(other))
         #expect(delegate.library?.noteCount == 2)

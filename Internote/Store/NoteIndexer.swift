@@ -81,7 +81,7 @@ internal final class NoteIndexer {
                 if let path = self.library?.live.fileKey(for: url)?.path {
                     try? await self.store.remove(path: path)
                 }
-            case .conflict:
+            case .conflict, .saveFailed:
                 return
         }
         self.onChange()

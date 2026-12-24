@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.0, failed saves 17:53)
+
+- a note that can't be saved says so above its text, with the reason and a button to try again; before, nothing showed
+- quitting and changing the notes folder ask when a note can't be saved, with cancel as the default button, and say whether the text is kept for later or would be lost; before, the app quit without a word
+- a kept conflict doesn't ask, since it comes back at the next launch
+- closing the tab of a note that can't be saved brings the tab back; ticking or deleting such a note counts as failed
+- quitting waits until the recovery folder is written
+- saving a note whose file was removed writes the file again at once, not only with the next save
+- fifth step of the code review fixes (finding 3)
+- version bump: 0.11.5 to 0.12.0 (minor - a new message and question)
+
 ### 2026-12-24 (v0.11.5, writing note files 17:47)
 
 - fixed: of two quick ticks in a closed note only one was kept, although both reported success; every read and change of a note's file now waits for its turn

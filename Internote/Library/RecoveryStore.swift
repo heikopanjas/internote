@@ -20,14 +20,18 @@ internal final class RecoveryStore: Sendable {
         return self.directory.appending(path: "\(digest).json", directoryHint: .notDirectory)
     }
 
-    internal func write(_ record: RecoveryRecord) -> Void {
+    /// Writes the record, then calls `completion` with whether it is on disk.
+    internal func write(_ record: RecoveryRecord, completion: @escaping @Sendable (Bool) -> Void = { _ in }) -> Void {
         let file = self.fileURL(for: record.document)
         let directory = self.directory
-        // Encoding plain strings cannot fail.
-        if let data = try? JSONEncoder().encode(record) {
-            self.queue.async {
-                try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                try? data.write(to: file, options: .atomic)
+        self.queue.async {
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                try JSONEncoder().encode(record).write(to: file, options: .atomic)
+                completion(true)
+            }
+            catch {
+                completion(false)
             }
         }
     }
@@ -36,6 +40,15 @@ internal final class RecoveryStore: Sendable {
         let file = self.fileURL(for: url)
         self.queue.async {
             try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    /// Waits for every earlier write and removal.
+    internal func finish() async -> Void {
+        await withCheckedContinuation { continuation in
+            self.queue.async {
+                continuation.resume()
+            }
         }
     }
 

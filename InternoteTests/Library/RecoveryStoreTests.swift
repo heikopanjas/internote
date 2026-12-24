@@ -45,6 +45,19 @@ struct RecoveryStoreTests {
         #expect(await self.store.records() == [second])
     }
 
+    @Test func writingSaysWhetherTheRecordIsOnDisk() async throws {
+        let record = RecoveryRecord(document: URL(filePath: "/notes/a.org"), baseDigest: nil, text: "a")
+        let write = { (store: RecoveryStore) in
+            return await withCheckedContinuation { continuation in
+                store.write(record) { continuation.resume(returning: $0) }
+            }
+        }
+        #expect(await write(self.store) == true)
+        // A folder can't be made below a file.
+        try self.write(Data(), to: "file")
+        #expect(await write(RecoveryStore(directory: self.store.directory.appending(path: "file"))) == false)
+    }
+
     @Test func filesWithoutATextAreSetAsideOnce() async throws {
         #expect(await self.store.records().isEmpty == true)
         try self.write(Data("not json".utf8), to: "broken.json")

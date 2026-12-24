@@ -187,6 +187,23 @@ struct NoteEditorControllerTests {
         #expect(self.shown == "Von Emacs?\n")
     }
 
+    @Test func aFailedSaveShowsInThePaneUntilItWorks() async throws {
+        let url = try await self.open("Alt\n")
+        self.library.onEvent = { event in
+            self.editor.handle(event)
+        }
+        try self.caret(after: "Alt")
+        self.type("!")
+        try self.notes.setPermissions(0o555)
+        await self.library.save(url)
+        #expect(self.editor.banner.isHidden == false)
+        #expect(self.editor.banner.retryButton.isHidden == false)
+        try self.notes.setPermissions(0o755)
+        self.editor.banner.retryButton.performClick(nil)
+        #expect(await waitUntil { self.editor.banner.isHidden == true })
+        #expect(try self.notes.read("a.org").contains("Alt!") == true)
+    }
+
     @Test func changesTheTextDidntFollowYetAreShownBeforeTheNextEdit() async throws {
         let url = try await self.open("Eins\n")
         let view = try #require(self.editor.sessionView)

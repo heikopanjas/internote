@@ -17,7 +17,7 @@ import IntertextText
 @MainActor
 internal final class NoteEditorController: NSViewController, NSTextViewDelegate, @preconcurrency NSTextStorageDelegate {
     internal let textView = NoteTextView(frame: .zero)
-    internal let banner = ConflictBannerView()
+    internal let banner = NoteBannerView()
     /// Offers contexts and tags after `@` and `#`; off while the source shows.
     internal let mentionPicker: MentionPicker
     /// The note's title, contexts, and tags above the text; hidden while the source shows, which has them itself.
@@ -125,6 +125,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.banner.onResolve = { [weak self] keepingEdits in
             self?.resolveConflict(keepingEdits: keepingEdits)
         }
+        self.banner.onRetry = { [weak self] in
+            self?.saveAgain()
+        }
         let stack = NSStackView(views: [self.banner, self.header, scrollView])
         stack.orientation = .vertical
         stack.spacing = 0
@@ -189,7 +192,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.noteUndoManager = UndoManager()
         self.textView.isEditable = true
         self.placeholder.isHidden = true
-        self.banner.isHidden = library.live.conflict(in: url) == nil
+        self.updateBanner()
         self.textView.setSelectedRange(NSRange(location: 0, length: 0))
         self.textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
     }
@@ -220,7 +223,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             self.textView.textStorage?.setAttributedString(NSAttributedString())
         }
         self.textView.isEditable = false
-        self.banner.isHidden = true
+        self.updateBanner()
         self.placeholder.isHidden = false
         self.updateHeader()
     }
@@ -352,13 +355,13 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     }
 
     /// Follows the library: a reload or any other change to the open note's source, such as a ticked checkbox, shows in the
-    /// text, and a conflict shows the banner.
+    /// text, and a conflict or a failed save shows the banner.
     internal func handle(_ event: LibraryEvent) -> Void {
         switch event {
             case .reloaded(let url, _) where url == self.url, .indexed(let url) where url == self.url:
                 self.followSource()
-            case .conflict(let url) where url == self.url:
-                self.banner.isHidden = self.library?.live.conflict(in: url) == nil
+            case .conflict(let url) where url == self.url, .saveFailed(let url) where url == self.url:
+                self.updateBanner()
             default:
                 break
         }
@@ -371,7 +374,24 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         Task {
             _ = await library.resolveConflict(in: url, keepingEdits: keepingEdits)
             self.followSource()
-            self.banner.isHidden = library.live.conflict(in: url) == nil
+            self.updateBanner()
+        }
+    }
+
+    /// Shows what keeps the note from being saved, if anything does.
+    private func updateBanner() -> Void {
+        guard let library = self.library, let url = self.url else {
+            self.banner.show(nil)
+            return
+        }
+        self.banner.show(library.live.conflict(in: url) == nil ? library.saveFailures[url].map { .saveFailed($0) } : .conflict)
+    }
+
+    private func saveAgain() -> Void {
+        if let library = self.library, let url = self.url {
+            Task {
+                await library.save(url)
+            }
         }
     }
 

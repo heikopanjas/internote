@@ -12,4 +12,6 @@ internal enum LibraryEvent: Sendable, Equatable {
     /// An open note with unsaved edits changed on disk, or changed back; `live.conflict(in:)` says which. Resolve a conflict with
     /// `NotesLibrary.resolveConflict(in:keepingEdits:)`.
     case conflict(URL)
+    /// An open note couldn't be saved, or can be again; `NotesLibrary.saveFailures` says which.
+    case saveFailed(URL)
 }

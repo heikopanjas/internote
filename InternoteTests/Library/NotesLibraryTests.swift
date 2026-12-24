@@ -389,7 +389,7 @@ struct NotesLibraryTests {
         _ = try await self.edit(url, in: library, typing: "mine")
         // The scan may read the file before or after the save writes it and the new note is created.
         async let scan: Void = library.scan()
-        async let save: Void = library.save(url)
+        async let save = library.save(url)
         async let created = library.createNote(text: "Neu\n", fileName: NoteFileName(date: Date(), title: "Neu"))
         _ = await (scan, save, created)
         #expect(self.text(of: url, in: library) == Self.withID + "mine")
@@ -579,29 +579,98 @@ struct NotesLibraryTests {
         #expect(try self.notes.read("a.org") == Self.withID + "mine")
     }
 
-    @Test func savingARemovedFileKeepsTheEditsThenWritesItAgain() async throws {
+    @Test func savingARemovedFileWritesItAgain() async throws {
         let url = try self.notes.write("a.org", Self.withID)
         let library = self.makeLibrary()
         _ = try await self.edit(url, in: library, typing: "mine")
         try self.notes.remove("a.org")
-        await library.save(url)
-        #expect(library.live.isDirty(url) == true)
-        #expect(self.recorder.events.isEmpty == true)
-        await library.save(url)
+        #expect(await library.save(url) == .saved)
         #expect(try self.notes.read("a.org") == Self.withID + "mine")
+        #expect(library.live.isDirty(url) == false)
+        #expect(self.recorder.events == [.indexed(url)])
     }
 
-    @Test func failedWriteKeepsTheEditsAndTheirRecord() async throws {
+    @Test func aFailedSaveIsReportedUntilItWorks() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        let library = self.makeLibrary()
+        let view = try await self.edit(url, in: library, typing: "mine")
+        try self.notes.setPermissions(0o555)
+        guard case .failed(let reason, .kept) = await library.save(url) else {
+            Issue.record("expected a failed save whose text is kept")
+            return
+        }
+        #expect(library.saveFailures == [url: reason])
+        #expect(self.recorder.events.last == .saveFailed(url))
+        #expect(try self.notes.read("a.org") == Self.withID)
+        #expect(self.recordExists(for: url) == true)
+        // Closing the last view gives nothing up.
+        #expect(await library.closeView(view).needsDecision == true)
+        #expect(library.openNotes == [url])
+        #expect(await library.saveAll().keys.contains(url) == true)
+        try self.notes.setPermissions(0o755)
+        #expect(await library.saveAll().isEmpty == true)
+        #expect(library.saveFailures.isEmpty == true)
+        #expect(self.recorder.events.last == .saveFailed(url))
+        #expect(try self.notes.read("a.org") == Self.withID + "mine")
+        #expect(library.openNotes.isEmpty == true)
+    }
+
+    @Test func textThatCannotBeKeptIsAtRisk() async throws {
         let url = try self.notes.write("a.org", Self.withID)
         let library = self.makeLibrary()
         _ = try await self.edit(url, in: library, typing: "mine")
-        let folder = self.notes.url.path(percentEncoded: false)
-        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
-        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder) }
-        await library.save(url)
-        #expect(library.live.isDirty(url) == true)
-        #expect(try self.notes.read("a.org") == Self.withID)
-        #expect(await waitUntil { self.recordExists(for: url) })
+        let recovery = self.recovery.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: recovery)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: recovery) }
+        try self.notes.setPermissions(0o555)
+        let failed = await library.save(url)
+        try self.notes.setPermissions(0o755)
+        #expect(failed.isAtRisk == true)
+        #expect(failed.needsDecision == true)
+        try self.notes.write("a.org", "theirs")
+        #expect(await library.save(url) == .conflict(.atRisk))
+        #expect(library.saveFailures.isEmpty == true)
+    }
+
+    @Test func outcomesSayWhatTheUserMustKnow() throws {
+        #expect(NoteSaveOutcome.saved.needsDecision == false)
+        #expect(NoteSaveOutcome.saved.isAtRisk == false)
+        #expect(NoteSaveOutcome.conflict(.kept).needsDecision == false)
+        #expect(NoteSaveOutcome.conflict(.atRisk).needsDecision == true)
+        #expect(NoteSaveOutcome.failed("x", .kept).needsDecision == true)
+        #expect(NoteSaveOutcome.failed("x", .kept).isAtRisk == false)
+        let url = self.notes.url("a.org")
+        try NoteSaveOutcome.saved.check(url)
+        #expect(throws: LibraryError.noteChanged(url)) {
+            try NoteSaveOutcome.conflict(.kept).check(url)
+        }
+        #expect(throws: LibraryError.writeFailed("x")) {
+            try NoteSaveOutcome.failed("x", .kept).check(url)
+        }
+    }
+
+    @Test func tickingAndTrashingAnOpenNoteThrowWhenItCannotBeSaved() async throws {
+        let url = try self.notes.write("a.org", "- [ ] eins\n")
+        let library = self.makeLibrary()
+        await library.scan()
+        _ = try await library.openView(on: url)
+        try self.notes.setPermissions(0o555)
+        await #expect(throws: LibraryError.self) {
+            try await library.toggleTodo(in: url, at: 2)
+        }
+        await #expect(throws: LibraryError.self) {
+            try await library.setTrashed(true, in: url)
+        }
+        try self.notes.setPermissions(0o755)
+        #expect(try self.notes.read("a.org") == "- [ ] eins\n")
+    }
+
+    @Test func theTitleIsTheListsTitle() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        let library = self.makeLibrary()
+        await library.scan()
+        #expect(library.title(of: url) == "Einkauf")
+        #expect(library.title(of: self.notes.url("b.org")) == "b")
     }
 
     @Test func diskTextEqualToTheEditsMarksTheNoteSaved() async throws {
@@ -618,8 +687,8 @@ struct NotesLibraryTests {
         let url = try self.notes.write("a.org", Self.withID)
         let library = self.makeLibrary()
         _ = try await self.edit(url, in: library, typing: "x")
-        async let first: Void = library.save(url)
-        async let second: Void = library.save(url)
+        async let first = library.save(url)
+        async let second = library.save(url)
         _ = await (first, second)
         #expect(try self.notes.read("a.org") == Self.withID + "x")
         #expect(self.recorder.events == [.indexed(url)])
