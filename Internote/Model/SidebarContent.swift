@@ -1,5 +1,5 @@
 /// What the sidebar shows: the counts of its entries, and the notes under each entry, or in Open TODOs the open items.
-internal struct SidebarContent: Equatable {
+internal struct SidebarContent: Equatable, Sendable {
     internal var counts = SidebarCounts()
     /// The notes each entry lists, newest first.
     internal var notes: [NoteFilter: [NoteSummary]] = [:]

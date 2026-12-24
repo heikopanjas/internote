@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.8, sidebar reloads and folder watcher 18:13)
+
+- fixed: when two reloads of the sidebar overlapped, the older one could end last and show outdated rows, such as those of an earlier search
+- the sidebar's counts and lists come from one read of the index, so they always fit together
+- fixed: when macos couldn't watch the notes folder, changes by other apps never showed; the app now reads the folder and tries to watch it again whenever it becomes active
+- the tests of the folder watcher have a time limit
+- thirteenth step of the code review fixes (findings 22 and 23)
+- version bump: 0.12.7 to 0.12.8 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.7, editor commands 18:11)
 
 - fixed: cmd-s while a context or tag was being typed saved the word in the text; it now becomes a file tag first, also when the window closes and on quitting, but not with the autosave

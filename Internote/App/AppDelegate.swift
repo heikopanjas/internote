@@ -128,6 +128,15 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return false
     }
 
+    /// Coming back from another app is when its changes matter, should the folder not be watched.
+    internal func applicationDidBecomeActive(_ notification: Notification) -> Void {
+        if let library = self.library {
+            Task {
+                await library.catchUp()
+            }
+        }
+    }
+
     /// The app keeps running without windows, so the capture shortcut keeps working.
     internal func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         return false

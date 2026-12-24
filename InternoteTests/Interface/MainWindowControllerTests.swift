@@ -139,6 +139,37 @@ struct MainWindowControllerTests {
         #expect(self.children(controller, .inbox).isEmpty == true)
     }
 
+    @Test func anOlderReloadNeverReplacesANewerOne() async throws {
+        let controller = self.make()
+        // Many entries make the first reload slow; the second one, of another index, is quick.
+        let slow = try NoteIndexStore(url: self.folder.url.appending(path: "slow.sqlite"))
+        for number in 0 ..< 200 {
+            try await slow.upsert(NoteRecord.testing(path: "\(number).org", tags: ["t\(number)a"]))
+        }
+        controller.store = slow
+        let older = Task { await controller.reload() }
+        await Task.yield()
+        controller.store = try await self.store()
+        await controller.reload()
+        let shown = controller.sidebar.nodes.flatMap(\.subtree).compactMap(\.notePath)
+        #expect(shown.contains(NoteIndexStoreTests.meeting.path) == true)
+        await older.value
+        #expect(controller.sidebar.nodes.flatMap(\.subtree).compactMap(\.notePath) == shown)
+    }
+
+    @Test func aReloadForAnEarlierSearchTextIsDropped() async throws {
+        let controller = self.make()
+        controller.store = try await self.store()
+        await controller.reload()
+        let everything = self.children(controller, .all).count
+        controller.sidebar.searchField.stringValue = "muller"
+        let older = Task { await controller.reload() }
+        await Task.yield()
+        controller.sidebar.searchField.stringValue = ""
+        await older.value
+        #expect(self.children(controller, .all).count == everything)
+    }
+
     @Test func changesUntilTheReloadJoinIt() async throws {
         let controller = self.make()
         controller.store = try await self.store()

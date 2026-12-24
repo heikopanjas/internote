@@ -17,4 +17,5 @@ internal struct LibraryConfiguration: Sendable {
     internal var recordInterval: Duration = .seconds(1)
     /// How long FSEvents collects changes before delivering them, in seconds.
     internal var watcherLatency: TimeInterval = 0.2
+    internal var makeWatcher: @Sendable (_ folder: URL, _ latency: TimeInterval) -> FileWatcher = { FileWatcher(folder: $0, latency: $1) }
 }

@@ -35,6 +35,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         }
     }
     internal private(set) var reloadTask: Task<Void, Never>?
+    private var reloadCount = 0
     /// The notes folder, to find a tab's note in the sidebar.
     internal var folder: URL?
     /// Called with the window's frame, as `frameDescriptor` writes it, whenever it moved or resized.
@@ -217,26 +218,18 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         }
     }
 
-    /// Reads the counts and, for every entry, the notes the search matches. Open TODOs without search lists the open items
-    /// under their notes; with search, the matching notes that have open items.
+    /// Shows what the index has for the search text. Reloads can overlap, and an older one may end last, so only the latest shows, and
+    /// only while its index and its text are still the ones in the window.
     internal func reload() async -> Void {
+        self.reloadCount += 1
+        let number = self.reloadCount
         guard let store = self.store else {
             self.sidebar.show(SidebarContent())
             return
         }
         let text = self.searchText
-        var content = SidebarContent(counts: (try? await store.counts()) ?? SidebarCounts())
-        content.isSearching = SearchQuery.matchExpression(text) != nil
-        for filter in content.filters {
-            if filter == .openTodos, content.isSearching == false {
-                content.todos = (try? await store.openTodos()) ?? []
-            }
-            else {
-                content.notes[filter] = (try? await store.search(text, in: filter)) ?? []
-            }
-        }
-        // The notes folder may have changed meanwhile.
-        if self.store === store {
+        let content = (try? await store.sidebar(matching: text)) ?? SidebarContent()
+        if number == self.reloadCount, self.store === store, self.searchText == text {
             self.sidebar.show(content)
         }
     }

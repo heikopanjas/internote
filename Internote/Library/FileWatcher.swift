@@ -3,6 +3,8 @@ import Foundation
 
 /// Watches a folder tree with FSEvents at file level and delivers the changed paths in batches, in order.
 ///
+/// Without a stream, or one that doesn't start, nothing is delivered and `isRunning` is false.
+///
 /// The stream's callback runs on a private serial queue; `stop()` invalidates the stream on that queue, so no callback runs
 /// after it. The class is `@unchecked Sendable` because the FSEvents stream reference is a C pointer that only that queue uses.
 internal final class FileWatcher: @unchecked Sendable {
@@ -16,12 +18,15 @@ internal final class FileWatcher: @unchecked Sendable {
     private let continuation: AsyncStream<[Event]>.Continuation
     private let queue = DispatchQueue(label: "com.panjas.internote.file-watcher")
     private var stream: FSEventStreamRef?
+    /// Whether changes are delivered. Set only in `init`, so it can be read from anywhere.
+    internal private(set) var isRunning = false
 
     private static let rescanFlags = FSEventStreamEventFlags(
         kFSEventStreamEventFlagItemIsDir | kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged)
 
-    /// Starts watching `folder`. `latency` is how long FSEvents collects changes before it delivers them, in seconds.
-    internal init(folder: URL, latency: TimeInterval) {
+    /// Starts watching `folder`. `latency` is how long FSEvents collects changes before it delivers them, in seconds. `start` starts the
+    /// stream and returns whether that worked.
+    internal init(folder: URL, latency: TimeInterval, start: (FSEventStreamRef) -> Bool = FSEventStreamStart) {
         (self.events, self.continuation) = AsyncStream.makeStream(of: [Event].self)
         var context = FSEventStreamContext(
             version: 0, info: Unmanaged.passUnretained(self).toOpaque(), retain: nil, release: nil, copyDescription: nil)
@@ -31,7 +36,7 @@ internal final class FileWatcher: @unchecked Sendable {
             latency, flags)
         if let stream = self.stream {
             FSEventStreamSetDispatchQueue(stream, self.queue)
-            FSEventStreamStart(stream)
+            self.isRunning = start(stream)
         }
     }
 
@@ -43,7 +48,9 @@ internal final class FileWatcher: @unchecked Sendable {
     internal func stop() -> Void {
         self.queue.sync {
             if let stream = self.stream {
-                FSEventStreamStop(stream)
+                if self.isRunning == true {
+                    FSEventStreamStop(stream)
+                }
                 FSEventStreamInvalidate(stream)
                 FSEventStreamRelease(stream)
             }

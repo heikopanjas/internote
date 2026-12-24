@@ -179,6 +179,22 @@ internal actor NoteIndexStore {
             [.text(expression)] + condition.values, row: Self.summary)
     }
 
+    /// Everything the sidebar shows: the counts, and for every entry the notes the search matches. Open TODOs without a search has the
+    /// open items under their notes; with one, the matching notes that have open items. One call, so all of it is from the same moment.
+    internal func sidebar(matching text: String) throws -> SidebarContent {
+        var content = SidebarContent(counts: try self.counts())
+        content.isSearching = SearchQuery.matchExpression(text) != nil
+        for filter in content.filters {
+            if filter == .openTodos, content.isSearching == false {
+                content.todos = try self.openTodos()
+            }
+            else {
+                content.notes[filter] = try self.search(text, in: filter)
+            }
+        }
+        return content
+    }
+
     /// The counts for the sidebar's library entries, contexts, and tags. Deleted notes count only for the Trash, which comes last.
     internal func counts() throws -> SidebarCounts {
         let connection = try self.open()

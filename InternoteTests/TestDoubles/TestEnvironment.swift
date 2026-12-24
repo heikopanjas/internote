@@ -31,10 +31,16 @@ final class TestEnvironment {
     /// Replaces the index file, such as with a path that can't be created.
     var indexFile: URL?
 
+    /// Whether changes in the notes folder can be watched.
+    var isWatchingPossible = true
+
     /// Short delays, so tests wait milliseconds instead of seconds.
     var library: LibraryConfiguration {
         var configuration = LibraryConfiguration.testing(recovery: self.recovery.url)
         configuration.indexFile = self.indexFile ?? configuration.indexFile
+        if self.isWatchingPossible == false {
+            configuration.makeWatcher = { FileWatcher(folder: $0, latency: $1, start: { _ in false }) }
+        }
         return configuration
     }
 

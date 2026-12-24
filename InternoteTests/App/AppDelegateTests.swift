@@ -139,6 +139,19 @@ struct AppDelegateTests {
         #expect(delegate.mainWindow.window.isVisible == false)
     }
 
+    @Test func comingBackToTheAppCatchesUp() async throws {
+        let notification = Notification(name: NSApplication.didBecomeActiveNotification)
+        // Without a folder there is nothing to do.
+        AppDelegate(environment: self.test.environment).applicationDidBecomeActive(notification)
+        self.test.isWatchingPossible = false
+        let (delegate, url) = try await self.launchWithNote()
+        #expect(delegate.library?.isWatching == false)
+        try Data(Self.note.utf8).write(to: url.deletingLastPathComponent().appending(path: "b.org"))
+        delegate.applicationDidBecomeActive(notification)
+        #expect(await waitUntil { delegate.library?.noteCount == 2 })
+        await self.finish(delegate)
+    }
+
     @Test func reopeningAfterStartShowsTheMainWindow() async throws {
         let (delegate, _) = try await self.launchWithNote()
         delegate.mainWindow.window.orderOut(nil)

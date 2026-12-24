@@ -1,8 +1,10 @@
+import CoreServices
 import Foundation
 import IntertextEditor
 import IntertextHost
 import IntertextText
 import IntertextWorkspace
+import Synchronization
 import Testing
 
 @testable import Internote
@@ -99,6 +101,37 @@ struct NotesLibraryTests {
         try self.notes.remove("new.org")
         #expect(await waitUntil { self.recorder.events.contains(.removed(added)) })
         #expect(library.noteCount == 1)
+        await library.shutDown()
+    }
+
+    @Test func aFolderThatCouldNotBeWatchedIsReadAgainAndWatchedLater() async throws {
+        try self.notes.write("a.org", Self.withID)
+        // The first two watchers don't start.
+        let attempts = Mutex(0)
+        var configuration = LibraryConfiguration.testing(recovery: self.recovery.url)
+        configuration.makeWatcher = { folder, latency in
+            let attempt = attempts.withLock { count in
+                count += 1
+                return count
+            }
+            return FileWatcher(folder: folder, latency: latency, start: { attempt > 2 && FSEventStreamStart($0) })
+        }
+        let library = NotesLibrary(folder: self.notes.url, configuration: configuration)
+        // Before the start there is nothing to catch up on.
+        await library.catchUp()
+        await library.start()
+        #expect(library.isWatching == false)
+        #expect(library.noteCount == 1)
+        try self.notes.write("b.org", Self.withoutID)
+        await library.catchUp()
+        #expect(library.isWatching == false)
+        #expect(library.noteCount == 2)
+        await library.catchUp()
+        #expect(library.isWatching == true)
+        try self.notes.write("c.org", Self.withoutID)
+        #expect(await waitUntil { library.noteCount == 3 })
+        await library.catchUp()
+        #expect(attempts.withLock { $0 } == 3)
         await library.shutDown()
     }
 

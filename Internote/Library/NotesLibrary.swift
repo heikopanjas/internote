@@ -85,17 +85,39 @@ internal final class NotesLibrary {
 
     /// Starts watching the folder, indexes every note, then recovers the unsaved edits an earlier session left.
     internal func start() async -> Void {
-        let watcher = FileWatcher(folder: self.folder, latency: self.configuration.watcherLatency)
+        let watcher = self.configuration.makeWatcher(self.folder, self.configuration.watcherLatency)
         self.watcher = watcher
         await self.recordsTask.value
         await self.scan()
         await self.recover()
-        // Events that arrived during the scan wait in the stream and are handled now; repeats are skipped by their version.
+        self.follow(watcher)
+    }
+
+    /// Handles the watcher's events. Those that arrived during a scan waited in the stream; repeats are skipped by their version.
+    private func follow(_ watcher: FileWatcher) -> Void {
         self.watchTask = Task { [weak self] in
             for await batch in watcher.events {
                 await self?.handle(batch)
             }
         }
+    }
+
+    /// Whether changes other apps make in the folder arrive by themselves. Without that, only `catchUp()` finds them.
+    internal var isWatching: Bool {
+        return self.watcher?.isRunning == true
+    }
+
+    /// When the folder couldn't be watched, tries again and reads the whole folder, so nothing another app changed is missed. Does nothing
+    /// while the folder is watched, or before `start()`.
+    internal func catchUp() async -> Void {
+        guard let failed = self.watcher, failed.isRunning == false, self.watchTask != nil else {
+            return
+        }
+        failed.stop()
+        let watcher = self.configuration.makeWatcher(self.folder, self.configuration.watcherLatency)
+        self.watcher = watcher
+        self.follow(watcher)
+        await self.scan()
     }
 
     /// Saves every note with unsaved edits and stops watching the folder. What can't be saved is only kept as a recovery record; see
