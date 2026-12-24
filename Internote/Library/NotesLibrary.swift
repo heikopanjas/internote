@@ -335,6 +335,28 @@ internal final class NotesLibrary {
         }
     }
 
+    /// Moves the file of a note in the Trash to the system's Trash, only while the file itself says that it is deleted: the row the user
+    /// saw may be older than a change by another app. Close the note's tab before.
+    /// - Throws: `LibraryError.noteChanged` for a note that isn't deleted or has unsaved edits, `LibraryError.writeFailed` when the
+    ///   system refuses, and the errors of reading the file.
+    internal func recycle(_ url: URL, with recycler: any Recycling) async throws -> Void {
+        let url = url.standardizedFileURL
+        try await self.inTurn(for: url) {
+            let content = try await self.content(of: url)
+            guard self.live.session.documents[url] == nil, NoteFileTags.mentions(in: content.text).contains(where: NoteTrash.mention.isSame) == true else {
+                self.report(content)
+                throw LibraryError.noteChanged(url)
+            }
+            do {
+                _ = try await recycler.recycle([url])
+            }
+            catch {
+                throw LibraryError.writeFailed(error.localizedDescription)
+            }
+            self.reportRemoval(of: url)
+        }
+    }
+
     /// The note's file, or why there is none.
     private func content(of url: URL) async throws -> NoteFileContent {
         switch await NoteFiles.load(url) {

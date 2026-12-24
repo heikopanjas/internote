@@ -312,13 +312,23 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         guard let library = self.library else {
             return nil
         }
+        let url = library.folder.appending(path: todo.path)
         return Task {
             do {
-                try await library.toggleTodo(in: library.folder.appending(path: todo.path), at: todo.todo.offset)
+                try await library.toggleTodo(in: url, at: todo.todo.offset)
             }
             catch {
-                self.mainWindow.scheduleReload()
+                await self.show(error, changing: url, in: library)
             }
+        }
+    }
+
+    /// After a sidebar action failed: reloads the sidebar, which may show an older state, and tells the user what the system refused.
+    private func show(_ error: any Error, changing url: URL, in library: NotesLibrary) async -> Void {
+        self.mainWindow.scheduleReload()
+        if let reason = (error as? LibraryError)?.reason {
+            let message = String(localized: "Internote couldn't change “\(library.title(of: url))”.")
+            _ = await self.environment.alerts.show(message, detail: reason, buttons: [String(localized: "OK")], in: self.mainWindow.window)
         }
     }
 
@@ -360,28 +370,28 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.scheduleReload()
     }
 
-    /// Deletes a note: it goes into the Trash context, or, when it is there already, its file goes to the system's Trash. Its tab
-    /// closes, and the index change refreshes the sidebar; a failed deletion reloads it.
+    /// Deletes a note: it goes into the Trash context, or, when its row says that it is there already, its file goes to the system's
+    /// Trash. Its tab closes, and the index change refreshes the sidebar; a failed deletion reloads it.
     @discardableResult
     internal func deleteNote(_ path: String, isTrashed: Bool) -> Task<Void, Never>? {
         guard let library = self.library else {
             return nil
         }
         let url = library.folder.appending(path: path)
-        let recycler = self.environment.recycler
         return Task {
-            if isTrashed == true {
-                // An open note whose file disappears counts as unsaved and would be written again, so it is closed first. The
-                // library looks at the file itself instead of waiting for the folder watcher.
-                await self.mainWindow.closeDeletedNote(at: url)?.value
-                _ = try? await recycler.recycle([url])
-                await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+            do {
+                if isTrashed == true {
+                    // An open note whose file disappears counts as unsaved and would be written again, so it is closed first.
+                    await self.mainWindow.closeDeletedNote(at: url)?.value
+                    try await library.recycle(url, with: self.environment.recycler)
+                }
+                else {
+                    try await library.setTrashed(true, in: url)
+                    self.mainWindow.closeDeletedNote(at: url)
+                }
             }
-            else if (try? await library.setTrashed(true, in: url)) != nil {
-                self.mainWindow.closeDeletedNote(at: url)
-            }
-            else {
-                self.mainWindow.scheduleReload()
+            catch {
+                await self.show(error, changing: url, in: library)
             }
         }
     }
@@ -392,9 +402,13 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         guard let library = self.library else {
             return nil
         }
+        let url = library.folder.appending(path: path)
         return Task {
-            if (try? await library.setTrashed(false, in: library.folder.appending(path: path))) == nil {
-                self.mainWindow.scheduleReload()
+            do {
+                try await library.setTrashed(false, in: url)
+            }
+            catch {
+                await self.show(error, changing: url, in: library)
             }
         }
     }

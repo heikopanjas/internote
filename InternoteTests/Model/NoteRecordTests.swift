@@ -56,6 +56,17 @@ struct NoteRecordTests {
         #expect(self.record(source).title == title)
     }
 
+    @Test(arguments: [
+        ("#+FILETAGS: :@Trash:\n", true), ("#+FILETAGS: :@trash:x:\n#+CATEGORY: Trash\n", true), ("#+CATEGORY: Trash\n", false), ("* Kopf :@Trash:\n", false),
+        ("#+FILETAGS: :Trash:\n", false)
+    ])
+    func onlyTheFileTagDeletes(source: String, isTrashed: Bool) {
+        let record = self.record(source)
+        #expect(record.isTrashed == isTrashed)
+        // The name never shows up as an ordinary context, where it couldn't be told from the Trash.
+        #expect(record.contexts.isEmpty == true)
+    }
+
     @Test func emptyCategoryIsInbox() {
         #expect(self.record("#+CATEGORY:   \nText\n").contexts.isEmpty == true)
         #expect(self.record("Text\n").contexts.isEmpty == true)

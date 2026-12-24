@@ -319,6 +319,41 @@ struct NotesLibraryTests {
         await library.closeView(view)
     }
 
+    @Test func onlyANoteThatIsDeletedOnDiskGoesToTheSystemsTrash() async throws {
+        let deleted = "#+FILETAGS: :@Trash:\n\nText\n"
+        let url = try self.notes.write("a.org", deleted)
+        let library = self.makeLibrary()
+        await library.scan()
+        let recycler = RecyclerSpy()
+        let refuses = { (expected: LibraryError) async in
+            await #expect(throws: expected) {
+                try await library.recycle(url, with: recycler)
+            }
+            #expect(recycler.recycled.isEmpty == true)
+        }
+        // Another app put it back, or put another note at its place, before the library heard of it.
+        try self.notes.write("a.org", "Text\n")
+        await refuses(.noteChanged(url))
+        #expect(self.recorder.events.last == .indexed(url))
+        try self.notes.write("a.org", "#+CATEGORY: Trash\n")
+        await refuses(.noteChanged(url))
+        try self.notes.remove("a.org")
+        await refuses(.unknownNote(url))
+        // A note with unsaved edits stays.
+        try self.notes.write("a.org", deleted)
+        let view = try await self.edit(url, in: library, typing: "x")
+        await refuses(.noteChanged(url))
+        await library.closeView(view)
+        recycler.error = CocoaError(.featureUnsupported)
+        await refuses(.writeFailed(CocoaError(.featureUnsupported).localizedDescription))
+        #expect(library.noteCount == 1)
+        recycler.error = nil
+        try await library.recycle(url, with: recycler)
+        #expect(recycler.recycled == [url])
+        #expect(library.noteCount == 0)
+        #expect(self.recorder.events.last == .removed(url))
+    }
+
     @Test func trashingUnknownOrMissingNotesThrows() async throws {
         let url = try self.notes.write("a.org", "Text\n")
         let library = self.makeLibrary()

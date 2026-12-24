@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.2, trash 17:58)
+
+- fixed: a note with the category trash, or a heading tagged @trash, was listed in the trash, could not be put back, and delete removed its file; only the file tag @trash deletes a note now
+- a category or heading tag of that name is not listed as a context, so it can't be taken for the trash
+- fixed: delete in the trash went by the row in the sidebar and could remove a note that another app had put back or replaced; the file is checked first, and a note with unsaved edits stays
+- when the system refuses to delete, put back, or tick, a message says why
+- the index has schema version 4 and rebuilds itself at the first launch
+- seventh step of the code review fixes (findings 9 and 11)
+- version bump: 0.12.1 to 0.12.2 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.1, changing the notes folder 17:56)
 
 - fixed: while the notes folder changed, the sidebar still showed the old notes, but deleting or ticking one worked on the file of the same name in the new folder

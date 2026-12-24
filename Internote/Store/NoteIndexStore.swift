@@ -71,12 +71,13 @@ internal actor NoteIndexStore {
             try Self.delete(record.path, in: connection)
             try connection.run(
                 """
-                INSERT INTO notes (path, id, title, created, modified, disk_version, open_todos, done_todos)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO notes (path, id, title, created, modified, disk_version, open_todos, done_todos, is_trashed)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     .text(record.path), .text(record.id), .text(record.title), .integer(Self.seconds(record.created)), .integer(Self.seconds(record.modified)),
-                    .text(record.diskVersion), .integer(Int64(record.openTodos)), .integer(Int64(record.doneTodos))
+                    .text(record.diskVersion), .integer(Int64(record.openTodos)), .integer(Int64(record.doneTodos)),
+                    .integer(record.isTrashed == true ? 1 : 0)
                 ])
             let rowID = connection.lastInsertRowID
             for (table, names) in [("note_contexts", record.contexts), ("note_tags", record.tags)] {
@@ -169,10 +170,10 @@ internal actor NoteIndexStore {
             counts.openTodos = Int(row.integer(2))
         }
         // Of several spellings the first in binary order is shown, which is the capitalized one.
-        let kept = "path NOT IN (SELECT path FROM note_contexts WHERE key = '\(NoteTrash.key)')"
-        counts.contexts = try connection.query(
-            "SELECT min(name), count(*) FROM note_contexts WHERE key = '\(NoteTrash.key)' OR \(kept) GROUP BY key ORDER BY key = '\(NoteTrash.key)', key",
-            row: Self.nameCount)
+        let kept = "path NOT IN (SELECT path FROM notes WHERE is_trashed)"
+        counts.contexts = try connection.query("SELECT min(name), count(*) FROM note_contexts WHERE \(kept) GROUP BY key ORDER BY key", row: Self.nameCount)
+        let trashed = try connection.query("SELECT count(*) FROM notes WHERE is_trashed") { Int($0.integer(0)) }
+        counts.contexts += trashed.filter { $0 > 0 }.map { NameCount(name: NoteTrash.mention.name, count: $0) }
         counts.tags = try connection.query("SELECT min(name), count(*) FROM note_tags WHERE \(kept) GROUP BY key ORDER BY key", row: Self.nameCount)
         return counts
     }

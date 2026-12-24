@@ -227,7 +227,8 @@ CREATE TABLE notes (
   modified     INTEGER NOT NULL,
   disk_version TEXT NOT NULL,
   open_todos   INTEGER NOT NULL,
-  done_todos   INTEGER NOT NULL
+  done_todos   INTEGER NOT NULL,
+  is_trashed   INTEGER NOT NULL         -- the file tag @Trash; since schema version 4
 );
 CREATE INDEX notes_modified ON notes(modified DESC);
 CREATE TABLE note_tags (

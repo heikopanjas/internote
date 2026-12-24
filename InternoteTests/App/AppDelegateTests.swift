@@ -274,6 +274,49 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    @Test func aNoteThatWasPutBackElsewhereIsNotRemoved() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        // The row still says that the note is in the Trash.
+        await delegate.deleteNote("a.org", isTrashed: true)?.value
+        #expect(self.test.recycler.recycled.isEmpty == true)
+        #expect(self.test.alerts.messages.isEmpty == true)
+        #expect(try String(contentsOf: url, encoding: .utf8) == Self.note)
+        #expect(await self.sidebarShows(["All Notes": ["a.org"], "Inbox": ["a.org"]], in: delegate) == true)
+        await self.finish(delegate)
+    }
+
+    @Test func aCategoryNamedTrashIsNotTheTrash() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try Data("#+CATEGORY: Trash\n\nText\n".utf8).write(to: url)
+        #expect(await waitUntil { delegate.library?.title(of: url) == "Text" })
+        #expect(await self.sidebarShows(["All Notes": ["a.org"], "Inbox": ["a.org"]], in: delegate) == true)
+        // Deleting and putting back work as for any note.
+        await delegate.deleteNote("a.org", isTrashed: false)?.value
+        #expect(await self.sidebarShows(["Trash": ["a.org"]], in: delegate) == true)
+        await delegate.putBack("a.org")?.value
+        #expect(await self.sidebarShows(["All Notes": ["a.org"], "Inbox": ["a.org"]], in: delegate) == true)
+        #expect(try String(contentsOf: url, encoding: .utf8).contains("#+CATEGORY: Trash\n\nText\n") == true)
+        await self.finish(delegate)
+    }
+
+    @Test func whatTheSystemRefusesIsSaid() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.deleteNote("a.org", isTrashed: false)?.value
+        self.test.recycler.error = CocoaError(.featureUnsupported)
+        await delegate.deleteNote("a.org", isTrashed: true)?.value
+        #expect(self.test.alerts.messages == ["Internote couldn't change “Einkauf”."])
+        #expect(self.test.alerts.details == [CocoaError(.featureUnsupported).localizedDescription])
+        #expect(await self.sidebarShows(["Trash": ["a.org"]], in: delegate) == true)
+        // So is a folder that can't be written.
+        let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        await delegate.putBack("a.org")?.value
+        try self.makeWritable(folder)
+        #expect(self.test.alerts.messages.count == 2)
+        #expect(self.test.alerts.buttons == [["OK"], ["OK"]])
+        await self.finish(delegate)
+    }
+
     @Test func selectingANoteKeepsTheFocusInTheSidebar() async throws {
         let (delegate, url) = try await self.launchWithNote()
         let window = delegate.mainWindow

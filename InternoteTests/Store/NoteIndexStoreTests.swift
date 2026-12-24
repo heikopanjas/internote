@@ -53,8 +53,8 @@ struct NoteIndexStoreTests {
     @Test func deletedNotesAreInTheTrashOnly() async throws {
         let store = try await self.filled()
         let old = NoteRecord.testing(
-            path: "old.org", title: "Alt", contexts: ["Arbeit", "Trash"], modified: 400, tags: ["work", "alt"], todos: [NoteTodo(offset: 1, text: "x", state: .open)],
-            body: "Brot")
+            path: "old.org", title: "Alt", contexts: ["Arbeit"], modified: 400, tags: ["work", "alt"], todos: [NoteTodo(offset: 1, text: "x", state: .open)],
+            isTrashed: true, body: "Brot")
         try await store.upsert(old)
         #expect(try await store.notes(in: .trash).map(\.path) == ["old.org"])
         for filter in [NoteFilter.all, .inbox, .openTodos, .context("arbeit"), .tag("work"), .tag("alt")] {
