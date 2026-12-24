@@ -15,6 +15,8 @@ struct NoteFileTagsTests {
         // An existing line gets it, contexts first, with tags Emacs can search for.
         ("#+filetags: :a:non-vegan:@b:\nText\n", "#+filetags: :@b:@home:a:non_vegan:\nText\n"), ("#+FILETAGS:\nText\n", "#+FILETAGS: :@home:\nText\n"),
         ("#+FILETAGS: :a:\n#+FILETAGS: :b:\n", "#+FILETAGS: :a:\n#+FILETAGS: :@home:b:\n"),
+        // The note's own line endings stay.
+        ("#+TITLE: x\r\nText\r\n", "#+TITLE: x\r\n#+FILETAGS: :@home:\r\nText\r\n"), ("#+FILETAGS: :a:\r\nText\r\n", "#+FILETAGS: :@home:a:\r\nText\r\n"),
         // The note has it already.
         ("#+FILETAGS: :@HOME:\n", "#+FILETAGS: :@HOME:\n")
     ])
@@ -24,6 +26,7 @@ struct NoteFileTagsTests {
 
     @Test(arguments: [
         ("#+TITLE: x\n#+FILETAGS: :@Home:a:\n\nText @home\n", "#+TITLE: x\n#+FILETAGS: :a:\n\nText @home\n"), ("#+FILETAGS: :@home:\n\nText\n", "\nText\n"),
+        ("#+FILETAGS: :@home:\r\nText\r\n", "Text\r\n"), ("#+FILETAGS: :@home:a:\r\n", "#+FILETAGS: :a:\r\n"),
         ("#+FILETAGS: :@home:", ""), ("#+FILETAGS: :home:\n", "#+FILETAGS: :home:\n"), ("#+FILETAGS: :@home:\n#+FILETAGS: :b:@home:\n", "#+FILETAGS: :b:\n")
     ])
     func removingChangesTheHeader(source: String, expected: String) throws {

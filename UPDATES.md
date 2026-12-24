@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.6, line endings, blocks, and links 18:09)
+
+- fixed: in a note with windows line endings, a new title or tag line went before the property drawer, which then no longer counted as one, and a changed line lost its line ending; new lines now end like the note's own
+- fixed: a block at the start of a note showed without its first line; only lines that set something for the whole note are hidden now, not blocks, transclusions, or captions and names of the element below
+- fixed: @ and # typed in the description of a link offered names and took them out of the link
+- eleventh step of the code review fixes (findings 15, 16, and 17)
+- version bump: 0.12.5 to 0.12.6 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.5, index matches the files 18:06)
 
 - fixed: after use the file, the lists and the search kept the title, items, and words of the text that was given up; the same when another app wrote exactly the unsaved text

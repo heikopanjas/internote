@@ -30,7 +30,8 @@ struct MentionTests {
         ("#+begin_src c\nx\n#+end_src\n", true), ("#+TITLE: x\n", true),
         // An address, a priority, a keyword, a comment, a fixed-width line, a table, code, a link, and blocks.
         ("a", false), ("* [", false), ("#+TITLE: ", false), ("# ", false), (": ", false), ("| ", false), ("Der =git ", false), ("~", false), ("[[", false),
-        ("[[id:x y ", false), ("#+begin_src c\n", false), ("Text\n  #+BEGIN_EXAMPLE\nx\n", false)
+        ("[[id:x y ", false), ("[[file:a.org][", false), ("[[file:a.org][see ", false), ("[[x][y]] [[z][", false), ("[1] ", true), ("#+begin_src c\n", false),
+        ("Text\n  #+BEGIN_EXAMPLE\nx\n", false)
     ])
     func signsStartAMentionOnlyInOrdinaryText(before: String, canStart: Bool) {
         #expect(Mention.canStart(in: (before + "#") as NSString, at: before.utf16.count) == canStart)

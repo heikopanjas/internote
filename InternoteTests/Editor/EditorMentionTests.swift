@@ -114,6 +114,27 @@ struct EditorMentionTests {
         self.window.orderOut(nil)
     }
 
+    @Test(arguments: [
+        ("[[file:a.org][siehe|]]\n", " @anna und", "[[file:a.org][siehe @anna und]]\n"), ("[[file:a.org|]]\n", " #b c", "[[file:a.org #b c]]\n"),
+        ("Text |\n", "[[file:a.org][siehe @anna und", "Text [[file:a.org][siehe @anna und\n")
+    ])
+    func namesInALinkStayInIt(start: String, typed: String, end: String) async throws {
+        let url = try await self.open(start)
+        try await self.type(typed)
+        #expect(self.source(url) == Self.header + end)
+        #expect(self.listed.isEmpty == true)
+        self.window.orderOut(nil)
+    }
+
+    @Test func aBlockAtTheStartIsShownAndItsTextStaysAsItIs() async throws {
+        let url = try await self.open("#+begin_src c\nint x;|\n#+end_src\n")
+        #expect(self.editor.textView.string == "#+begin_src c\nint x;\n#+end_src\n")
+        try await self.type(" @name x")
+        #expect(self.source(url) == Self.header + "#+begin_src c\nint x; @name x\n#+end_src\n")
+        #expect(self.listed.isEmpty == true)
+        self.window.orderOut(nil)
+    }
+
     @Test func leavingTheTextFinishesTheName() async throws {
         let url = try await self.open("Milch|\n")
         // Moving the caret away.

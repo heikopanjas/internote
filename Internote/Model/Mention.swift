@@ -108,12 +108,20 @@ internal struct Mention: Hashable, Sendable {
         let before = text.substring(with: NSRange(location: line.location, length: location - line.location))
         let isInMarkup =
             before.prefixMatch(of: /\s*(?:#\+|# |: |\|)/) != nil || before.firstMatch(of: /(?:^|[\s({'"])[=~][^\s=~][^=~]*$/) != nil
-            || before.firstMatch(of: /\[\[[^\]]*$/) != nil
+            || Self.endsInLink(before)
         guard Self.isOpener(before.last) == true, isInMarkup == false else {
             return false
         }
         let lines = text.substring(to: line.location).split(separator: "\n").reversed().lazy.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
         return lines.first { $0.hasPrefix("#+begin_") || $0.hasPrefix("#+end_") }?.hasPrefix("#+begin_") != true
+    }
+
+    /// Whether a link, `[[target][description]]`, is still open at the end of the text, in either part.
+    private static func endsInLink(_ text: String) -> Bool {
+        guard let start = text.range(of: "[[", options: .backwards) else {
+            return false
+        }
+        return text[start.upperBound...].contains("]]") == false
     }
 
     /// Whether a sign after this character, or at the start of the text, starts a mention.
