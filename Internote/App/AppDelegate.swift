@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 
 /// Receives the application's lifecycle events and wires the app's components together.
 ///
@@ -315,7 +316,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let url = library.folder.appending(path: todo.path)
         return Task {
             do {
-                try await library.toggleTodo(in: url, at: todo.todo.offset)
+                try await library.toggleTodo(in: url, at: todo.todo.offset, of: DiskVersion(todo.diskVersion))
             }
             catch {
                 await self.show(error, changing: url, in: library)

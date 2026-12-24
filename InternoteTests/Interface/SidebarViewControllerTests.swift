@@ -10,9 +10,9 @@ struct SidebarViewControllerTests {
         tags: [NameCount(name: "einkauf", count: 1)])
     static let first = Self.note("a.org", "Erste")
     static let second = Self.note("b.org", "Zweite")
-    static let milk = OpenTodo(path: "a.org", noteTitle: "Erste", todo: NoteTodo(offset: 10, text: "Milch", state: .open))
-    static let bread = OpenTodo(path: "a.org", noteTitle: "Erste", todo: NoteTodo(offset: 20, text: "Brot", state: .partial))
-    static let agenda = OpenTodo(path: "b.org", noteTitle: "Zweite", todo: NoteTodo(offset: 5, text: "Agenda", state: .open))
+    static let milk = OpenTodo(path: "a.org", noteTitle: "Erste", todo: NoteTodo(offset: 10, text: "Milch", state: .open), diskVersion: "v1")
+    static let bread = OpenTodo(path: "a.org", noteTitle: "Erste", todo: NoteTodo(offset: 20, text: "Brot", state: .partial), diskVersion: "v1")
+    static let agenda = OpenTodo(path: "b.org", noteTitle: "Zweite", todo: NoteTodo(offset: 5, text: "Agenda", state: .open), diskVersion: "v1")
 
     static func note(_ path: String, _ title: String) -> NoteSummary {
         return NoteSummary(

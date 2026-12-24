@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.4, edits at the right place 18:02)
+
+- fixed: the first edit in the source view of a note whose property drawer had no id could change the new id instead of the selected text; the edit now comes first and the id after it
+- fixed: ticking an item in the sidebar could tick another one when text above it had changed since the list was read
+- a row knows the version of the file it shows; its item is followed through the app's own saves and ticks and through unsaved edits, and nothing is ticked when another app changed the file or the item itself was edited
+- pasting a drawer with an id into a note without one no longer adds a second id
+- ninth step of the code review fixes (findings 6 and 8); all p1 findings are done
+- version bump: 0.12.3 to 0.12.4 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.3, new note while saving 17:59)
 
 - fixed: text typed into the new note panel after saving had started was cleared with the draft and ended up in no note

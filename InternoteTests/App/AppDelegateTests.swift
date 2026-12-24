@@ -219,7 +219,7 @@ struct AppDelegateTests {
         #expect(await waitUntil { (try? String(contentsOf: folder.appending(path: "list.org"), encoding: .utf8)) == "#+TITLE: Einkauf\n- [X] Milch\n" })
         #expect(await waitUntil { self.openTodos(in: delegate).isEmpty })
         // Nothing to tick at the title line: the failure only reloads the list.
-        let stale = OpenTodo(path: todo.path, noteTitle: todo.noteTitle, todo: NoteTodo(offset: 0, text: "", state: .open))
+        let stale = OpenTodo(path: todo.path, noteTitle: todo.noteTitle, todo: NoteTodo(offset: 0, text: "", state: .open), diskVersion: "v1")
         await delegate.toggle(stale)?.value
         #expect(delegate.mainWindow.reloadTask != nil)
         await delegate.mainWindow.reloadTask?.value
@@ -350,7 +350,7 @@ struct AppDelegateTests {
     @Test func tickingAndDeletingNeedALibrary() {
         let delegate = self.launch()
         defer { self.close(delegate) }
-        #expect(delegate.toggle(OpenTodo(path: "a.org", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open))) == nil)
+        #expect(delegate.toggle(OpenTodo(path: "a.org", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open), diskVersion: "v1")) == nil)
         #expect(delegate.deleteNote("a.org", isTrashed: false) == nil)
         #expect(delegate.putBack("a.org") == nil)
     }

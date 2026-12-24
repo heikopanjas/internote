@@ -1,6 +1,7 @@
 import Foundation
 import IntertextEditor
 import IntertextHost
+import IntertextText
 import IntertextWorkspace
 import Testing
 
@@ -161,6 +162,37 @@ struct NotesLibraryTests {
         #expect(library.replace(10_000 ..< 10_001, with: "x", in: url).isEmpty == true)
         #expect(self.text(of: url, in: library) == text)
         await library.closeView(view)
+    }
+
+    /// The first edit in the source view of a note whose drawer has no ID yet: before the place of the ID, right at it, after it, and
+    /// across it.
+    @Test(arguments: [(0 ..< 1, "%"), (0 ..< 13, "x\n"), (13 ..< 14, "%"), (13 ..< 13, "# x\n"), (36 ..< 40, "Neu"), (5 ..< 20, "ä")])
+    func theFirstEditChangesTheTextItSelected(range: Range<Int>, replacement: String) async throws {
+        let source = ":PROPERTIES:\n:CREATED: gestern\n:END:\nText\n"
+        let url = try self.notes.write("a.org", source)
+        let library = self.makeLibrary()
+        await library.scan()
+        _ = try await library.openView(on: url)
+        let changes = library.replace(range, with: replacement, in: url)
+        let expected = try TextSnapshot(source).replacing([TextReplacement(range: range, text: replacement)]).string
+        // The changes lead to the text step by step, as the editor follows them, and the ID is a line or a drawer of its own.
+        let edited = try changes.reduce(TextSnapshot(source)) { try $0.replacing($1.replacements) }.string
+        let text = try #require(self.text(of: url, in: library))
+        #expect(edited == text)
+        #expect(changes.count == 2)
+        let id = try #require(changes.last?.replacements.first)
+        #expect(id.range.isEmpty == true)
+        #expect(id.text.contains(":ID: ") == true)
+        #expect(text.replacing(id.text, with: "", maxReplacements: 1) == expected)
+    }
+
+    @Test func pastingAnIDAddsNoOther() async throws {
+        let url = try self.notes.write("a.org", "Text\n")
+        let library = self.makeLibrary()
+        await library.scan()
+        _ = try await library.openView(on: url)
+        #expect(library.replace(0 ..< 0, with: ":PROPERTIES:\n:ID: mine\n:END:\n", in: url).count == 1)
+        #expect(self.text(of: url, in: library) == ":PROPERTIES:\n:ID: mine\n:END:\nText\n")
     }
 
     @Test func openingAndClosingWithoutEditsLeavesTheFileUntouched() async throws {
@@ -404,6 +436,69 @@ struct NotesLibraryTests {
         async let third: Void = library.toggleTodo(in: url, at: 24)
         _ = try await (first, second, third)
         #expect(try self.notes.read("list.org") == "- [X] eins\n- [X] zwei\n- [X] drei\n")
+    }
+
+    /// A note with an ID and two items of the same name, the offsets of their boxes, and the version the sidebar's rows have.
+    func twins(in library: NotesLibrary) async throws -> (url: URL, offsets: [Int], version: DiskVersion) {
+        let header = ":PROPERTIES:\n:ID: x\n:END:\n"
+        let url = try self.notes.write("list.org", header + "- [ ] Milch\n- [ ] Milch\n")
+        await library.scan()
+        return (url, [header.utf8.count + 2, header.utf8.count + 14], try #require(self.notes.version("list.org")))
+    }
+
+    @Test(arguments: [false, true])
+    func aRowTicksTheItemItShowsThoughTheTextMoved(isSaved: Bool) async throws {
+        let library = self.makeLibrary()
+        let (url, offsets, version) = try await self.twins(in: library)
+        let view = try await library.openView(on: url)
+        // A new item above, typed in several edits, and the row still has the old offset.
+        for (index, character) in "- [ ] Milch\n".utf8.enumerated() {
+            _ = library.replace(offsets[0] - 2 + index ..< offsets[0] - 2 + index, with: String(decoding: [character], as: UTF8.self), in: url)
+        }
+        if isSaved == true {
+            await library.save(url)
+            await library.closeView(view)
+        }
+        try await library.toggleTodo(in: url, at: offsets[1], of: version)
+        #expect(try self.notes.read("list.org").hasSuffix("- [ ] Milch\n- [ ] Milch\n- [X] Milch\n") == true)
+        try await library.toggleTodo(in: url, at: offsets[0], of: version)
+        #expect(try self.notes.read("list.org").hasSuffix("- [ ] Milch\n- [X] Milch\n- [X] Milch\n") == true)
+    }
+
+    @Test func rowsStayUsableAcrossSeveralTicks() async throws {
+        let url = try self.notes.write("list.org", "- [ ] Kopf [9/11]\n  - [ ] a\n  - [ ] b\n" + String(repeating: "  - [X] c\n", count: 9))
+        let library = self.makeLibrary()
+        await library.scan()
+        let version = try #require(self.notes.version("list.org"))
+        // The first tick makes the counter a byte longer, which moves the second item.
+        try await library.toggleTodo(in: url, at: 22, of: version)
+        try await library.toggleTodo(in: url, at: 32, of: version)
+        #expect(try self.notes.read("list.org").hasPrefix("- [X] Kopf [11/11]\n  - [X] a\n  - [X] b\n") == true)
+    }
+
+    @Test func aRowOfAnotherTextIsRefused() async throws {
+        let library = self.makeLibrary()
+        let (url, offsets, version) = try await self.twins(in: library)
+        await #expect(throws: LibraryError.noteChanged(url)) {
+            try await library.toggleTodo(in: url, at: offsets[0], of: DiskVersion("older"))
+        }
+        // The item itself was replaced.
+        _ = try await library.openView(on: url)
+        _ = library.replace(offsets[0] - 2 ..< offsets[1] - 2, with: "", in: url)
+        await #expect(throws: LibraryError.noteChanged(url)) {
+            try await library.toggleTodo(in: url, at: offsets[0], of: version)
+        }
+        await library.save(url)
+        await #expect(throws: LibraryError.noteChanged(url)) {
+            try await library.toggleTodo(in: url, at: offsets[0], of: version)
+        }
+        // Another app changed the file, so nothing tells where the item went.
+        try self.notes.write("list.org", "- [ ] Neu\n" + (try self.notes.read("list.org")))
+        await self.report(url, to: library)
+        await #expect(throws: LibraryError.noteChanged(url)) {
+            try await library.toggleTodo(in: url, at: offsets[1], of: version)
+        }
+        #expect(try self.notes.read("list.org").contains("[X]") == false)
     }
 
     @Test func aTickAndOpeningTheNoteDoNotOverlap() async throws {

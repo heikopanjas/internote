@@ -191,7 +191,7 @@ struct MainWindowControllerTests {
                 selected.append(path)
             }
         }
-        let todo = OpenTodo(path: "a.org", noteTitle: "A", todo: NoteTodo(offset: 1, text: "x", state: .open))
+        let todo = OpenTodo(path: "a.org", noteTitle: "A", todo: NoteTodo(offset: 1, text: "x", state: .open), diskVersion: "v1")
         controller.sidebar.onToggle(todo)
         controller.sidebar.onDelete("a.org", true)
         controller.sidebar.onPutBack("b.org")
@@ -384,7 +384,7 @@ struct MainWindowControllerTests {
     @Test func defaultCallbacksDoNothing() {
         let controller = self.make()
         controller.onClose()
-        controller.onToggle(OpenTodo(path: "a", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open)))
+        controller.onToggle(OpenTodo(path: "a", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open), diskVersion: "v1"))
         controller.onDelete("a", false)
         controller.onPutBack("a")
         controller.onOpenNote("a", false)

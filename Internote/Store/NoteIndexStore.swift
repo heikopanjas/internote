@@ -184,7 +184,7 @@ internal actor NoteIndexStore {
         let condition = filter.condition
         return try self.open().query(
             """
-            SELECT t.path, n.title, t.offset, t.text, t.state
+            SELECT t.path, n.title, t.offset, t.text, t.state, n.disk_version
             FROM todos t JOIN notes n ON n.path = t.path
             WHERE t.state != \(TodoState.done.rawValue) AND \(condition.sql)
             ORDER BY n.modified DESC, n.path, t.offset
@@ -193,7 +193,8 @@ internal actor NoteIndexStore {
         ) { row in
             // Done items are filtered out, so a state is open or partial.
             let state: TodoState = row.integer(4) == TodoState.partial.rawValue ? .partial : .open
-            return OpenTodo(path: row.text(0), noteTitle: row.text(1), todo: NoteTodo(offset: Int(row.integer(2)), text: row.text(3), state: state))
+            let todo = NoteTodo(offset: Int(row.integer(2)), text: row.text(3), state: state)
+            return OpenTodo(path: row.text(0), noteTitle: row.text(1), todo: todo, diskVersion: row.text(5))
         }
     }
 
