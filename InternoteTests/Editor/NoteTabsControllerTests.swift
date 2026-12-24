@@ -109,11 +109,11 @@ struct NoteTabsControllerTests {
     @Test func restoringOpensEveryNoteAndActivatesOne() async throws {
         let first = try await self.write("a.org", "Eins\n")
         let second = try await self.write("b.org", "Zwei\n")
-        await self.tabs.restore([first, second], active: 0)
+        await self.tabs.restore([first, second], active: first)
         #expect(self.tabs.openURLs == [first, second])
         #expect(self.tabs.activeIndex == 0)
         await self.tabs.closeAll()
-        await self.tabs.restore([first], active: 5)
+        await self.tabs.restore([first], active: second)
         #expect(self.tabs.activeIndex == 0)
         await self.tabs.closeAll()
     }
@@ -255,6 +255,44 @@ struct NoteTabBarViewTests {
         let tab = NoteTabView(title: "x", isActive: false)
         tab.onSelect()
         tab.onClose()
+    }
+
+    @Test func tabsKeepTheirViewsWhenTheirContentChanges() {
+        let bar = NoteTabBarView()
+        bar.show(["Eins", "Zwei", "Drei"], active: 0)
+        let views = bar.tabs
+        bar.show(["Eins", "Zwei!", "Drei"], active: 1)
+        #expect(bar.tabs == views)
+        #expect(bar.tabs.map(\.titleLabel.stringValue) == ["Eins", "Zwei!", "Drei"])
+        #expect(bar.tabs.map(\.toolTip) == ["Eins", "Zwei!", "Drei"])
+        #expect(bar.tabs.map(\.isActive) == [false, true, false])
+        bar.show(["Drei"], active: 0)
+        #expect(bar.tabs == [views[0]])
+        #expect(views[1].superview == nil)
+        bar.show(["Drei", "Vier"], active: 1)
+        #expect(bar.tabs.first === views[0])
+        #expect(bar.tabs.count == 2)
+    }
+
+    @Test func assistiveAppsSeeTabsTheyCanChooseAndClose() throws {
+        let bar = NoteTabBarView()
+        var selected: [Int] = []
+        var closed: [Int] = []
+        bar.onSelect = { selected.append($0) }
+        bar.onClose = { closed.append($0) }
+        bar.show(["Eins", "Zwei"], active: 1)
+        #expect(bar.isAccessibilityElement() == true)
+        #expect(bar.accessibilityRole() == .tabGroup)
+        #expect(bar.accessibilityLabel() == "Open Notes")
+        #expect(bar.tabs.allSatisfy { $0.isAccessibilityElement() == true && $0.accessibilityRole() == .radioButton && $0.accessibilitySubrole() == .tabButtonSubrole } == true)
+        #expect(bar.tabs.map { $0.accessibilityLabel() } == ["Eins", "Zwei"])
+        #expect(bar.tabs.map { $0.accessibilityValue() as? Bool } == [false, true])
+        #expect(bar.tabs[0].accessibilityPerformPress() == true)
+        #expect(selected == [0])
+        let action = try #require(bar.tabs[1].accessibilityCustomActions()?.first)
+        #expect(action.name == "Close Tab")
+        #expect(action.handler?() == true)
+        #expect(closed == [1])
     }
 
     @Test func colorsAreRexsGraysInSRGB() throws {

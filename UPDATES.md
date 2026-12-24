@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.9, tabs and accessibility 18:15)
+
+- fixed: every note indexed, thousands during a scan, rebuilt all tabs and wrote the preferences; tabs keep their views now, and only what happens to a tab's own note refreshes them
+- fixed: with an empty tab in front or a missing note, the wrong tab was active after a restart; the active note is stored by its path, and the number of earlier versions is still read
+- voiceover sees the tabs as tabs with their titles and state and can choose and close them; the checkboxes of open items have their text as label
+- fourteenth step of the code review fixes (findings 29, 30, and 32); not yet tried with voiceover itself
+- version bump: 0.12.8 to 0.12.9 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.8, sidebar reloads and folder watcher 18:13)
 
 - fixed: when two reloads of the sidebar overlapped, the older one could end last and show outdated rows, such as those of an earlier search

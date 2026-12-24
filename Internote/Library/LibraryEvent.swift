@@ -14,4 +14,12 @@ internal enum LibraryEvent: Sendable, Equatable {
     case conflict(URL)
     /// An open note couldn't be saved, or can be again; `NotesLibrary.saveFailures` says which.
     case saveFailed(URL)
+
+    /// The note the event is about.
+    internal var url: URL {
+        switch self {
+            case .indexed(let url), .removed(let url), .reloaded(let url, _), .conflict(let url), .saveFailed(let url):
+                return url
+        }
+    }
 }

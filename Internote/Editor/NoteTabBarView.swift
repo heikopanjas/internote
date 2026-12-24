@@ -25,6 +25,9 @@ internal final class NoteTabBarView: NSView {
         self.stack.distribution = .fillEqually
         self.stack.spacing = 0
         self.stack.translatesAutoresizingMaskIntoConstraints = false
+        self.setAccessibilityElement(true)
+        self.setAccessibilityRole(.tabGroup)
+        self.setAccessibilityLabel(String(localized: "Open Notes"))
         self.translatesAutoresizingMaskIntoConstraints = false
         self.addSubview(self.stack)
         let preferredWidth = self.widthAnchor.constraint(equalToConstant: 0)
@@ -72,23 +75,25 @@ internal final class NoteTabBarView: NSView {
         }
     }
 
-    /// Replaces the tabs; `active` is nil without an active tab. Without tabs the bar has no width.
+    /// Shows these tabs; `active` is nil without an active tab. Without tabs the bar has no width. The views stay as far as they can, so
+    /// a click on a tab or its close button is not lost when a title changes in the middle of it.
     internal func show(_ titles: [String], active: Int?) -> Void {
-        for tab in self.tabs {
-            tab.removeFromSuperview()
+        while self.tabs.count > titles.count {
+            self.tabs.removeLast().removeFromSuperview()
         }
-        self.tabs = titles.enumerated().map { index, title in
-            let tab = NoteTabView(title: title, isActive: index == active)
+        for index in self.tabs.count ..< max(titles.count, self.tabs.count) {
+            let tab = NoteTabView(title: titles[index], isActive: false)
             tab.onSelect = { [weak self] in
                 self?.onSelect(index)
             }
             tab.onClose = { [weak self] in
                 self?.onClose(index)
             }
-            return tab
-        }
-        for tab in self.tabs {
+            self.tabs.append(tab)
             self.stack.addArrangedSubview(tab)
+        }
+        for (index, tab) in self.tabs.enumerated() {
+            tab.show(title: titles[index], isActive: index == active)
         }
         self.isHidden = titles.isEmpty
         let spacing = CGFloat(max(titles.count - 1, 0)) * self.stack.spacing
@@ -96,13 +101,14 @@ internal final class NoteTabBarView: NSView {
     }
 }
 
-/// One tab: the note's symbol in a rounded badge, its title, and a close button under the pointer.
+/// One tab: the note's symbol in a rounded badge, its title, and a close button under the pointer. For assistive apps it is a tab, like
+/// those of a system tab view, with closing as an action of its own, since they have no pointer to hover with.
 @MainActor
 internal final class NoteTabView: NSView {
     internal let titleLabel: NoteTabTitleLabel
     internal let closeButton = NSButton()
     internal let badge = NoteTabBadgeView()
-    internal let isActive: Bool
+    internal private(set) var isActive = false
     internal var onSelect: () -> Void = {}
     internal var onClose: () -> Void = {}
     internal private(set) var isHovered = false {
@@ -114,12 +120,9 @@ internal final class NoteTabView: NSView {
 
     internal init(title: String, isActive: Bool) {
         self.titleLabel = NoteTabTitleLabel(labelWithString: title)
-        self.isActive = isActive
         super.init(frame: .zero)
         self.wantsLayer = true
-        self.toolTip = title
         self.titleLabel.font = NSFont.systemFont(ofSize: 13)
-        self.titleLabel.textColor = isActive == true ? .textColor : NoteTabBarView.dimmedTextColor
         self.titleLabel.lineBreakMode = .byClipping
         self.titleLabel.cell?.truncatesLastVisibleLine = false
         self.titleLabel.wantsLayer = true
@@ -148,6 +151,35 @@ internal final class NoteTabView: NSView {
             self.widthAnchor.constraint(lessThanOrEqualToConstant: NoteTabBarView.tabWidth)
         ])
         self.addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+        self.setAccessibilityElement(true)
+        self.setAccessibilityRole(.radioButton)
+        self.setAccessibilitySubrole(.tabButtonSubrole)
+        // The title and the button would only repeat the tab's own label and action.
+        self.setAccessibilityChildren([])
+        self.setAccessibilityCustomActions([
+            NSAccessibilityCustomAction(name: String(localized: "Close Tab")) { [weak self] in
+                self?.onClose()
+                return true
+            }
+        ])
+        self.show(title: title, isActive: isActive)
+    }
+
+    /// Changes the title and whether the tab is the active one.
+    internal func show(title: String, isActive: Bool) -> Void {
+        self.isActive = isActive
+        self.toolTip = title
+        self.titleLabel.stringValue = title
+        self.titleLabel.updateFade()
+        self.titleLabel.textColor = isActive == true ? .textColor : NoteTabBarView.dimmedTextColor
+        self.setAccessibilityLabel(title)
+        self.setAccessibilityValue(isActive)
+        self.needsDisplay = true
+    }
+
+    override internal func accessibilityPerformPress() -> Bool {
+        self.onSelect()
+        return true
     }
 
     internal required init?(coder: NSCoder) {
@@ -193,8 +225,7 @@ internal final class NoteTabView: NSView {
     }
 
     /// A click anywhere but on the close button selects the tab; the close button takes its own clicks. Not a gesture
-    /// recognizer: it saw clicks on the close button first, and selecting rebuilds the tabs, which removed the button
-    /// before its click ended.
+    /// recognizer: it saw clicks on the close button first.
     override internal func mouseDown(with event: NSEvent) {
         self.select(event)
     }

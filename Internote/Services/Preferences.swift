@@ -117,10 +117,14 @@ internal final class Preferences {
         }
     }
 
-    /// The index of the active tab in `openNotes`.
-    internal var activeNote: Int {
+    /// The path of the active tab's note. Up to 0.12 this was its index in `openNotes`.
+    internal var activeNote: String? {
         get {
-            return (self.store.object(forKey: Key.activeNote.rawValue) as? Int) ?? 0
+            let stored = self.store.object(forKey: Key.activeNote.rawValue)
+            if let index = stored as? Int, self.openNotes.indices.contains(index) == true {
+                return self.openNotes[index]
+            }
+            return stored as? String
         }
         set {
             self.store.set(newValue, forKey: Key.activeNote.rawValue)

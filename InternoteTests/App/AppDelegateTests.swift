@@ -390,14 +390,26 @@ struct AppDelegateTests {
         let folder = try self.test.chooseNotesFolder()
         try Data(Self.note.utf8).write(to: folder.appending(path: "a.org"))
         try Data("Zweite\n".utf8).write(to: folder.appending(path: "b.org"))
-        self.test.preferences.openNotes = ["b.org", "gone.org", "a.org"]
-        self.test.preferences.activeNote = 1
+        self.test.preferences.openNotes = ["gone.org", "b.org", "a.org"]
+        self.test.preferences.activeNote = "b.org"
         let delegate = self.launch()
         await delegate.libraryTask?.value
         let canonical = NoteFiles.canonical(folder)
         #expect(delegate.mainWindow.tabs.openURLs == [canonical.appending(path: "b.org"), canonical.appending(path: "a.org")])
-        #expect(delegate.mainWindow.tabs.activeIndex == 1)
+        #expect(delegate.mainWindow.tabs.activeIndex == 0)
         #expect(self.test.preferences.openNotes == ["b.org", "a.org"])
+        // An empty tab in front isn't kept and moves no other.
+        delegate.mainWindow.tabs.activate(1)
+        #expect(self.test.preferences.activeNote == "a.org")
+        delegate.mainWindow.tabs.newTab()
+        #expect(self.test.preferences.activeNote == nil)
+        #expect(self.test.preferences.openNotes == ["b.org", "a.org"])
+        delegate.mainWindow.tabs.activate(0)
+        // What happens to other notes writes no preferences.
+        let writes = self.test.store.writtenKeys.count
+        delegate.library?.onEvent(.indexed(canonical.appending(path: "c.org")))
+        delegate.library?.onEvent(.indexed(canonical.appending(path: "a.org")))
+        #expect(self.test.store.writtenKeys.count == writes)
         await self.finish(delegate)
     }
 

@@ -49,7 +49,7 @@ Some results say more than the review did:
 | 11 | #15, #16, #17 | P2 | Line endings, blocks, and links | Done, 0.12.6 |
 | 12 | #18, #20, #21, #25 | P2 | Editor commands | Done, 0.12.7 |
 | 13 | #22, #23 | P2 | Sidebar reloads and folder watcher | Done, 0.12.8 |
-| 14 | #29, #30, #32 | P2 and P3 | Tabs and accessibility | Open |
+| 14 | #29, #30, #32 | P2 and P3 | Tabs and accessibility | Done, 0.12.9 |
 | 15 | #26, #28, #31, #33 | P3 | Picker, tests, and String Catalog | Open |
 
 Step 1 is small and comes first because every later step relies on the gate. Today a mistyped `./build.sh --tset` reports success without testing anything.

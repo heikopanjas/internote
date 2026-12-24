@@ -214,7 +214,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             }
             // At launch the tabs of the last session come back; a new folder starts without tabs.
             let preferences = self.environment.preferences
-            let reopened = previous == nil ? (paths: preferences.openNotes, active: preferences.activeNote) : (paths: [], active: 0)
+            let reopened = previous == nil ? (paths: preferences.openNotes, active: preferences.activeNote) : (paths: [], active: nil)
             self.isRestoringTabs = true
             await self.mainWindow.tabs.closeAll()
             self.show(nil)
@@ -234,7 +234,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             // Recovered text that no longer fits its file, or can't be written, waits for a decision, which the note's tab asks for.
             let unsettled = library.unsavedNotes
             let urls = reopened.paths.map { library.folder.appending(path: $0) }.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
-            await self.mainWindow.tabs.restore(urls, active: reopened.active)
+            await self.mainWindow.tabs.restore(urls, active: reopened.active.map { library.folder.appending(path: $0) })
             for url in unsettled {
                 await self.mainWindow.tabs.open(url, inNewTab: true).value
             }
@@ -438,8 +438,14 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             return
         }
         let tabs = self.mainWindow.tabs
-        self.environment.preferences.openNotes = tabs.openURLs.compactMap { self.mainWindow.path(of: $0) }
-        self.environment.preferences.activeNote = tabs.activeIndex ?? 0
+        let preferences = self.environment.preferences
+        let open = tabs.openURLs.compactMap { self.mainWindow.path(of: $0) }
+        // An empty tab isn't kept, so while one is active no note is.
+        let active = tabs.activeEditor?.requestedURL.flatMap { self.mainWindow.path(of: $0) }
+        if open != preferences.openNotes || active != preferences.activeNote {
+            preferences.openNotes = open
+            preferences.activeNote = active
+        }
     }
 
     /// Close Tab in a window without tabs closes the window.

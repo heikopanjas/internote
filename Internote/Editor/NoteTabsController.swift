@@ -137,13 +137,13 @@ internal final class NoteTabsController: NSViewController {
         return self.refreshing(after: self.editors[target].show(url))
     }
 
-    /// Opens notes in tabs of their own, in order, and activates the one at `active`, as at launch.
-    internal func restore(_ urls: [URL], active: Int) async -> Void {
+    /// Opens notes in tabs of their own, in order, and activates the one of `active`, else the last one, as at launch.
+    internal func restore(_ urls: [URL], active: URL?) async -> Void {
         for url in urls {
             await self.open(url, inNewTab: true).value
         }
-        if self.editors.indices.contains(active) == true {
-            self.activate(active)
+        if let index = self.editors.firstIndex(where: { $0.requestedURL == active?.standardizedFileURL && active != nil }) {
+            self.activate(index)
         }
     }
 
@@ -240,16 +240,20 @@ internal final class NoteTabsController: NSViewController {
 
     // MARK: - Following the library
 
-    /// Every tab follows the library; a note removed from disk closes its tab.
+    /// The tab of the note the event is about follows the library; a note removed from disk closes its tab. Other notes, such as every
+    /// note of the folder during a scan, change nothing here.
     internal func handle(_ event: LibraryEvent) -> Void {
-        _ = self.view
-        for editor in self.editors {
-            editor.handle(event)
+        guard let index = self.editors.firstIndex(where: { $0.requestedURL == event.url }) else {
+            return
         }
-        if case .removed(let url) = event, let index = self.editors.firstIndex(where: { $0.requestedURL == url }) {
+        _ = self.view
+        if case .removed = event {
             self.closeTab(at: index)
         }
-        self.refresh()
+        else {
+            self.editors[index].handle(event)
+            self.refresh()
+        }
     }
 
     /// Restyles every tab after the Typography settings changed.

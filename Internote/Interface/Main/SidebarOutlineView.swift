@@ -25,6 +25,8 @@ internal final class SidebarTodoButton: NSButton {
         self.todo = todo
         self.allowsMixedState = true
         self.state = todo.todo.state == .partial ? .mixed : .off
+        // The item's text is a label beside the checkbox, which has no title itself.
+        self.setAccessibilityLabel(todo.todo.text)
     }
 }
 

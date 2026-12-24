@@ -30,7 +30,7 @@ struct PreferencesTests {
         preferences.notesFolderBookmark = Data([1, 2, 3])
         preferences.typographySettings = TypographySettingsViewControllerTests.changed
         #expect(preferences.openNotes.isEmpty == true)
-        #expect(preferences.activeNote == 0)
+        #expect(preferences.activeNote == nil)
         #expect(preferences.mainWindowFrame == nil)
         #expect(preferences.sourceSettings == SourceSettings.standard())
         let source = SourceSettings(fontFamily: "Menlo", textSize: .large, lineSpacing: .loose, paragraphSpacing: .compact, characterSpacing: .tight)
@@ -39,10 +39,15 @@ struct PreferencesTests {
         preferences.captureHints = .top
         #expect(preferences.captureHints == .top)
         preferences.openNotes = ["a.org", "sub/b.org"]
-        preferences.activeNote = 1
+        preferences.activeNote = "a.org"
         preferences.mainWindowFrame = "100 100 800 600 0 0 1440 900 "
         #expect(preferences.openNotes == ["a.org", "sub/b.org"])
-        #expect(preferences.activeNote == 1)
+        #expect(preferences.activeNote == "a.org")
+        // Earlier versions stored the index.
+        store.set(1, forKey: "activeNote")
+        #expect(preferences.activeNote == "sub/b.org")
+        store.set(2, forKey: "activeNote")
+        #expect(preferences.activeNote == nil)
         #expect(preferences.mainWindowFrame == "100 100 800 600 0 0 1440 900 ")
         #expect(preferences.typographySettings == TypographySettingsViewControllerTests.changed)
         #expect(preferences.notesFolderBookmark == Data([1, 2, 3]))
