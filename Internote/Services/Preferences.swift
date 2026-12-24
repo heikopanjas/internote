@@ -23,6 +23,7 @@ internal final class Preferences {
         case sourceLineSpacing
         case sourceParagraphSpacing
         case sourceCharacterSpacing
+        case captureHints
     }
 
     private let store: any KeyValueStoring
@@ -93,6 +94,16 @@ internal final class Preferences {
             self.store.set(newValue.lineSpacing.rawValue, forKey: Key.sourceLineSpacing.rawValue)
             self.store.set(newValue.paragraphSpacing.rawValue, forKey: Key.sourceParagraphSpacing.rawValue)
             self.store.set(newValue.characterSpacing.rawValue, forKey: Key.sourceCharacterSpacing.rawValue)
+        }
+    }
+
+    /// Where the New Note panel shows its keyboard shortcuts; at the bottom unless chosen otherwise.
+    internal var captureHints: CaptureHints {
+        get {
+            return self.value(for: .captureHints, fallback: .bottom)
+        }
+        set {
+            self.store.set(newValue.rawValue, forKey: Key.captureHints.rawValue)
         }
     }
 

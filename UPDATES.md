@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.8.1, place of the new note shortcuts 13:25)
+
+- settings, general, shortcuts in new note: hide, top or bottom; bottom stays the default, and a change shows at once
+- the message of a failed save has a row of its own under the text, so it also shows while the shortcuts are hidden, and no longer competes with them for the panel's width
+- version bump: 0.8.0 to 0.8.1 (patch - a small addition within the current app phase)
+
 ### 2026-12-24 (v0.8.0, new note panel follows typography 13:15)
 
 - the new note panel looks like the editor: it takes every typography setting, including spacing, alignment and text size, and styles headings, lists and emphasis; it had its own larger font at 20 points and ignored the rest

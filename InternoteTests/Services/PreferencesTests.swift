@@ -9,6 +9,7 @@ struct PreferencesTests {
         let preferences = Preferences(store: KeyValueStoreDouble())
         #expect(preferences.notesFolderBookmark == nil)
         #expect(preferences.typographySettings == .standard)
+        #expect(preferences.captureHints == .bottom)
     }
 
     @Test func unknownTypographyValuesResetOnlyTheirChoice() {
@@ -35,6 +36,8 @@ struct PreferencesTests {
         let source = SourceSettings(fontFamily: "Menlo", textSize: .large, lineSpacing: .loose, paragraphSpacing: .compact, characterSpacing: .tight)
         preferences.sourceSettings = source
         #expect(preferences.sourceSettings == source)
+        preferences.captureHints = .top
+        #expect(preferences.captureHints == .top)
         preferences.openNotes = ["a.org", "sub/b.org"]
         preferences.activeNote = 1
         preferences.mainWindowFrame = "100 100 800 600 0 0 1440 900 "

@@ -55,6 +55,39 @@ struct CaptureControllerTests {
         #expect(controller.panel.isVisible == false)
     }
 
+    @Test func theShortcutsGoAboveOrBelowTheTextOrAway() async throws {
+        let controller = self.make()
+        defer { controller.panel.orderOut(nil) }
+        controller.show()
+        let content = try #require(controller.panel.contentView)
+        let scrollView = try #require(controller.textView.enclosingScrollView)
+        func frames() -> (hint: NSRect, text: NSRect) {
+            content.layoutSubtreeIfNeeded()
+            return (controller.hintLabel.convert(controller.hintLabel.bounds, to: content), scrollView.convert(scrollView.bounds, to: content))
+        }
+        let bottom = frames()
+        #expect(bottom.hint.maxY <= bottom.text.minY)
+        #expect(bottom.text.maxY == content.bounds.maxY)
+        controller.show(hints: .top)
+        let top = frames()
+        #expect(top.hint.minY >= top.text.maxY)
+        #expect(top.text.minY == 0)
+        #expect(top.text.height == bottom.text.height)
+        controller.show(hints: .hide)
+        #expect(controller.hintLabel.window == nil)
+        #expect(frames().text == content.bounds)
+        // A failed save still says so.
+        controller.textView.string = "Kept"
+        controller.save()
+        await controller.saveTask?.value
+        #expect(controller.statusLabel.isHiddenOrHasHiddenAncestor == false)
+        #expect(frames().text.minY > 0)
+        controller.show()
+        #expect(frames().text == content.bounds)
+        controller.show(hints: .bottom)
+        #expect(frames().hint == bottom.hint)
+    }
+
     @Test func emptyDraftsAreNotSaved() {
         let controller = self.make()
         var calls = 0

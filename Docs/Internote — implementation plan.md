@@ -191,7 +191,7 @@ Six phases, each ending in a working app. B3 and B5 need Intertext phases L and 
 
 - [ ] Set up the repository as in “Part B: App project setup”, with `build.sh` building, signing, and testing
 - [ ] `AppDelegate`, code-built `MainMenu` (File › New Note ⌘N, Edit › Find ⌘F, standard items), empty main window
-- [ ] Settings window with a General pane: notes folder (shows the current path, with a Change button), capture hotkey (`KeyboardShortcuts.RecorderCocoa`, default ⌃⌥N)
+- [ ] Settings window with a General pane: notes folder (shows the current path, with a Change button), capture hotkey (`KeyboardShortcuts.RecorderCocoa`, default ⌃⌥N), place of the capture panel’s shortcuts (hide, top, bottom)
 
 First start: before any other window opens, a welcome window asks the user to choose her notes folder through an `NSOpenPanel` with folder creation enabled. The app does nothing else until a folder is chosen; there is no default folder. The choice is stored in `Preferences` as bookmark data (`URL.bookmarkData()`), so a renamed or moved folder is still found. When the bookmark no longer resolves, the welcome window appears again at launch.
 

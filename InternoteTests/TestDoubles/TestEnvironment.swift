@@ -57,7 +57,7 @@ final class TestEnvironment {
     }
 
     func makeGeneralSettings() -> GeneralSettingsViewController {
-        return GeneralSettingsViewController(notesFolder: self.notesFolder, chooser: self.panel.chooser)
+        return GeneralSettingsViewController(notesFolder: self.notesFolder, chooser: self.panel.chooser, preferences: self.preferences)
     }
 
     func makeWelcomeWindow() -> WelcomeWindowController {

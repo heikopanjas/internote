@@ -380,6 +380,18 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    @Test func theShortcutsPlaceReachesTheCapturePanel() async throws {
+        self.test.preferences.captureHints = .hide
+        let (delegate, _) = try await self.launchWithNote()
+        #expect(delegate.capture.hintLabel.window == nil)
+        let general = try #require(delegate.settingsWindow.panes.first as? GeneralSettingsViewController)
+        _ = general.view
+        general.hintsPopUp.selectItem(withTitle: "Top")
+        general.hintsChanged(nil)
+        #expect(delegate.capture.hintLabel.window === delegate.capture.panel)
+        await self.finish(delegate)
+    }
+
     @Test func changingTheFolderInSettingsSwitchesLibraries() async throws {
         let (delegate, url) = try await self.launchWithNote()
         let previous = try #require(delegate.library)

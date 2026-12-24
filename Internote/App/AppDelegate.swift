@@ -31,7 +31,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             terminator: environment.terminator)
         let settings = environment.preferences.typographySettings
         self.mainWindow = MainWindowController(settings: settings)
-        let general = GeneralSettingsViewController(notesFolder: self.notesFolder, chooser: environment.folderChooser)
+        let general = GeneralSettingsViewController(notesFolder: self.notesFolder, chooser: environment.folderChooser, preferences: environment.preferences)
         let typography = TypographySettingsViewController(preferences: environment.preferences)
         let source = SourceSettingsViewController(preferences: environment.preferences)
         self.settingsWindow = SettingsWindowController(panes: [general, typography, source], application: environment.application)
@@ -49,6 +49,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.welcomeWindow.onFolderChosen = { [weak self] folder in
             self?.start(in: folder)
+        }
+        self.capture.show(hints: environment.preferences.captureHints)
+        general.onHintsChange = { [unowned self] in
+            self.capture.show(hints: self.environment.preferences.captureHints)
         }
         general.onFolderChange = { [weak self] folder in
             self?.openLibrary(in: folder)

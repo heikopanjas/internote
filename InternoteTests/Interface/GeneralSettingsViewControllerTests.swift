@@ -55,6 +55,17 @@ struct GeneralSettingsViewControllerTests {
         #expect(general.folderLabel.stringValue == text)
     }
 
+    @Test func theShortcutsPlaceIsShownAndStored() {
+        self.test.preferences.captureHints = .top
+        let general = self.test.makeGeneralSettings()
+        _ = general.view
+        #expect(general.hintsPopUp.itemTitles == ["Hide", "Top", "Bottom"])
+        #expect(general.hintsPopUp.titleOfSelectedItem == "Top")
+        general.hintsPopUp.selectItem(withTitle: "Hide")
+        general.hintsChanged(nil)
+        #expect(self.test.preferences.captureHints == .hide)
+    }
+
     @Test func changeNeedsTheWindow() {
         let general = self.test.makeGeneralSettings()
         _ = general.view

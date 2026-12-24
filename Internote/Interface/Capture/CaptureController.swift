@@ -9,12 +9,16 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal static let checklistPrefix = "- [ ] "
     private static let checklistPrefixes = ["- [ ] ", "- [X] ", "- [x] "]
     private static let margin: CGFloat = 12
+    /// The space above and below a row of text around the draft.
+    private static let rowPadding: CGFloat = 10
 
     internal let panel = CapturePanel()
     internal let textView = NSTextView(usingTextLayoutManager: true)
     /// Offers contexts and tags after `@` and `#`; off while the source shows.
     internal let mentionPicker: MentionPicker
     internal let statusLabel = NSTextField(labelWithString: "")
+    /// The keyboard shortcuts, above or below the text, or not shown.
+    internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
     /// Writes the draft; returns whether the note is on disk.
     internal var onSave: (CaptureDraft) async -> Bool = { _ in false }
     /// Opens a link's destination.
@@ -22,6 +26,9 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal private(set) var saveTask: Task<Void, Never>?
 
     private let screens: any ScreenLocating
+    private let stack = NSStackView()
+    private let hintRow = NSStackView()
+    private let statusRow = NSStackView()
     private var isSaving = false
     private var styler: NoteStyler
     private var sourceSettings = SourceSettings(fontFamily: SourceSettings.systemMono)
@@ -68,7 +75,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// Opens the panel on the screen under the pointer with the draft as it was left, without activating the app.
     internal func show() -> Void {
-        self.statusLabel.stringValue = ""
+        self.showStatus("")
         if let visibleFrame = self.screens.visibleFrameUnderPointer() {
             self.panel.setFrame(Self.frame(in: visibleFrame), display: false)
         }
@@ -98,7 +105,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
                 self.panel.orderOut(nil)
             }
             else {
-                self.statusLabel.stringValue = String(localized: "Internote couldn't save this note.")
+                self.showStatus(String(localized: "Internote couldn't save this note."))
             }
         }
     }
@@ -240,29 +247,48 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         scrollView.documentView = self.textView
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .noBorder
-        self.statusLabel.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
         self.statusLabel.textColor = .systemRed
-        let hint = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
-        hint.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
-        hint.textColor = .secondaryLabelColor
-        let footer = NSStackView(views: [hint, self.statusLabel])
-        footer.orientation = .horizontal
-        let stack = NSStackView(views: [scrollView, footer])
-        stack.orientation = .vertical
-        stack.alignment = .leading
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 0, bottom: Self.margin, right: 0)
-        stack.translatesAutoresizingMaskIntoConstraints = false
+        self.hintLabel.textColor = .secondaryLabelColor
+        for (row, label) in [(self.statusRow, self.statusLabel), (self.hintRow, self.hintLabel)] {
+            label.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+            row.addArrangedSubview(label)
+            row.edgeInsets = NSEdgeInsets(top: Self.rowPadding, left: Self.margin, bottom: Self.rowPadding, right: Self.margin)
+        }
+        self.stack.setViews([scrollView, self.statusRow], in: .leading)
+        self.stack.orientation = .vertical
+        self.stack.alignment = .leading
+        self.stack.spacing = 0
+        self.stack.translatesAutoresizingMaskIntoConstraints = false
         let content = NSView()
-        content.addSubview(stack)
+        content.addSubview(self.stack)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: content.topAnchor),
-            stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
-            stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            footer.leadingAnchor.constraint(equalTo: stack.leadingAnchor, constant: Self.margin)
+            self.stack.topAnchor.constraint(equalTo: content.topAnchor),
+            self.stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+            self.stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            self.stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            scrollView.widthAnchor.constraint(equalTo: self.stack.widthAnchor)
         ])
         self.panel.contentView = content
+        self.showStatus("")
+        self.show(hints: .bottom)
+    }
+
+    /// Puts the keyboard shortcuts above or below the text, or takes them away; the text gets the room.
+    internal func show(hints: CaptureHints) -> Void {
+        self.hintRow.removeFromSuperview()
+        switch hints {
+            case .hide:
+                break
+            case .top:
+                self.stack.insertArrangedSubview(self.hintRow, at: 0)
+            case .bottom:
+                self.stack.addArrangedSubview(self.hintRow)
+        }
+    }
+
+    /// Shows a message in a row of its own under the text, or no row for an empty one.
+    private func showStatus(_ message: String) -> Void {
+        self.statusLabel.stringValue = message
+        self.statusRow.isHidden = message.isEmpty
     }
 }
