@@ -37,7 +37,7 @@ Some results say more than the review did:
 | Step | Findings | Priority | Subject | Status |
 | --- | --- | --- | --- | --- |
 | 1 | #34 | P3, first on purpose | Build script and coverage gate | Done, 0.11.2 |
-| 2 | #1, #2, #3 (conflicts) | P1 | Recovery | Open |
+| 2 | #1, #2, #3 (conflicts) | P1 | Recovery | Done, 0.11.3 |
 | 3 | #12 | P1 | Unreadable is not deleted | Open |
 | 4 | #4, #13 | P1 | Writing note files | Open |
 | 5 | #3 | P1 | Failed saves and quitting | Open |

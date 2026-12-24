@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.11.3, recovery 17:40)
+
+- fixed: a launch could write unsaved text of an earlier session over a different file at the same path, without any edit
+- fixed: opening and closing a note deleted unsaved text that hadn't been recovered yet
+- fixed: quitting with an unsettled conflict lost the edits, since they could only be replayed on a file text that no longer existed
+- the recovery folder now holds the complete unsaved text of a note and the digest of the file it started from, instead of a list of edits; such a text can always be restored
+- at launch a text whose file changed opens in a tab with the conflict banner, and nothing is written until the user decides
+- files without a readable text go to recovery/unreadable; journals of earlier versions are still read
+- second step of the code review fixes (findings 1 and 2, and the conflicts of finding 3)
+- version bump: 0.11.2 to 0.11.3 (patch - bug fixes)
+
 ### 2026-12-24 (v0.11.2, build script exit status 17:37)
 
 - build.sh exits with 2 for an unknown option instead of printing its usage and reporting success; a mistyped --test looked like a passed test run

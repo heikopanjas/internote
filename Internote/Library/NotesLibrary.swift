@@ -7,7 +7,7 @@ import IntertextText
 import IntertextWorkspace
 
 /// The Intertext host for one notes folder: it owns the `LiveWorkspace`, reads and writes the org files, follows the folder with
-/// FSEvents, saves edits, and keeps recovery journals.
+/// FSEvents, saves edits, and keeps recovery records.
 ///
 /// The workspace has one root, `notes`. Disk access runs off the main actor and hands texts and disk versions back here, so the
 /// workspace applies every request in order. A note is opened in the workspace only for editing; notes the app never edits are
@@ -25,7 +25,9 @@ internal final class NotesLibrary {
     private var watcher: FileWatcher?
     private var watchTask: Task<Void, Never>?
     private var saveTimers: [URL: Task<Void, Never>] = [:]
-    private var journalTimers: [URL: Task<Void, Never>] = [:]
+    private var recordTimers: [URL: Task<Void, Never>] = [:]
+    /// The unsaved texts an earlier session left, until their notes are opened.
+    private var unsettled: [URL: RecoveryRecord] = [:]
     private var runningSaves: [URL: Task<Void, Never>] = [:]
 
     internal init(folder: URL, configuration: LibraryConfiguration) {
@@ -45,12 +47,20 @@ internal final class NotesLibrary {
         return self.live.session.documents.keys.sorted { $0.path < $1.path }
     }
 
+    /// The open notes whose file changed under their unsaved edits.
+    internal var conflicts: [URL] {
+        return self.openNotes.filter { self.live.conflict(in: $0) != nil }
+    }
+
     // MARK: - Lifecycle
 
-    /// Starts watching the folder, indexes every note, then reopens notes whose unsaved edits survived a crash.
+    /// Starts watching the folder, indexes every note, then recovers the unsaved edits an earlier session left.
     internal func start() async -> Void {
         let watcher = FileWatcher(folder: self.folder, latency: self.configuration.watcherLatency)
         self.watcher = watcher
+        for record in await self.recovery.records() where self.live.fileKey(for: record.document) != nil {
+            self.unsettled[record.document.standardizedFileURL] = record
+        }
         await self.scan()
         await self.recover()
         // Events that arrived during the scan wait in the stream and are handled now; repeats are skipped by their version.
@@ -279,14 +289,38 @@ internal final class NotesLibrary {
                 throw CocoaError(.fileReadNoSuchFile, userInfo: [NSURLErrorKey: url])
             }
             if self.live.session.documents[url] == nil {
-                try self.live.open(url, text: content.text, version: content.version)
+                try self.open(url, from: content)
             }
         }
         return try self.live.openView(on: url)
     }
 
+    /// Opens the note in the workspace with the unsaved text an earlier session left. That text goes on as unsaved edits when the
+    /// file is missing or still the one they started from. Over any other file it becomes a conflict, so the file stays as it is.
+    /// `content` is the file; nil when there is none.
+    private func open(_ url: URL, from content: NoteFileContent?) throws -> Void {
+        let record = self.unsettled.removeValue(forKey: url)
+        guard let content = content else {
+            if let record = record {
+                try self.live.open(url, text: record.text, version: nil)
+            }
+            return
+        }
+        if let record = record, record.text != content.text, record.startsFrom(content.text) == false {
+            try self.live.open(url, text: record.text, version: nil)
+            self.report(content)
+            return
+        }
+        try self.live.open(url, text: content.text, version: content.version)
+        if let record = record, let document = self.live.session.documents[url] {
+            let replacement = TextReplacement(range: 0 ..< content.text.utf8.count, text: record.text)
+            _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: [replacement])])
+            self.didEdit(url)
+        }
+    }
+
     /// Closes the view. When it was the note's last view, the note is saved and closed; a note that could not be saved stays open
-    /// with its recovery journal.
+    /// with its recovery record.
     internal func closeView(_ view: ViewID) async -> Void {
         guard let url = self.live.session.views[view]?.document else {
             return
@@ -369,19 +403,19 @@ internal final class NotesLibrary {
                 await self?.save(url)
             }
         }
-        if self.journalTimers[url] == nil {
-            let interval = self.configuration.journalInterval
-            self.journalTimers[url] = Task { [weak self] in
+        if self.recordTimers[url] == nil {
+            let interval = self.configuration.recordInterval
+            self.recordTimers[url] = Task { [weak self] in
                 try? await Task.sleep(for: interval)
-                self?.writeJournal(of: url)
+                self?.writeRecord(of: url)
             }
         }
     }
 
-    private func writeJournal(of url: URL) -> Void {
-        self.journalTimers[url] = nil
-        if self.live.isDirty(url) == true, let journal = self.live.recoveryJournal(for: url) {
-            self.recovery.write(journal)
+    private func writeRecord(of url: URL) -> Void {
+        self.recordTimers[url] = nil
+        if self.live.isDirty(url) == true, let journal = self.live.recoveryJournal(for: url), let document = self.live.session.documents[url] {
+            self.recovery.write(RecoveryRecord(journal, text: document.text.string))
         }
     }
 
@@ -395,7 +429,7 @@ internal final class NotesLibrary {
     }
 
     /// Writes the note when it has unsaved edits, only while the file is still at the version the edits started from; otherwise
-    /// the file's text is reported and becomes a conflict. Afterwards a clean note loses its journal, and a note without views
+    /// the file's text is reported and becomes a conflict. Afterwards a clean note loses its recovery record, and a note without views
     /// is closed.
     internal func save(_ url: URL) async -> Void {
         self.saveTimers[url]?.cancel()
@@ -437,12 +471,12 @@ internal final class NotesLibrary {
             return
         }
         if self.live.isDirty(url) == false {
-            self.journalTimers[url]?.cancel()
-            self.journalTimers[url] = nil
+            self.recordTimers[url]?.cancel()
+            self.recordTimers[url] = nil
             self.recovery.remove(for: url)
         }
         else {
-            self.writeJournal(of: url)
+            self.writeRecord(of: url)
         }
         let hasViews = self.live.session.views.values.contains { $0.document == url }
         if hasViews == false, self.live.isDirty(url) == false {
@@ -452,18 +486,11 @@ internal final class NotesLibrary {
 
     // MARK: - Recovery
 
-    /// Reopens every note of this folder that has a recovery journal, restoring its unsaved edits, and saves it. A journal that
-    /// no longer fits the file on disk is kept and tried again at the next start.
+    /// Saves the unsaved texts an earlier session left. A note whose file changed meanwhile stays open as a conflict; see `conflicts`.
     private func recover() async -> Void {
-        for journal in await self.recovery.journals() {
-            let url = journal.document.standardizedFileURL
-            guard self.live.fileKey(for: url) != nil, self.live.session.documents[url] == nil else {
-                continue
-            }
-            let content = await NoteFiles.load(url)
-            // A note with no copy on disk recovers from the base text its journal embeds; the empty text is never used.
-            let text = content.map(\.text) ?? ""
-            if (try? self.live.open(url, text: text, version: content?.version, recovering: journal)) != nil {
+        for url in self.unsettled.keys {
+            try? self.open(url, from: await NoteFiles.load(url))
+            if self.live.conflict(in: url) == nil {
                 await self.save(url)
             }
         }

@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import IntertextHost
 
-/// Persists the recovery journals of notes with unsaved edits, one JSON file per note named by the SHA-256 digest of its path.
+/// Persists the unsaved text of notes, one JSON file per note named by the SHA-256 digest of its path.
 ///
 /// Writes and removals run in order on a serial queue, off the main actor, so a removal after a save can never be overtaken by
 /// an older write.
@@ -14,17 +14,17 @@ internal final class RecoveryStore: Sendable {
         self.directory = directory
     }
 
-    /// The journal file of the note at `url`.
+    /// The record's file for the note at `url`.
     internal func fileURL(for url: URL) -> URL {
         let digest = SHA256.hash(data: Data(url.path(percentEncoded: false).utf8)).map { String(format: "%02x", $0) }.joined()
         return self.directory.appending(path: "\(digest).json", directoryHint: .notDirectory)
     }
 
-    internal func write(_ journal: RecoveryJournal) -> Void {
-        let file = self.fileURL(for: journal.document)
+    internal func write(_ record: RecoveryRecord) -> Void {
+        let file = self.fileURL(for: record.document)
         let directory = self.directory
-        // Encoding a journal of plain strings and integers cannot fail.
-        if let data = try? JSONEncoder().encode(journal) {
+        // Encoding plain strings cannot fail.
+        if let data = try? JSONEncoder().encode(record) {
             self.queue.async {
                 try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
                 try? data.write(to: file, options: .atomic)
@@ -39,17 +39,44 @@ internal final class RecoveryStore: Sendable {
         }
     }
 
-    /// Every journal that decodes, after all earlier writes and removals.
-    internal func journals() async -> [RecoveryJournal] {
+    /// Where files go that hold no text to restore, so they aren't tried again at every start.
+    internal var unreadableDirectory: URL {
+        return self.directory.appending(path: "Unreadable", directoryHint: .isDirectory)
+    }
+
+    /// Every record, after all earlier writes and removals. Files that can't be read as one are moved to ``unreadableDirectory``.
+    internal func records() async -> [RecoveryRecord] {
         let directory = self.directory
+        let unreadable = self.unreadableDirectory
         return await withCheckedContinuation { continuation in
             self.queue.async {
                 let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
-                let journals = files.filter { $0.pathExtension == "json" }.compactMap { file in
-                    return (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(RecoveryJournal.self, from: $0) }
+                var records: [RecoveryRecord] = []
+                for file in files where file.pathExtension == "json" {
+                    if let record = Self.record(in: file) {
+                        records.append(record)
+                    }
+                    else {
+                        try? FileManager.default.createDirectory(at: unreadable, withIntermediateDirectories: true)
+                        try? FileManager.default.moveItem(at: file, to: unreadable.appending(path: "\(UUID().uuidString)-\(file.lastPathComponent)"))
+                    }
                 }
-                continuation.resume(returning: journals)
+                continuation.resume(returning: records)
             }
         }
+    }
+
+    /// The record in `file`. Up to 0.11 these files held Intertext's journal, whose edits restore a text only on the one they started
+    /// from.
+    private static func record(in file: URL) -> RecoveryRecord? {
+        guard let data = try? Data(contentsOf: file) else {
+            return nil
+        }
+        if let record = try? JSONDecoder().decode(RecoveryRecord.self, from: data) {
+            return record
+        }
+        let journal = try? JSONDecoder().decode(RecoveryJournal.self, from: data)
+        let base = journal.flatMap { try? String(contentsOf: $0.document, encoding: .utf8) } ?? ""
+        return journal.flatMap { journal in journal.recoveredText(from: base).map { RecoveryRecord(journal, text: $0) } }
     }
 }

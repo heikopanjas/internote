@@ -27,7 +27,7 @@ struct NotesLibraryTests {
         return library
     }
 
-    func journalExists(for url: URL) -> Bool {
+    func recordExists(for url: URL) -> Bool {
         return FileManager.default.fileExists(atPath: RecoveryStore(directory: self.recovery.url).fileURL(for: url).path(percentEncoded: false))
     }
 
@@ -122,14 +122,14 @@ struct NotesLibraryTests {
 
     // MARK: - Editing and saving
 
-    @Test func autosaveWritesTheEditsAndDropsTheJournal() async throws {
+    @Test func autosaveWritesTheEditsAndDropsTheRecord() async throws {
         let url = try self.notes.write("a.org", Self.withID)
         let library = self.makeLibrary(saveDelay: .milliseconds(100))
         await library.scan()
         _ = try await self.edit(url, in: library, typing: "- [ ] Brot\n")
         #expect(library.live.isDirty(url) == true)
         #expect(await waitUntil { (try? self.notes.read("a.org")) == Self.withID + "- [ ] Brot\n" })
-        #expect(await waitUntil { library.live.isDirty(url) == false && self.journalExists(for: url) == false })
+        #expect(await waitUntil { library.live.isDirty(url) == false && self.recordExists(for: url) == false })
     }
 
     @Test func firstEditInsertsTheIDOnce() async throws {
@@ -436,7 +436,7 @@ struct NotesLibraryTests {
         await library.save(url)
         #expect(self.recorder.events.last == .conflict(url))
         #expect(try self.notes.read("a.org") == Self.withID + "theirs")
-        #expect(await waitUntil { self.journalExists(for: url) })
+        #expect(await waitUntil { self.recordExists(for: url) })
     }
 
     @Test func savingARemovedFileKeepsTheEditsThenWritesItAgain() async throws {
@@ -451,7 +451,7 @@ struct NotesLibraryTests {
         #expect(try self.notes.read("a.org") == Self.withID + "mine")
     }
 
-    @Test func failedWriteKeepsTheEditsAndTheJournal() async throws {
+    @Test func failedWriteKeepsTheEditsAndTheirRecord() async throws {
         let url = try self.notes.write("a.org", Self.withID)
         let library = self.makeLibrary()
         _ = try await self.edit(url, in: library, typing: "mine")
@@ -461,7 +461,7 @@ struct NotesLibraryTests {
         await library.save(url)
         #expect(library.live.isDirty(url) == true)
         #expect(try self.notes.read("a.org") == Self.withID)
-        #expect(await waitUntil { self.journalExists(for: url) })
+        #expect(await waitUntil { self.recordExists(for: url) })
     }
 
     @Test func diskTextEqualToTheEditsMarksTheNoteSaved() async throws {
@@ -496,11 +496,29 @@ struct NotesLibraryTests {
 
     // MARK: - Recovery
 
-    @Test func noteWithoutACopyOnDiskRecoversFromItsJournal() async throws {
-        let url = self.notes.url("new.org")
-        RecoveryStore(directory: self.recovery.url).write(RecoveryJournal(document: url, base: Self.withID, embeddingBase: true))
+    /// Another start of the app, with the notes and records the last one left.
+    func relaunch() async -> NotesLibrary {
         let library = self.makeLibrary()
         await library.start()
+        return library
+    }
+
+    /// Types into a note without saving and leaves only the recovery record, as a crash does.
+    func crash(editing url: URL, typing text: String) async throws {
+        let library = self.makeLibrary()
+        _ = try await self.edit(url, in: library, typing: text)
+        #expect(await waitUntil { self.recordExists(for: url) })
+    }
+
+    /// Reports the file's state on disk, as the folder watcher does.
+    func report(_ url: URL, to library: NotesLibrary) async {
+        await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+    }
+
+    @Test func aNoteWithoutAFileIsWrittenFromItsRecord() async throws {
+        let url = self.notes.url("new.org")
+        RecoveryStore(directory: self.recovery.url).write(RecoveryRecord(document: url, baseDigest: nil, text: Self.withID))
+        let library = await self.relaunch()
         #expect(try self.notes.read("new.org") == Self.withID)
         #expect(library.openNotes.isEmpty == true)
         await library.shutDown()
@@ -508,40 +526,93 @@ struct NotesLibraryTests {
 
     @Test func unsavedEditsSurviveACrash() async throws {
         let url = try self.notes.write("a.org", Self.withID)
-        let crashed = self.makeLibrary()
-        _ = try await self.edit(url, in: crashed, typing: "- [ ] Brot\n")
-        #expect(await waitUntil { self.journalExists(for: url) })
-
-        let library = self.makeLibrary()
-        await library.start()
+        try await self.crash(editing: url, typing: "- [ ] Brot\n")
+        let library = await self.relaunch()
         #expect(try self.notes.read("a.org") == Self.withID + "- [ ] Brot\n")
         #expect(library.openNotes.isEmpty == true)
-        #expect(await waitUntil { self.journalExists(for: url) == false })
+        #expect(await waitUntil { self.recordExists(for: url) == false })
         await library.shutDown()
     }
 
-    @Test func journalThatNoLongerFitsTheFileIsKept() async throws {
+    @Test func aRecordOfTheFilesOwnTextIsDropped() async throws {
         let url = try self.notes.write("a.org", Self.withID)
+        try await self.crash(editing: url, typing: "mine")
+        try self.notes.write("a.org", Self.withID + "mine")
+        let library = await self.relaunch()
+        #expect(library.openNotes.isEmpty == true)
+        #expect(await waitUntil { self.recordExists(for: url) == false })
+        await library.shutDown()
+    }
+
+    @Test func aReplacedFileSurvivesTheLaunchAndBecomesAConflict() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        // The file disappears while the note is open, so the record belongs to no file.
         let crashed = self.makeLibrary()
         _ = try await self.edit(url, in: crashed, typing: "mine")
-        #expect(await waitUntil { self.journalExists(for: url) })
-        try self.notes.write("a.org", Self.withID + "changed in Emacs")
+        try self.notes.remove("a.org")
+        await self.report(url, to: crashed)
+        _ = crashed.replace(0 ..< 0, with: "# x\n", in: url)
+        #expect(await waitUntil { (try? String(contentsOf: RecoveryStore(directory: self.recovery.url).fileURL(for: url), encoding: .utf8))?.contains("# x") == true })
+        try self.notes.write("a.org", "#+TITLE: Anderes\n")
 
-        let library = self.makeLibrary()
-        await library.start()
-        #expect(try self.notes.read("a.org") == Self.withID + "changed in Emacs")
+        let library = await self.relaunch()
+        #expect(try self.notes.read("a.org") == "#+TITLE: Anderes\n")
+        #expect(library.conflicts == [url])
+        #expect(self.recorder.events.contains(.conflict(url)) == true)
+        #expect(self.text(of: url, in: library) == "# x\n" + Self.withID + "mine")
+        #expect(self.recordExists(for: url) == true)
+        // Quitting without a decision keeps both texts for the next launch.
+        await library.shutDown()
+        #expect(try self.notes.read("a.org") == "#+TITLE: Anderes\n")
+        let again = await self.relaunch()
+        #expect(again.conflicts == [url])
+        #expect(self.text(of: url, in: again) == "# x\n" + Self.withID + "mine")
+        await again.shutDown()
+    }
+
+    @Test(arguments: [true, false])
+    func aConflictSurvivesQuittingAndCanBeSettledLater(keepingEdits: Bool) async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        let quit = self.makeLibrary()
+        _ = try await self.edit(url, in: quit, typing: "mine")
+        try self.notes.write("a.org", Self.withID + "theirs")
+        await quit.shutDown()
+
+        let library = await self.relaunch()
+        #expect(library.conflicts == [url])
+        #expect(try self.notes.read("a.org") == Self.withID + "theirs")
+        #expect(self.text(of: url, in: library) == Self.withID + "mine")
+        _ = await library.resolveConflict(in: url, keepingEdits: keepingEdits)
+        await library.save(url)
+        #expect(try self.notes.read("a.org") == Self.withID + (keepingEdits == true ? "mine" : "theirs"))
         #expect(library.openNotes.isEmpty == true)
-        #expect(self.journalExists(for: url) == true)
+        #expect(await waitUntil { self.recordExists(for: url) == false })
         await library.shutDown()
     }
 
-    @Test func journalOfAnotherFolderIsLeftAlone() async throws {
+    @Test func openingClosingAndEditingKeepAnUnsettledText() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        try await self.crash(editing: url, typing: "mine")
+        try self.notes.write("a.org", Self.withID + "changed in Emacs")
+        let library = await self.relaunch()
+        // The note opens with the unsaved text, not the file's, and closing it settles nothing.
+        await library.closeView(try await library.openView(on: url))
+        #expect(library.conflicts == [url])
+        #expect(self.recordExists(for: url) == true)
+        await library.closeView(try await self.edit(url, in: library, typing: "!"))
+        await library.shutDown()
+        #expect(try self.notes.read("a.org") == Self.withID + "changed in Emacs")
+        let again = await self.relaunch()
+        #expect(self.text(of: url, in: again) == Self.withID + "mine!")
+        await again.shutDown()
+    }
+
+    @Test func recordsOfAnotherFolderAreLeftAlone() async throws {
         let elsewhere = URL(filePath: "/tmp/elsewhere/a.org")
-        RecoveryStore(directory: self.recovery.url).write(RecoveryJournal(document: elsewhere, base: "x"))
-        let library = self.makeLibrary()
-        await library.start()
+        RecoveryStore(directory: self.recovery.url).write(RecoveryRecord(document: elsewhere, baseDigest: nil, text: "x"))
+        let library = await self.relaunch()
         #expect(library.openNotes.isEmpty == true)
-        #expect(self.journalExists(for: elsewhere) == true)
+        #expect(self.recordExists(for: elsewhere) == true)
         await library.shutDown()
     }
 }

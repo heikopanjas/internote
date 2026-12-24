@@ -342,6 +342,21 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    @Test func recoveredEditsThatNoLongerFitTheirFileOpenInATab() async throws {
+        let folder = try self.test.chooseNotesFolder()
+        try Data(Self.note.utf8).write(to: folder.appending(path: "a.org"))
+        let url = NoteFiles.canonical(folder).appending(path: "a.org")
+        RecoveryStore(directory: self.test.recovery.url).write(RecoveryRecord(document: url, baseDigest: "old", text: Self.note + "mine\n"))
+        let delegate = self.launch()
+        await delegate.libraryTask?.value
+        let editor = try #require(delegate.mainWindow.editor)
+        #expect(editor.url == url)
+        #expect(editor.banner.isHidden == false)
+        #expect(editor.textView.string == "mine\n")
+        #expect(try String(contentsOf: url, encoding: .utf8) == Self.note)
+        await self.finish(delegate)
+    }
+
     @Test func theWindowKeepsItsFrame() async throws {
         let saved = MainWindowController(reloadDelay: .milliseconds(1))
         saved.window.setFrame(NSRect(x: 120, y: 140, width: 900, height: 600), display: false)

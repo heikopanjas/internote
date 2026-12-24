@@ -186,6 +186,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             await library.start()
             let urls = reopened.paths.map { library.folder.appending(path: $0) }.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
             await self.mainWindow.tabs.restore(urls, active: reopened.active)
+            // Recovered edits that no longer fit their file wait for a decision, which the note's tab asks for.
+            for url in library.conflicts {
+                await self.mainWindow.tabs.open(url, inNewTab: true).value
+            }
             self.isRestoringTabs = false
             self.saveTabs()
             await indexer?.reconcile()
