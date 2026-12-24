@@ -45,6 +45,14 @@ struct MainMenuTests {
         #expect(try #require(self.item("Show Previous Tab")).keyEquivalentModifierMask == [.control, .shift])
     }
 
+    @Test func theSidebarOpensAndClosesWithCommandB() throws {
+        let item = try #require(self.item("Show Sidebar"))
+        #expect(item.keyEquivalent == "b")
+        #expect(item.keyEquivalentModifierMask == [.command])
+        #expect(item.action == #selector(MainWindowController.showOrHideSidebar(_:)))
+        #expect(item.target == nil)
+    }
+
     @Test func pasteAndMatchStyleUsesOptionShiftCommandV() throws {
         let item = try #require(self.item("Paste and Match Style"))
         #expect(item.keyEquivalentModifierMask == [.command, .option, .shift])

@@ -218,14 +218,26 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.editor?.toggleSource()
     }
 
-    /// Show Source needs a note, and reads Hide Source while the source shows.
+    /// Opens or closes the sidebar (⌘B). The split view controller isn't in the responder chain while the window itself has the
+    /// focus, so the menu item reaches it through here.
+    @objc internal func showOrHideSidebar(_ sender: Any?) -> Void {
+        self.split.toggleSidebar(sender)
+    }
+
+    /// Show Sidebar and Show Source read Hide while the sidebar or the source shows; Show Source needs a note.
     internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        guard menuItem.action == #selector(self.toggleSource(_:)) else {
-            return true
+        switch menuItem.action {
+            case #selector(self.showOrHideSidebar(_:)):
+                let isCollapsed = self.split.splitViewItems.first?.isCollapsed == true
+                menuItem.title = isCollapsed == true ? String(localized: "Show Sidebar") : String(localized: "Hide Sidebar")
+                return true
+            case #selector(self.toggleSource(_:)):
+                let isShowingSource = self.editor?.isShowingSource == true
+                menuItem.title = isShowingSource == true ? String(localized: "Hide Source") : String(localized: "Show Source")
+                return self.editor?.url != nil
+            default:
+                return true
         }
-        let isShowingSource = self.editor?.isShowingSource == true
-        menuItem.title = isShowingSource == true ? String(localized: "Hide Source") : String(localized: "Show Source")
-        return self.editor?.url != nil
     }
 
     @objc internal func newTab(_ sender: Any?) -> Void {

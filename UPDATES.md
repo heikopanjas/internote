@@ -4,6 +4,18 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.7.2, sidebar shortcut is command b 12:25)
+
+- show sidebar is on command b instead of control b, which was a typo in the request; control b moves the caret back one character again
+- no further version bump: 0.7.2 isn't committed yet
+
+### 2026-12-24 (v0.7.2, sidebar shortcut 12:23)
+
+- view, show sidebar (control b) opens and closes the sidebar, which only the title bar button did before; the item reads hide sidebar while the sidebar shows
+- the item goes to the window controller instead of straight to the split view controller, which isn't in the responder chain while the window itself has the focus
+- control b no longer moves the caret back one character in text, as macos and emacs do; the arrow key still does
+- version bump: 0.7.1 to 0.7.2 (patch - a small addition within the current app phase)
+
 ### 2026-12-24 (v0.7.1, light blue app icon 12:16)
 
 - the app icon is now interdict's own, the black calligraphic capital i, on light blue (#bedcf2) instead of eggshell white; it replaces the n from earlier today, which didn't look good

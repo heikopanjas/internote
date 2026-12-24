@@ -314,6 +314,20 @@ struct MainWindowControllerTests {
         fresh.drag(try click(1))
     }
 
+    @Test func theSidebarItemOpensAndClosesTheSidebarAndNamesWhatItDoes() async throws {
+        let controller = self.make()
+        let sidebarItem = try #require(controller.split.splitViewItems.first)
+        let item = NSMenuItem(title: "Show Sidebar", action: #selector(MainWindowController.showOrHideSidebar(_:)), keyEquivalent: "b")
+        #expect(controller.validateMenuItem(item) == true)
+        #expect(item.title == "Hide Sidebar")
+        controller.showOrHideSidebar(nil)
+        #expect(await waitUntil { sidebarItem.isCollapsed == true } == true)
+        #expect(controller.validateMenuItem(item) == true)
+        #expect(item.title == "Show Sidebar")
+        controller.showOrHideSidebar(nil)
+        #expect(await waitUntil { sidebarItem.isCollapsed == false } == true)
+    }
+
     @Test func showSourceNeedsANoteAndNamesWhatItDoes() async throws {
         let controller = self.make()
         let item = NSMenuItem(title: "Show Source", action: #selector(MainWindowController.toggleSource(_:)), keyEquivalent: ".")
