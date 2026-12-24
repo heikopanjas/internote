@@ -352,4 +352,17 @@ struct SidebarViewControllerTests {
         sidebar.onDelete("a.org", false)
         sidebar.onPutBack("a.org")
     }
+
+    @Test func underscoresInNamesShowAsSpaces() {
+        let counts = SidebarCounts(all: 1, contexts: [NameCount(name: "Garden_Work", count: 1)], tags: [NameCount(name: "non_vegan", count: 1), NameCount(name: "non-dairy", count: 1)])
+        let entries = SidebarNode.tree(SidebarContent(counts: counts)).dropFirst().flatMap(\.children)
+        let titles = entries.map { node -> String in
+            guard case .entry(_, let title, _, _) = node.kind else {
+                return ""
+            }
+            return title
+        }
+        #expect(titles == ["Garden Work", "non vegan", "non dairy"])
+        #expect(entries.first?.filter == .context("garden_work"))
+    }
 }

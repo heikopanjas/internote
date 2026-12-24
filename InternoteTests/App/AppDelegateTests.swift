@@ -173,7 +173,7 @@ struct AppDelegateTests {
 
     @Test func capturedNotesAreWrittenAndOffered() async throws {
         let (delegate, _) = try await self.launchWithNote()
-        let draft = CaptureDraft(text: "Einkauf\n- [ ] Milch", mentions: [Mention(kind: .tag, name: "einkauf"), Mention(kind: .context, name: "Haushalt")])
+        let draft = CaptureDraft(title: "Einkauf", text: "- [ ] Milch", mentions: [Mention(kind: .tag, name: "einkauf"), Mention(kind: .context, name: "Haushalt")])
         #expect(await delegate.capture.onSave(draft) == true)
         let folder = try #require(delegate.library?.folder)
         let name = NoteFileName(date: TestEnvironment.now, title: "Einkauf").name(attempt: 1)
@@ -186,6 +186,8 @@ struct AppDelegateTests {
         #expect(await delegate.mainWindow.tabs.mentionSuggestions() == suggestions)
         delegate.mainWindow.tabs.newTab()
         #expect(await delegate.mainWindow.editor?.mentionPicker.suggestions() == suggestions)
+        #expect(await delegate.mainWindow.editor?.titleView.mentionPicker.suggestions() == suggestions)
+        #expect(await delegate.capture.titleView.mentionPicker.suggestions() == suggestions)
         await self.finish(delegate)
     }
 

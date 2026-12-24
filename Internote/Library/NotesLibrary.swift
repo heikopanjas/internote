@@ -178,21 +178,31 @@ internal final class NotesLibrary {
         }
     }
 
-    // MARK: - Contexts and tags
+    // MARK: - Title, contexts, and tags
 
-    /// Adds a context or a tag to an open note's file tags, or takes it out. Returns whether that changed the note.
-    internal func setMention(_ mention: Mention, isOn: Bool, in url: URL) -> Bool {
+    /// Gives an open note this title. Returns the changes of the source; none when it has the title.
+    internal func setTitle(_ title: String, in url: URL) -> [DocumentChange] {
+        return self.editHeader(of: url) { NoteTitle.setting(title, in: $0) }
+    }
+
+    /// Adds a context or a tag to an open note's file tags, or takes it out. Returns the changes of the source.
+    internal func setMention(_ mention: Mention, isOn: Bool, in url: URL) -> [DocumentChange] {
+        return self.editHeader(of: url) { isOn == true ? NoteFileTags.adding(mention, to: $0) : NoteFileTags.removing(mention, from: $0) }
+    }
+
+    private func editHeader(of url: URL, _ edits: (String) -> [TextReplacement]) -> [DocumentChange] {
         let url = url.standardizedFileURL
-        let edits = { (source: String) in isOn == true ? NoteFileTags.adding(mention, to: source) : NoteFileTags.removing(mention, from: source) }
         guard let source = self.live.session.documents[url]?.text.string, edits(source).isEmpty == false else {
-            return false
+            return []
         }
-        _ = self.insertID(into: url)
-        if let document = self.live.session.documents[url] {
-            _ = try? self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])
+        var changes = self.insertID(into: url)
+        if let document = self.live.session.documents[url],
+            let edited = try? self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])
+        {
+            changes += edited
         }
         self.didEdit(url)
-        return true
+        return changes.filter { $0.document == url }
     }
 
     // MARK: - Trash

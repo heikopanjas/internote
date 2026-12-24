@@ -1,34 +1,27 @@
-/// What the capture panel holds: the text, whose first line with text is the title and the rest the body, and the contexts and
-/// tags typed in it, which left the text.
+import Foundation
+
+/// What the capture panel holds: the title, the text, and the contexts and tags typed in them, which left them.
 internal struct CaptureDraft: Equatable, Sendable {
-    internal var text: String
-    internal var mentions: [Mention]
+    internal let title: String
+    internal let body: String
+    internal let mentions: [Mention]
 
     /// Line and paragraph separators, which a text view inserts for Shift-Return, become newlines: org files break lines
     /// only with newlines. No-break spaces in list markup become spaces, so checkboxes typed with Option held count.
-    internal init(text: String = "", mentions: [Mention] = []) {
+    internal init(title: String = "", text: String = "", mentions: [Mention] = []) {
+        self.title = NoteTitle.normalized(title)
+        let lines = text.replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n")
+        self.body = lines.allSatisfy(\.isWhitespace) == true ? "" : ListMarkup.normalized(lines).trimmingCharacters(in: .newlines)
         self.mentions = mentions
-        self.text = ListMarkup.normalized(text.replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n"))
     }
 
     /// Whether there is nothing to save.
     internal var isEmpty: Bool {
-        return self.text.allSatisfy(\.isWhitespace)
+        return self.title.isEmpty == true && self.body.isEmpty == true
     }
 
-    internal var title: String {
-        return self.lines.title
-    }
-
-    internal var body: String {
-        return self.lines.body
-    }
-
-    private var lines: (title: String, body: String) {
-        let lines = self.text.split(separator: "\n", omittingEmptySubsequences: false)
-        let titleIndex = lines.firstIndex { $0.allSatisfy(\.isWhitespace) == false } ?? lines.endIndex
-        let title = titleIndex < lines.endIndex ? lines[titleIndex].trimmingCharacters(in: .whitespaces) : ""
-        let rest = lines[min(titleIndex + 1, lines.endIndex)...].joined(separator: "\n")
-        return (title, rest.trimmingCharacters(in: .newlines))
+    /// What the file is named after: the title, or without one the start of the text.
+    internal var name: String {
+        return self.title.isEmpty == true ? String(self.body.prefix { $0.isNewline == false }) : self.title
     }
 }

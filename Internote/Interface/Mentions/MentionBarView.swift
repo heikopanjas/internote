@@ -1,6 +1,6 @@
 import AppKit
 
-/// The panel above a note's text with its contexts and tags, in as many rows as they need; hidden without any.
+/// A note's contexts and tags below its title, in as many rows as they need; hidden without any.
 @MainActor
 internal final class MentionBarView: NSView {
     private static let spacing: CGFloat = 6
@@ -81,13 +81,5 @@ internal final class MentionBarView: NSView {
         }
         self.height = y + rowHeight + Self.padding
         self.invalidateIntrinsicContentSize()
-        self.needsDisplay = true
-    }
-
-    override internal func draw(_ dirtyRect: NSRect) {
-        NSColor.textBackgroundColor.setFill()
-        self.bounds.fill()
-        NSColor.separatorColor.setFill()
-        NSRect(x: 0, y: self.bounds.height - 1, width: self.bounds.width, height: 1).fill()
     }
 }

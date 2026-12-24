@@ -13,12 +13,15 @@ import Foundation
 /// - [ ] Milch
 /// ```
 ///
-/// The file tags are left out when there are none, as are the body and its blank line.
+/// The title and the file tags are left out when there are none, as are the body and its blank line.
 internal enum NoteTemplate {
     private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     internal static func text(id: String, created: Date, draft: CaptureDraft, calendar: Calendar = .current) -> String {
-        var lines = [":PROPERTIES:", ":ID:       \(id)", ":CREATED:  \(Self.timestamp(created, calendar: calendar))", ":END:", "#+TITLE: \(draft.title)"]
+        var lines = [":PROPERTIES:", ":ID:       \(id)", ":CREATED:  \(Self.timestamp(created, calendar: calendar))", ":END:"]
+        if draft.title.isEmpty == false {
+            lines.append("#+TITLE: \(draft.title)")
+        }
         if draft.mentions.isEmpty == false {
             lines.append("#+FILETAGS: \(NoteFileTags.value(draft.mentions))")
         }

@@ -10,18 +10,22 @@ extension NoteRecord {
     /// `TODO` or `DONE` headings become todos. `:CREATED:` gives the creation date, else the file's.
     internal init(path: String, document: Document, dates: NoteFileDates, diskVersion: String) {
         let fields = document.metadata.fields
-        let body = document.plainText
-        let headings = Self.headings(in: document.blocks)
         let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
-        let candidates = [fields["title"], headings.first?.title.plainText, body.split(separator: "\n", maxSplits: 1).first.map(String.init)]
-        let title = candidates.lazy.compactMap(Self.trimmed).first
         let mentions = document.metadata.tags.map { Mention(orgTag: $0) } + Self.sourceMentions(in: document)
         let names = { (kind: Mention.Kind) in Mention.unique(mentions.filter { $0.kind == kind }.map(\.name)) }
         self.init(
-            path: path, id: document.id, title: title ?? fileName, contexts: names(.context),
+            path: path, id: document.id, title: Self.title(of: document, fileName: fileName), contexts: names(.context),
             created: fields["created"].flatMap { OrgTimestamp.date(from: $0) } ?? dates.created, modified: dates.modified,
             diskVersion: diskVersion, tags: names(.tag),
-            todos: Self.todos(in: document.blocks), body: body)
+            todos: Self.todos(in: document.blocks), body: document.plainText)
+    }
+
+    /// The title the lists and tabs show: `#+TITLE:`, else the first heading's text, else the first line, else the file name.
+    internal static func title(of document: Document, fileName: String) -> String {
+        if let title = Self.trimmed(document.metadata.fields["title"]) ?? Self.trimmed(Self.headings(in: document.blocks).first?.title.plainText) {
+            return title
+        }
+        return document.plainText.split(separator: "\n").lazy.compactMap { Self.trimmed(String($0)) }.first ?? fileName
     }
 
     /// The contexts and tags only the source sets: `#+CATEGORY:`, a context, and the tags of the headings.

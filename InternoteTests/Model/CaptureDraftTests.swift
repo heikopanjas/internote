@@ -3,35 +3,33 @@ import Testing
 @testable import Internote
 
 struct CaptureDraftTests {
-    @Test func firstLineWithTextIsTheTitle() {
-        let draft = CaptureDraft(text: "\n  Wochenendeinkauf  \n\n- [ ] Milch\n- [X] Brot\n\n")
-        #expect(draft.title == "Wochenendeinkauf")
+    @Test func theTitleIsOneTrimmedLineAndTheTextStaysWhole() {
+        let draft = CaptureDraft(title: "  Wochenendeinkauf\u{2028}Samstag ", text: "\n- [ ] Milch\n- [X] Brot\n\n")
+        #expect(draft.title == "Wochenendeinkauf Samstag")
         #expect(draft.body == "- [ ] Milch\n- [X] Brot")
+        #expect(draft.name == draft.title)
         #expect(draft.isEmpty == false)
     }
 
     @Test func lineSeparatorsFromShiftReturnBecomeNewlines() {
-        let draft = CaptureDraft(text: "Titel\u{2028}\u{2028}Text\u{2029}mehr")
-        #expect(draft.title == "Titel")
-        #expect(draft.body == "Text\nmehr")
+        #expect(CaptureDraft(text: "Text\u{2028}\u{2028}Text\u{2029}mehr").body == "Text\n\nText\nmehr")
     }
 
     @Test func checkboxesTypedWithOptionHeldAreCheckboxes() {
-        let draft = CaptureDraft(text: "Einkauf\n- [ ]\u{00A0}Milch")
-        #expect(draft.body == "- [ ] Milch")
+        #expect(CaptureDraft(text: "- [ ]\u{00A0}Milch").body == "- [ ] Milch")
     }
 
-    @Test func singleLineHasNoBody() {
-        let draft = CaptureDraft(text: "Only a title")
-        #expect(draft.title == "Only a title")
-        #expect(draft.body == "")
-    }
-
-    @Test func blankTextIsEmpty() {
-        let draft = CaptureDraft(text: " \n\t\n")
-        #expect(draft.isEmpty == true)
+    @Test func withoutATitleTheFileIsNamedAfterTheFirstLine() {
+        let draft = CaptureDraft(text: "Nur Text\nmehr")
         #expect(draft.title == "")
-        #expect(draft.body == "")
+        #expect(draft.body == "Nur Text\nmehr")
+        #expect(draft.name == "Nur Text")
+        #expect(CaptureDraft(title: "Nur ein Titel").body == "")
+        #expect(CaptureDraft(title: "Nur ein Titel").isEmpty == false)
+    }
+
+    @Test func blankDraftsAreEmpty() {
+        #expect(CaptureDraft(title: " ", text: " \n\t\n").isEmpty == true)
         #expect(CaptureDraft().isEmpty == true)
     }
 }

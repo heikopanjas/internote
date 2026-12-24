@@ -57,6 +57,8 @@ struct MentionPickerTests {
     @Test func typingTheSignOffersTheNames() async {
         await self.type("Milch @")
         #expect(self.picker.rows == [.existing("Büro"), .existing("Garden_Work"), .existing("Home")])
+        // The list shows names with spaces.
+        #expect((self.picker.tableView(self.picker.panel.tableView, viewFor: nil, row: 1) as? MentionCellView)?.textField?.stringValue == "Garden Work")
         #expect(self.picker.panel.isShown == true)
         #expect(self.picker.panel.parent === self.window)
         #expect(self.picker.panel.canBecomeKey == false)

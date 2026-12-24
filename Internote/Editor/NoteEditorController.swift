@@ -20,8 +20,23 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal let banner = ConflictBannerView()
     /// Offers contexts and tags after `@` and `#`; off while the source shows.
     internal let mentionPicker: MentionPicker
-    /// The note's contexts and tags above the text; hidden while the source shows, which has them itself.
-    internal let mentionBar = MentionBarView(inset: 29)
+    /// The note's title, contexts, and tags above the text; hidden while the source shows, which has them itself.
+    internal let header: NoteHeaderView
+    /// The names both pickers offer, the text's and the title's.
+    internal var suggestions: () async -> MentionSuggestions = { MentionSuggestions() } {
+        didSet {
+            self.mentionPicker.suggestions = self.suggestions
+            self.titleView.mentionPicker.suggestions = self.suggestions
+        }
+    }
+    internal var titleView: NoteTitleView {
+        return self.header.titleView
+    }
+    internal var mentionBar: MentionBarView {
+        return self.header.mentionBar
+    }
+    /// Called after the title was edited.
+    internal var onTitleChange: () -> Void = {}
     internal let placeholder = NSTextField(labelWithString: String(localized: "No Note Selected"))
     /// The library the notes live in; set by the app when a notes folder opens.
     internal weak var library: NotesLibrary?
@@ -58,14 +73,24 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let theme = NotesTheme.make(from: settings)
         self.transclusions = transclusions
         self.mentionPicker = MentionPicker(textView: self.textView)
+        self.header = NoteHeaderView(inset: 29, body: self.textView)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: transclusions)
         self.styler = NoteStyler(theme: theme)
         super.init(nibName: nil, bundle: nil)
-        self.mentionPicker.isEnabled = { [weak self] in
-            return self?.isShowingSource == false
+        self.titleView.apply(settings)
+        self.titleView.sharedUndoManager = { [weak self] in
+            return self?.noteUndoManager
         }
-        self.mentionPicker.onTake = { [weak self] mention in
-            self?.set(mention, isOn: true)
+        self.titleView.onChange = { [weak self] title in
+            self?.set(title: title)
+        }
+        for picker in [self.mentionPicker, self.titleView.mentionPicker] {
+            picker.isEnabled = { [weak self] in
+                return self?.isShowingSource == false
+            }
+            picker.onTake = { [weak self] mention in
+                self?.set(mention, isOn: true)
+            }
         }
         self.mentionBar.onRemove = { [weak self] mention in
             self?.set(mention, isOn: false)
@@ -100,7 +125,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.banner.onResolve = { [weak self] keepingEdits in
             self?.resolveConflict(keepingEdits: keepingEdits)
         }
-        let stack = NSStackView(views: [self.banner, self.mentionBar, scrollView])
+        let stack = NSStackView(views: [self.banner, self.header, scrollView])
         stack.orientation = .vertical
         stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -115,7 +140,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             stack.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor),
             self.banner.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            self.mentionBar.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            self.header.widthAnchor.constraint(equalTo: stack.widthAnchor),
             self.placeholder.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             self.placeholder.centerYAnchor.constraint(equalTo: view.centerYAnchor)
         ])
@@ -153,7 +178,6 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         self.url = url.standardizedFileURL
         self.sessionView = view
-        self.noteUndoManager = UndoManager()
         self.isShowingSource = false
         let source = document.text.string
         let shown = self.shown(source)
@@ -162,6 +186,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             self.textView.textStorage?.setAttributedString(NSAttributedString(string: shown.text))
         }
         self.restyleAll()
+        self.noteUndoManager = UndoManager()
         self.textView.isEditable = true
         self.placeholder.isHidden = true
         self.banner.isHidden = library.live.conflict(in: url) == nil
@@ -170,7 +195,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     }
 
     private func close() async -> Void {
-        self.mentionPicker.finish()
+        self.finishMentions()
         let library = self.library
         let view = self.sessionView
         self.showEmpty()
@@ -182,6 +207,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     private func showEmpty() -> Void {
         _ = self.view
         self.mentionPicker.close()
+        self.titleView.mentionPicker.close()
         self.url = nil
         self.sessionView = nil
         self.snapshot = nil
@@ -196,15 +222,16 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.textView.isEditable = false
         self.banner.isHidden = true
         self.placeholder.isHidden = false
-        self.updateMentionBar()
+        self.updateHeader()
     }
 
-    /// The note's title for its tab: its `#+TITLE:`, else its file name; nil without a note.
+    /// The note's title for its tab, as the sidebar shows it, or the file name until the note is read; nil without a note.
     internal var noteTitle: String? {
         guard let url = self.requestedURL else {
             return nil
         }
-        return self.snapshot?.content.metadata.fields["title"] ?? url.deletingPathExtension().lastPathComponent
+        let fileName = url.deletingPathExtension().lastPathComponent
+        return self.snapshot.map { NoteRecord.title(of: $0.content, fileName: fileName) } ?? fileName
     }
 
     /// The text the editor shows of a source, and where it starts in the source: the body, or the whole source while it
@@ -217,7 +244,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     /// Switches between the note and its whole source, header included, keeping the caret at the same place in the source
     /// where the other view shows it. The text is replaced, so the undo history starts over.
     internal func toggleSource() -> Void {
-        self.mentionPicker.finish()
+        self.finishMentions()
         guard let url = self.url, let document = self.library?.live.session.documents[url], let storage = self.textView.textStorage else {
             return
         }
@@ -226,11 +253,11 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let source = document.text.string
         let shown = self.shown(source)
         self.bodyStart = shown.bodyStart
-        self.noteUndoManager.removeAllActions()
         self.following {
             storage.setAttributedString(NSAttributedString(string: shown.text))
         }
         self.restyleAll()
+        self.noteUndoManager.removeAllActions()
         let before = String(decoding: source.utf8.dropFirst(shown.bodyStart).prefix(max(caret - shown.bodyStart, 0)), as: UTF8.self)
         self.textView.setSelectedRange(NSRange(location: before.utf16.count, length: 0))
         self.textView.scrollRangeToVisible(self.textView.selectedRange())
@@ -249,31 +276,79 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let theme = NotesTheme.make(from: settings)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: self.transclusions)
         self.styler = NoteStyler(theme: theme)
+        self.titleView.apply(settings)
         self.restyleAll()
     }
 
-    // MARK: - Contexts and tags
+    // MARK: - Title, contexts, and tags
 
-    /// Lists the note's contexts and tags above the text.
-    private func updateMentionBar() -> Void {
+    /// Shows the note's title, contexts, and tags above the text, or hides them with the focus going to the text.
+    private func updateHeader() -> Void {
         guard self.isShowingSource == false, let url = self.url, let document = self.library?.live.session.documents[url], let content = self.snapshot?.content else {
-            self.mentionBar.show([])
+            if self.titleView.isFocused == true {
+                self.view.window?.makeFirstResponder(self.textView)
+            }
+            self.header.show([])
+            self.header.isHidden = true
             return
         }
+        self.header.isHidden = false
+        self.titleView.show(NoteTitle.normalized(content.metadata.fields["title"] ?? ""))
         let fileTags = NoteFileTags.mentions(in: document.text.string).map { ShownMention(mention: $0, isRemovable: true) }
-        self.mentionBar.show(ShownMention.unique(fileTags + NoteRecord.sourceMentions(in: content).map { ShownMention(mention: $0, isRemovable: false) }))
+        self.header.show(ShownMention.unique(fileTags + NoteRecord.sourceMentions(in: content).map { ShownMention(mention: $0, isRemovable: false) }))
+    }
+
+    /// Takes names that are still being typed out of the text and the title.
+    private func finishMentions() -> Void {
+        self.mentionPicker.finish()
+        self.titleView.mentionPicker.finish()
+    }
+
+    /// Writes the title into the note. The title's text view has the edit in the undo history, and undoing it comes here too.
+    /// The source has the title itself, so the hidden one is out of date while it shows.
+    private func set(title: String) -> Void {
+        if self.isShowingSource == false, self.editHeader({ $0.setTitle(title, in: $1) }) == true {
+            self.onTitleChange()
+        }
+    }
+
+    /// Changes the note's header through the library. The text doesn't show it, so only the presentation is updated and the
+    /// text keeps its styling, unless the text didn't show the latest source or the edit moved the line where it starts.
+    /// Returns whether anything changed.
+    private func editHeader(_ edit: (NotesLibrary, URL) -> [DocumentChange]) -> Bool {
+        guard let url = self.url, let library = self.library else {
+            return false
+        }
+        let isCurrent = library.live.session.documents[url]?.revision == self.revision
+        let changes = edit(library, url)
+        guard changes.isEmpty == false else {
+            return false
+        }
+        if isCurrent == true, self.isShowingSource == false, let document = library.live.session.documents[url], let snapshot = self.snapshot, var tracker = self.tracker {
+            let shown = self.shown(document.text.string)
+            if shown.text == self.textView.string {
+                let updated = self.analyzer.update(snapshot, to: document, through: changes.map(\.replacements))
+                tracker.sourceChanged(to: document.revision)
+                _ = tracker.offer(updated)
+                self.snapshot = updated
+                self.tracker = tracker
+                self.revision = document.revision
+                self.bodyStart = shown.bodyStart
+                self.updateHeader()
+            }
+        }
+        self.followSource()
+        return true
     }
 
     /// Adds a context or a tag to the note's file tags, or takes it out. The text stays the same, so its undo history does too,
     /// and the change is part of it.
     internal func set(_ mention: Mention, isOn: Bool) -> Void {
-        guard let url = self.url, self.library?.setMention(mention, isOn: isOn, in: url) == true else {
-            return
+        if self.editHeader({ $0.setMention(mention, isOn: isOn, in: $1) }) == true {
+            self.noteUndoManager.registerUndo(withTarget: self) { editor in
+                editor.set(mention, isOn: isOn == false)
+            }
         }
-        self.noteUndoManager.registerUndo(withTarget: self) { editor in
-            editor.set(mention, isOn: isOn == false)
-        }
-        self.followSource()
     }
 
     /// Follows the library: a reload or any other change to the open note's source, such as a ticked checkbox, shows in the
@@ -346,7 +421,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     private func restyled(_ storage: NSTextStorage) -> Void {
         self.revealedRange = nil
         self.revealMarkers()
-        self.updateMentionBar()
+        self.updateHeader()
         if self.textView.hasMarkedText() == true, let marked = self.textView.markedTextAttributes {
             storage.addAttributes(marked, range: NSIntersectionRange(self.textView.markedRange(), NSRange(location: 0, length: storage.length)))
         }
@@ -536,11 +611,13 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     }
 
     internal func textDidEndEditing(_ notification: Notification) {
+        // The next edit in the shared history may be the title's.
+        self.textView.breakUndoCoalescing()
         self.mentionPicker.leave()
     }
 
     internal func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        return self.mentionPicker.handle(commandSelector)
+        return self.mentionPicker.handle(commandSelector) == true || self.titleView.handleInBody(commandSelector) == true
     }
 
     internal func undoManager(for view: NSTextView) -> UndoManager? {

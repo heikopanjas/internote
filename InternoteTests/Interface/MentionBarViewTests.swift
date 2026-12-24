@@ -46,6 +46,12 @@ struct MentionBarViewTests {
         #expect(bar.chips[1].toolTip == "Set in the note’s source")
         bar.chips[0].removeButton.performClick(nil)
         #expect(removed == [home.mention])
+        // An underscore shows as a space; the name itself keeps it.
+        bar.show([ShownMention(mention: Mention(kind: .tag, name: "non_vegan"), isRemovable: true)])
+        #expect(bar.chips[0].label.stringValue == "non vegan")
+        #expect(bar.chips[0].removeButton.image?.accessibilityDescription == "Remove non vegan")
+        bar.chips[0].removeButton.performClick(nil)
+        #expect(removed.last?.name == "non_vegan")
         #expect(MentionChipView(coder: NSCoder()) == nil)
     }
 

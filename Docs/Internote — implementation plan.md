@@ -262,8 +262,8 @@ Acceptance: deleting the database and relaunching rebuilds the same rows; search
 ### B4: Capture panel
 
 - [ ] An `NSPanel` subclass with `.nonactivatingPanel`, `canBecomeKey` true, level `.floating`, collection behavior `.canJoinAllSpaces` and `.fullScreenAuxiliary`, 1120 × 640 points (doubled 2026-12-24), centered on the screen under the pointer. Because it does not activate the app, focus returns to the previous app when it closes
-- [x] A text view that looks like the editor, with the Typography settings, or after ⌘. the Source settings (changed 2026-12-24): the first line becomes the title, the rest the body
-- [x] Contexts and tags typed in the text with `@` and `#`, with a list of existing names under the caret, and listed above it, as in the editor (changed 2026-12-24, replacing a combo box and a token field)
+- [x] A text view that looks like the editor, with the Typography settings, or after ⌘. the Source settings (changed 2026-12-24), and above it the title in a field of its own, as in the editor
+- [x] Contexts and tags typed in the text with `@` and `#`, with a list of existing names under the caret, and listed below the title, as in the editor (changed 2026-12-24, replacing a combo box and a token field)
 - [ ] ⌘L turns the current line into ` - [ ]  ` or back into plain text
 - [ ] ⌘↩ saves: `NoteTemplate` builds the file shown in “Note file format”, `NoteFileName` names it (a `-2`, `-3` suffix on a clash), the file is written atomically and reported with `fileChanged`, and the panel closes
 - [ ] Esc hides the panel and keeps the draft until the next open; a save clears it

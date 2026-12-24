@@ -91,7 +91,10 @@ internal final class NoteTabsController: NSViewController {
         editor.onOpenLink = { [weak self] destination in
             self?.onOpenLink(destination)
         }
-        editor.mentionPicker.suggestions = self.mentionSuggestions
+        editor.suggestions = self.mentionSuggestions
+        editor.onTitleChange = { [weak self] in
+            self?.refresh()
+        }
         return editor
     }
 

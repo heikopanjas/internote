@@ -21,7 +21,7 @@ struct EditorMentionTests {
         self.editor.library = self.library
         self.window.isReleasedWhenClosed = false
         self.window.contentViewController = self.editor
-        self.editor.mentionPicker.suggestions = { MentionSuggestions(contexts: ["Büro"], tags: ["kauf"]) }
+        self.editor.suggestions = { MentionSuggestions(contexts: ["Büro"], tags: ["kauf"]) }
     }
 
     /// Opens a note with the caret at `|`.
@@ -161,7 +161,7 @@ struct EditorMentionTests {
         #expect(self.editor.revision == revision)
         await self.editor.show(nil).value
         self.editor.set(Mention(kind: .tag, name: "x"), isOn: true)
-        #expect(self.library.setMention(Mention(kind: .tag, name: "x"), isOn: true, in: url) == false)
+        #expect(self.library.setMention(Mention(kind: .tag, name: "x"), isOn: true, in: url).isEmpty == true)
         self.window.orderOut(nil)
     }
 }

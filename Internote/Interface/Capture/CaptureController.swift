@@ -1,7 +1,7 @@
 import AppKit
 
-/// Runs the capture panel: the note's text, whose first line is the title. As in the editor, `@` offers contexts and `#` tags,
-/// which go to the panel above the text.
+/// Runs the capture panel: the note's title and text. As in the editor, the title has a place of its own above the text, and `@`
+/// offers contexts and `#` tags, which go below the title.
 ///
 /// The text looks like a note in the editor, with the Typography settings, or, after ⌘., like a note's source, with the Source
 /// settings. Escape hides the panel and keeps the draft for the next open; a save clears it.
@@ -17,8 +17,21 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal let textView = NSTextView(usingTextLayoutManager: true)
     /// Offers contexts and tags after `@` and `#`; off while the source shows.
     internal let mentionPicker: MentionPicker
-    /// The draft's contexts and tags above the text.
-    internal let mentionBar = MentionBarView(inset: 13)
+    /// The draft's title, contexts, and tags above the text.
+    internal let header: NoteHeaderView
+    /// The names both pickers offer, the text's and the title's.
+    internal var suggestions: () async -> MentionSuggestions = { MentionSuggestions() } {
+        didSet {
+            self.mentionPicker.suggestions = self.suggestions
+            self.titleView.mentionPicker.suggestions = self.suggestions
+        }
+    }
+    internal var titleView: NoteTitleView {
+        return self.header.titleView
+    }
+    internal var mentionBar: MentionBarView {
+        return self.header.mentionBar
+    }
     internal private(set) var mentions: [Mention] = []
     internal let statusLabel = NSTextField(labelWithString: "")
     /// The keyboard shortcuts, above or below the text, or not shown.
@@ -43,14 +56,22 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.screens = screens
         self.styler = NoteStyler(theme: NotesTheme.make(from: settings))
         self.mentionPicker = MentionPicker(textView: self.textView)
+        self.header = NoteHeaderView(inset: 13, body: self.textView)
         super.init()
         self.configure()
         self.restyle()
-        self.mentionPicker.isEnabled = { [weak self] in
-            return self?.panel.isShowingSource == false
+        self.titleView.apply(settings)
+        self.titleView.onCancel = { [weak self] in
+            self?.cancel()
+            return true
         }
-        self.mentionPicker.onTake = { [weak self] mention in
-            self?.set(mention, isOn: true)
+        for picker in [self.mentionPicker, self.titleView.mentionPicker] {
+            picker.isEnabled = { [weak self] in
+                return self?.panel.isShowingSource == false
+            }
+            picker.onTake = { [weak self] mention in
+                self?.set(mention, isOn: true)
+            }
         }
         self.mentionBar.onRemove = { [weak self] mention in
             self?.set(mention, isOn: false)
@@ -71,7 +92,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// The panel's current content.
     internal var draft: CaptureDraft {
-        return CaptureDraft(text: self.textView.string, mentions: self.mentions)
+        return CaptureDraft(title: self.titleView.title, text: self.textView.string, mentions: self.mentions)
     }
 
     /// Where the panel opens: centered on the visible frame, as large as `CapturePanel.size` allows.
@@ -83,7 +104,8 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     // MARK: - Showing
 
-    /// Opens the panel on the screen under the pointer with the draft as it was left, without activating the app.
+    /// Opens the panel on the screen under the pointer with the draft as it was left, without activating the app. A new draft
+    /// starts with its title.
     internal func show() -> Void {
         self.showStatus("")
         if let visibleFrame = self.screens.visibleFrameUnderPointer() {
@@ -91,7 +113,9 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         }
         self.panel.orderFrontRegardless()
         self.panel.makeKey()
-        self.panel.makeFirstResponder(self.textView)
+        if self.panel.firstResponder !== self.textView {
+            self.panel.makeFirstResponder(self.titleView.textView)
+        }
     }
 
     // MARK: - Commands
@@ -99,7 +123,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     /// Writes the draft as a new note, then clears and hides the panel. An empty draft, or one already being saved, is left
     /// alone; a failed save keeps the panel open with a note.
     internal func save() -> Void {
-        self.mentionPicker.finish()
+        self.finishMentions()
         let draft = self.draft
         guard draft.isEmpty == false, self.isSaving == false else {
             return
@@ -109,10 +133,12 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             let saved = await self.onSave(draft)
             self.isSaving = false
             if saved == true {
+                self.titleView.show("")
                 self.textView.string = ""
                 self.mentions = []
-                self.textView.undoManager?.removeAllActions(withTarget: self)
-                self.mentionBar.show([])
+                self.header.show([])
+                self.textView.undoManager?.removeAllActions()
+                self.panel.makeFirstResponder(self.titleView.textView)
                 self.panel.isShowingSource = false
                 self.restyle()
                 self.panel.orderOut(nil)
@@ -125,12 +151,19 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// Hides the panel and keeps the draft.
     internal func cancel() -> Void {
-        self.mentionPicker.finish()
+        self.finishMentions()
         self.panel.orderOut(nil)
+    }
+
+    /// Takes names that are still being typed out of the text and the title.
+    private func finishMentions() -> Void {
+        self.mentionPicker.finish()
+        self.titleView.mentionPicker.finish()
     }
 
     /// Turns the line with the caret into a checklist item, or a checklist item back into plain text.
     internal func toggleChecklist() -> Void {
+        self.panel.makeFirstResponder(self.textView)
         let text = self.textView.string as NSString
         let selection = self.textView.selectedRange()
         let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
@@ -146,7 +179,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     /// Switches between the text as a note and as its source. A draft has no header yet, so only the look changes; the text,
     /// the caret, and the undo history stay.
     internal func toggleSource() -> Void {
-        self.mentionPicker.finish()
+        self.finishMentions()
         self.panel.isShowingSource.toggle()
         self.restyle()
         self.updateTypingAttributes()
@@ -158,7 +191,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             return
         }
         self.mentions = isOn == true ? self.mentions + [mention] : self.mentions.filter { $0.isSame(as: mention) == false }
-        self.mentionBar.show(ShownMention.unique(self.mentions.map { ShownMention(mention: $0, isRemovable: true) }))
+        self.header.show(ShownMention.unique(self.mentions.map { ShownMention(mention: $0, isRemovable: true) }))
         self.textView.undoManager?.registerUndo(withTarget: self) { controller in
             controller.set(mention, isOn: isOn == false)
         }
@@ -176,6 +209,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     /// Follows the Typography settings.
     internal func apply(_ settings: TypographySettings) -> Void {
         self.styler = NoteStyler(theme: NotesTheme.make(from: settings))
+        self.titleView.apply(settings)
         self.restyle()
         self.updateTypingAttributes()
     }
@@ -224,6 +258,8 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     }
 
     internal func textDidEndEditing(_ notification: Notification) {
+        // The next edit in the shared history may be the title's.
+        self.textView.breakUndoCoalescing()
         self.mentionPicker.leave()
     }
 
@@ -245,7 +281,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// The picker takes its commands first; then Escape cancels instead of completing words.
     internal func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        if self.mentionPicker.handle(commandSelector) == true {
+        if self.mentionPicker.handle(commandSelector) == true || self.titleView.handleInBody(commandSelector) == true {
             return true
         }
         guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else {
@@ -279,7 +315,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             row.addArrangedSubview(label)
             row.edgeInsets = NSEdgeInsets(top: Self.rowPadding, left: Self.margin, bottom: Self.rowPadding, right: Self.margin)
         }
-        self.stack.setViews([self.mentionBar, scrollView, self.statusRow], in: .leading)
+        self.stack.setViews([self.header, scrollView, self.statusRow], in: .leading)
         self.stack.orientation = .vertical
         self.stack.alignment = .leading
         self.stack.spacing = 0
@@ -291,7 +327,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             self.stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             self.stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             self.stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            self.mentionBar.widthAnchor.constraint(equalTo: self.stack.widthAnchor),
+            self.header.widthAnchor.constraint(equalTo: self.stack.widthAnchor),
             scrollView.widthAnchor.constraint(equalTo: self.stack.widthAnchor)
         ])
         self.panel.contentView = content

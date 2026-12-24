@@ -17,7 +17,7 @@ struct CaptureControllerTests {
         controller.show()
         #expect(controller.panel.isVisible == true)
         #expect(controller.panel.frame == NSRect(x: 40, y: 130, width: 1120, height: 640))
-        #expect(controller.panel.firstResponder === controller.textView)
+        #expect(controller.panel.firstResponder === controller.titleView.textView)
         #expect(controller.textView.textLayoutManager != nil)
     }
 
@@ -33,10 +33,61 @@ struct CaptureControllerTests {
         #expect(CaptureController.frame(in: NSRect(x: 10, y: 20, width: 400, height: 200)) == NSRect(x: 10, y: 20, width: 400, height: 200))
     }
 
-    @Test func draftReadsTheText() {
+    @Test func draftReadsTheTitleAndTheText() {
         let controller = self.make()
-        controller.textView.string = "Einkauf\n- [ ] Milch"
-        #expect(controller.draft.title == "Einkauf")
+        controller.titleView.show("Einkauf")
+        controller.textView.string = "- [ ] Milch"
+        #expect(controller.draft == CaptureDraft(title: "Einkauf", text: "- [ ] Milch"))
+    }
+
+    @Test func theTitleLeadsToTheTextAndTheFocusIsKept() throws {
+        let controller = self.make()
+        defer { controller.panel.orderOut(nil) }
+        controller.show()
+        let title = controller.titleView.textView
+        title.insertText("Einkauf", replacementRange: NSRange(location: NSNotFound, length: 0))
+        title.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(controller.panel.firstResponder === controller.textView)
+        #expect(controller.draft == CaptureDraft(title: "Einkauf"))
+        self.type("Milch", in: controller)
+        // Title and text share the panel's undo history.
+        #expect(title.undoManager === controller.textView.undoManager)
+        // Reopening goes on where the draft was left.
+        controller.cancel()
+        controller.show()
+        #expect(controller.panel.firstResponder === controller.textView)
+        #expect(controller.draft == CaptureDraft(title: "Einkauf", text: "Milch"))
+        controller.textView.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
+        #expect(controller.panel.firstResponder === title)
+        // The checklist is the text's.
+        controller.toggleChecklist()
+        #expect(controller.panel.firstResponder === controller.textView)
+        #expect(controller.textView.string == "- [ ] Milch")
+        #expect(controller.titleView.title == "Einkauf")
+        // Escape in the title closes the panel.
+        controller.panel.makeFirstResponder(title)
+        title.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        #expect(controller.panel.isVisible == false)
+    }
+
+    @Test func namesTypedInTheTitleGoToTheBar() async {
+        let controller = self.make()
+        defer { controller.panel.orderOut(nil) }
+        var saved: [CaptureDraft] = []
+        controller.onSave = { draft in
+            saved.append(draft)
+            return true
+        }
+        controller.show()
+        for character in "Milch @home" {
+            controller.titleView.textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+        controller.save()
+        await controller.saveTask?.value
+        #expect(saved == [CaptureDraft(title: "Milch", mentions: [Mention(kind: .context, name: "home")])])
+        #expect(controller.draft.isEmpty == true)
+        #expect(controller.textView.undoManager?.canUndo == false)
+        #expect(controller.panel.firstResponder === controller.titleView.textView)
     }
 
     @Test func savingWritesClearsAndHides() async {
@@ -47,11 +98,13 @@ struct CaptureControllerTests {
             return true
         }
         controller.show()
-        controller.textView.string = "Einkauf"
+        controller.titleView.show("Einkauf")
+        controller.textView.string = "Milch"
         controller.panel.onSave()
         await controller.saveTask?.value
         #expect(saved.map(\.title) == ["Einkauf"])
         #expect(controller.textView.string == "")
+        #expect(controller.titleView.title == "")
         #expect(controller.panel.isVisible == false)
     }
 
@@ -67,15 +120,18 @@ struct CaptureControllerTests {
         }
         let bottom = frames()
         #expect(bottom.hint.maxY <= bottom.text.minY)
-        #expect(bottom.text.maxY == content.bounds.maxY)
+        let header = controller.header.frame.height
+        #expect(header > 40)
+        #expect(bottom.text.maxY == content.bounds.maxY - header)
         controller.show(hints: .top)
         let top = frames()
-        #expect(top.hint.minY >= top.text.maxY)
+        #expect(top.hint.minY >= top.text.maxY + header)
         #expect(top.text.minY == 0)
         #expect(top.text.height == bottom.text.height)
         controller.show(hints: .hide)
         #expect(controller.hintLabel.window == nil)
-        #expect(frames().text == content.bounds)
+        let whole = NSRect(x: 0, y: 0, width: content.bounds.width, height: content.bounds.height - header)
+        #expect(frames().text == whole)
         // A failed save still says so.
         controller.textView.string = "Kept"
         controller.save()
@@ -83,7 +139,7 @@ struct CaptureControllerTests {
         #expect(controller.statusLabel.isHiddenOrHasHiddenAncestor == false)
         #expect(frames().text.minY > 0)
         controller.show()
-        #expect(frames().text == content.bounds)
+        #expect(frames().text == whole)
         controller.show(hints: .bottom)
         #expect(frames().hint == bottom.hint)
     }
@@ -160,6 +216,7 @@ struct CaptureControllerTests {
         defer { controller.panel.orderOut(nil) }
         controller.mentionPicker.suggestions = { MentionSuggestions(contexts: ["Home"]) }
         controller.show()
+        controller.panel.makeFirstResponder(controller.textView)
         let textView = controller.textView
         let undoManager = try #require(textView.undoManager)
         undoManager.groupsByEvent = false

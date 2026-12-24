@@ -38,7 +38,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         super.init()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
-        self.capture.mentionPicker.suggestions = { [unowned self] in
+        self.capture.suggestions = { [unowned self] in
             return await self.mentionSuggestions()
         }
         self.mainWindow.tabs.mentionSuggestions = { [unowned self] in
@@ -210,7 +210,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         let now = self.environment.now()
         let text = NoteTemplate.text(id: self.environment.makeID(), created: now, draft: draft)
-        return await library.createNote(text: text, fileName: NoteFileName(date: now, title: draft.title)) != nil
+        return await library.createNote(text: text, fileName: NoteFileName(date: now, title: draft.name)) != nil
     }
 
     /// The contexts and tags the index knows, for the mention pickers; none without an index. The Trash isn't offered: choosing it

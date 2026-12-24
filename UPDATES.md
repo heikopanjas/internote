@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.11.0, title above the text 15:06)
+
+- the title has a place of its own above the contexts and tags, the same in the editor and the new note panel; before, the first line of a new note became its title and disappeared from the text on saving
+- in the editor the title can be changed there too, which changes the title line of the source and the tab at once; it took the source view before
+- return goes from the title to the text, shift-tab and the up arrow at the start of the text go back; pasting several lines into the title puts the rest into the text
+- @ and # work in the title as in the text, and title and text share one undo history
+- the sidebar, the panel and the list of names show an underscore in contexts and tags as a space; the source and the names themselves keep it
+- a new note without a title keeps its whole text and gets no title line; lists and tabs show its first line, tabs showed the file name before
+- version bump: 0.10.1 to 0.11.0 (minor - a new feature)
+
 ### 2026-12-24 (v0.10.1, larger new note and tag panels 14:49)
 
 - the new note panel is twice as wide and twice as high, 1120 by 640 points instead of 560 by 320, for more room to write; on a smaller screen it still shrinks to fit

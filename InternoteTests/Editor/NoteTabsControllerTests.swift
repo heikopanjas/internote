@@ -51,7 +51,10 @@ struct NoteTabsControllerTests {
         await self.tabs.open(second, inNewTab: true).value
         #expect(self.tabs.editors.count == 2)
         #expect(self.tabs.activeIndex == 1)
-        #expect(self.titles == ["Erste", "b"])
+        #expect(self.titles == ["Erste", "Ohne Titel"])
+        // A new title shows in the tab at once.
+        self.tabs.activeEditor?.titleView.onChange("Mit Titel")
+        #expect(self.titles == ["Erste", "Mit Titel"])
         #expect(self.tabs.tabBar.tabs.map(\.isActive) == [false, true])
         // Without a new tab, the active tab shows the note instead.
         await self.tabs.open(third).value

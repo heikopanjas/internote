@@ -52,6 +52,12 @@ internal struct Mention: Hashable, Sendable {
         return name.replacingOccurrences(of: "-", with: "_")
     }
 
+    /// The name as the interface shows it, with spaces, which org doesn't allow in tags. Only for display: the source, the typed
+    /// text, and every comparison have the name itself.
+    internal static func displayName(_ name: String) -> String {
+        return Self.normalized(name).replacingOccurrences(of: "_", with: " ")
+    }
+
     /// What names are compared by: normalized and lowercased, umlauts included, however they are composed.
     internal static func key(_ name: String) -> String {
         return Self.normalized(name).precomposedStringWithCanonicalMapping.lowercased()

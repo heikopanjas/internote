@@ -308,9 +308,9 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     internal func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         switch self.rows[row] {
             case .existing(let name):
-                return MentionCellView(text: name, symbol: self.kind == .context ? "at" : "number")
+                return MentionCellView(text: Mention.displayName(name), symbol: self.kind == .context ? "at" : "number")
             case .create(let name):
-                return MentionCellView(text: String(localized: "Create “\(String(self.kind.rawValue))\(name)”"), symbol: "plus")
+                return MentionCellView(text: String(localized: "Create “\(String(self.kind.rawValue))\(Mention.displayName(name))”"), symbol: "plus")
             case .hint:
                 let text = self.kind == .context ? String(localized: "Type a name for a new context") : String(localized: "Type a name for a new tag")
                 return MentionCellView(text: text, symbol: nil)

@@ -81,12 +81,12 @@ internal final class SidebarNode: NSObject {
         ]
         if counts.contexts.isEmpty == false {
             let entries = counts.contexts.map {
-                self.entry(.context($0.key), title: $0.name, symbol: $0.key == NoteTrash.key ? "trash" : "at", count: $0.count, content: content)
+                self.entry(.context($0.key), title: Mention.displayName($0.name), symbol: $0.key == NoteTrash.key ? "trash" : "at", count: $0.count, content: content)
             }
             sections.append(SidebarNode(.section(String(localized: "Contexts")), children: entries))
         }
         if counts.tags.isEmpty == false {
-            let entries = counts.tags.map { self.entry(.tag($0.key), title: $0.name, symbol: "tag", count: $0.count, content: content) }
+            let entries = counts.tags.map { self.entry(.tag($0.key), title: Mention.displayName($0.name), symbol: "tag", count: $0.count, content: content) }
             sections.append(SidebarNode(.section(String(localized: "Tags")), children: entries))
         }
         return sections

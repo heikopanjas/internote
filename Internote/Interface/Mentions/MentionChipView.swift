@@ -12,7 +12,8 @@ internal final class MentionChipView: NSView {
 
     internal init(mention: ShownMention) {
         self.mention = mention
-        self.label = NSTextField(labelWithString: mention.mention.name)
+        let name = Mention.displayName(mention.mention.name)
+        self.label = NSTextField(labelWithString: name)
         super.init(frame: .zero)
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: mention.mention.kind == .context ? "at" : "number", accessibilityDescription: nil)
@@ -21,7 +22,7 @@ internal final class MentionChipView: NSView {
         self.label.font = NSFont.systemFont(ofSize: 12)
         self.label.lineBreakMode = .byTruncatingTail
         self.label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        self.removeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Remove \(mention.mention.name)"))
+        self.removeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Remove \(name)"))
         self.removeButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 8, weight: .semibold)
         self.removeButton.contentTintColor = .secondaryLabelColor
         self.removeButton.isBordered = false

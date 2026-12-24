@@ -1,0 +1,49 @@
+import AppKit
+
+/// The panel above a note's text, in the editor and the capture panel: the title, and below it the contexts and tags.
+@MainActor
+internal final class NoteHeaderView: NSView {
+    /// The space below the title when there are no contexts and tags.
+    private static let bottomPadding: CGFloat = 12
+
+    internal let titleView: NoteTitleView
+    internal let mentionBar: MentionBarView
+    private let stack = NSStackView()
+
+    /// `inset` is the space at both sides, so the title and the names start where the text, `body`, does.
+    internal init(inset: CGFloat, body: NSTextView) {
+        self.titleView = NoteTitleView(inset: inset, body: body)
+        self.mentionBar = MentionBarView(inset: inset)
+        super.init(frame: .zero)
+        self.stack.setViews([self.titleView, self.mentionBar], in: .top)
+        self.stack.orientation = .vertical
+        self.stack.spacing = 0
+        self.stack.translatesAutoresizingMaskIntoConstraints = false
+        self.addSubview(self.stack)
+        NSLayoutConstraint.activate([
+            self.stack.topAnchor.constraint(equalTo: self.topAnchor),
+            self.stack.bottomAnchor.constraint(equalTo: self.bottomAnchor),
+            self.stack.leadingAnchor.constraint(equalTo: self.leadingAnchor),
+            self.stack.trailingAnchor.constraint(equalTo: self.trailingAnchor),
+            self.titleView.widthAnchor.constraint(equalTo: self.stack.widthAnchor),
+            self.mentionBar.widthAnchor.constraint(equalTo: self.stack.widthAnchor)
+        ])
+        self.show([])
+    }
+
+    internal required init?(coder: NSCoder) {
+        return nil
+    }
+
+    internal func show(_ mentions: [ShownMention]) -> Void {
+        self.mentionBar.show(mentions)
+        self.stack.edgeInsets.bottom = mentions.isEmpty == true ? Self.bottomPadding : 0
+    }
+
+    override internal func draw(_ dirtyRect: NSRect) {
+        NSColor.textBackgroundColor.setFill()
+        self.bounds.fill()
+        NSColor.separatorColor.setFill()
+        NSRect(x: 0, y: 0, width: self.bounds.width, height: 1).fill()
+    }
+}
