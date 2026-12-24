@@ -358,7 +358,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             case .reloaded(let url, _) where url == self.url, .indexed(let url) where url == self.url:
                 self.followSource()
             case .conflict(let url) where url == self.url:
-                self.banner.isHidden = false
+                self.banner.isHidden = self.library?.live.conflict(in: url) == nil
             default:
                 break
         }

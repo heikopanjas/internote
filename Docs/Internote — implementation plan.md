@@ -203,7 +203,7 @@ Acceptance: `./build.sh` and `./build.sh --test` pass; settings survive a relaun
 `NotesLibrary` owns one `LiveWorkspace` with a single `WorkspaceRoot(name: "notes", directory: <notes folder>)`.
 
 - [ ] Scan at launch: every `*.org` file under the folder, skipping hidden files, Emacs lock files (`.#*`), and backups (`*~`). Read as UTF-8 and report each with `fileChanged(at:text:version:)`
-- [ ] `DiskVersion` = modification time in nanoseconds and size, as `"<mtime>-<size>"`
+- [ ] `DiskVersion` = SHA-256 digest of the file's bytes (changed 2026-12-24, was time stamp and size)
 - [ ] FSEvents stream with file-level events, 0.2 s latency: an existing path is read and reported with `fileChanged`, a missing one with `fileRemoved`
 - [ ] Handle every `DiskChange`: `.indexed` and `.removed` notify the index (B3); `.reloaded` goes to the open editor; `.conflict` shows a banner with “Keep my edits” and “Use the file”, which call `resolveConflict(in:keepingEdits:)`
 - [ ] Saving: autosave 1 s after the last edit, on window close, and at quit; ⌘S saves at once. Write the `SaveRequest` text atomically only when the file’s current `DiskVersion` equals `expectedVersion`, then call `didSave(_:version:)`; otherwise report the disk text with `fileChanged`, which raises the conflict

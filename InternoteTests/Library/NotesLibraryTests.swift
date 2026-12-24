@@ -94,7 +94,7 @@ struct NotesLibraryTests {
         let added = try self.notes.write("new.org", Self.withoutID)
         #expect(await waitUntil { self.recorder.events.contains(.indexed(added)) })
         try self.notes.write("a.org", Self.withID + "- [ ] Brot\n")
-        #expect(await waitUntil { library.live.diskVersion(of: existing) == NoteFiles.version(of: existing) && self.recorder.events.count >= 3 })
+        #expect(await waitUntil { library.live.diskVersion(of: existing) == self.notes.version("a.org") && self.recorder.events.count >= 3 })
         try self.notes.remove("new.org")
         #expect(await waitUntil { self.recorder.events.contains(.removed(added)) })
         #expect(library.noteCount == 1)
@@ -165,7 +165,8 @@ struct NotesLibraryTests {
 
     @Test func openingAndClosingWithoutEditsLeavesTheFileUntouched() async throws {
         let url = try self.notes.write("a.org", Self.withoutID)
-        let version = NoteFiles.version(of: url)
+        let path = url.path(percentEncoded: false)
+        let modified = try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date
         let library = self.makeLibrary()
         await library.scan()
         let view = try await library.openView(on: url)
@@ -173,7 +174,7 @@ struct NotesLibraryTests {
         await library.closeView(view)
         #expect(library.openNotes.isEmpty == true)
         #expect(try self.notes.read("a.org") == Self.withoutID)
-        #expect(NoteFiles.version(of: url) == version)
+        #expect(try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date == modified)
     }
 
     @Test func closingOneOfTwoViewsSavesButKeepsTheNoteOpen() async throws {
@@ -345,7 +346,7 @@ struct NotesLibraryTests {
             try await library.toggleTodo(in: url, at: try self.offset(of: "[ ] Milk", in: Self.groceries))
         }
         #expect(try self.notes.read("list.org").hasPrefix("- [ ] Changed in Emacs") == true)
-        #expect(library.live.diskVersion(of: url) == NoteFiles.version(of: url))
+        #expect(library.live.diskVersion(of: url) == self.notes.version("list.org"))
     }
 
     @Test func removedNotesLeaveTheIndexInsteadOfBeingWritten() async throws {
@@ -359,6 +360,51 @@ struct NotesLibraryTests {
         #expect(self.recorder.events.last == .removed(url))
     }
 
+    @Test func overlappingTicksInAClosedNoteBothCount() async throws {
+        let url = try self.notes.write("list.org", "- [ ] eins\n- [ ] zwei\n- [ ] drei\n")
+        let library = self.makeLibrary()
+        await library.scan()
+        async let first: Void = library.toggleTodo(in: url, at: 2)
+        async let second: Void = library.toggleTodo(in: url, at: 13)
+        async let third: Void = library.toggleTodo(in: url, at: 24)
+        _ = try await (first, second, third)
+        #expect(try self.notes.read("list.org") == "- [X] eins\n- [X] zwei\n- [X] drei\n")
+    }
+
+    @Test func aTickAndOpeningTheNoteDoNotOverlap() async throws {
+        let url = try self.notes.write("list.org", "- [ ] eins\n")
+        let library = self.makeLibrary()
+        await library.scan()
+        async let tick: Void = library.toggleTodo(in: url, at: 2)
+        async let view = library.openView(on: url)
+        _ = try await (tick, view)
+        #expect(self.text(of: url, in: library) == "- [X] eins\n")
+        #expect(library.live.isDirty(url) == false)
+    }
+
+    @Test func aScanDoesNotUndoWhatTheAppWroteMeanwhile() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        let library = self.makeLibrary()
+        await library.scan()
+        _ = try await self.edit(url, in: library, typing: "mine")
+        // The scan may read the file before or after the save writes it and the new note is created.
+        async let scan: Void = library.scan()
+        async let save: Void = library.save(url)
+        async let created = library.createNote(text: "Neu\n", fileName: NoteFileName(date: Date(), title: "Neu"))
+        _ = await (scan, save, created)
+        #expect(self.text(of: url, in: library) == Self.withID + "mine")
+        #expect(library.live.isDirty(url) == false)
+        #expect(library.live.conflict(in: url) == nil)
+        #expect(library.noteCount == 2)
+        #expect(
+            self.recorder.events.contains { event in
+                if case .reloaded = event {
+                    return true
+                }
+                return false
+            } == false)
+    }
+
     @Test func failedWritesThrow() async throws {
         let url = try self.notes.write("list.org", Self.groceries)
         let library = self.makeLibrary()
@@ -370,6 +416,10 @@ struct NotesLibraryTests {
             try await library.toggleTodo(in: url, at: try self.offset(of: "[ ] Milk", in: Self.groceries))
         }
         #expect(try self.notes.read("list.org") == Self.groceries)
+        try self.notes.setPermissions(0, of: "list.org")
+        await #expect(throws: LibraryError.self) {
+            try await library.toggleTodo(in: url, at: try self.offset(of: "[ ] Milk", in: Self.groceries))
+        }
     }
 
     @Test func openNotesGetAnUndoableEditAndAreSaved() async throws {
@@ -498,6 +548,35 @@ struct NotesLibraryTests {
         #expect(self.recorder.events.last == .conflict(url))
         #expect(try self.notes.read("a.org") == Self.withID + "theirs")
         #expect(await waitUntil { self.recordExists(for: url) })
+    }
+
+    @Test func aForeignChangeOfTheSameLengthAndTimeIsAConflict() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        let library = self.makeLibrary()
+        _ = try await self.edit(url, in: library, typing: "mine")
+        let path = url.path(percentEncoded: false)
+        let modified = try #require(try FileManager.default.attributesOfItem(atPath: path)[.modificationDate] as? Date)
+        let theirs = Self.withID.replacing("Milch", with: "Butte")
+        try self.notes.write("a.org", theirs)
+        try FileManager.default.setAttributes([.modificationDate: modified], ofItemAtPath: path)
+        await library.save(url)
+        #expect(library.conflicts == [url])
+        #expect(try self.notes.read("a.org") == theirs)
+    }
+
+    @Test func aForeignChangeThatIsTakenBackEndsTheConflict() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        let library = self.makeLibrary()
+        _ = try await self.edit(url, in: library, typing: "mine")
+        try self.notes.write("a.org", "theirs")
+        await self.report(url, to: library)
+        #expect(library.conflicts == [url])
+        try self.notes.write("a.org", Self.withID)
+        await self.report(url, to: library)
+        #expect(library.conflicts.isEmpty == true)
+        #expect(self.recorder.events.last == .conflict(url))
+        await library.save(url)
+        #expect(try self.notes.read("a.org") == Self.withID + "mine")
     }
 
     @Test func savingARemovedFileKeepsTheEditsThenWritesItAgain() async throws {

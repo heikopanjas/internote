@@ -1,4 +1,5 @@
 import Foundation
+import IntertextHost
 
 @testable import Internote
 
@@ -29,6 +30,11 @@ final class NoteFolder {
 
     func read(_ path: String) throws -> String {
         return try String(contentsOf: self.url(path), encoding: .utf8)
+    }
+
+    /// The version of a note's file now; nil when it can't be read.
+    func version(_ path: String) -> DiskVersion? {
+        return NoteFiles.read(self.url(path)).content?.version
     }
 
     /// Sets the permissions of a file or folder; the folder itself for an empty path.

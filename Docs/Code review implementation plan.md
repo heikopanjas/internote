@@ -39,7 +39,7 @@ Some results say more than the review did:
 | 1 | #34 | P3, first on purpose | Build script and coverage gate | Done, 0.11.2 |
 | 2 | #1, #2, #3 (conflicts) | P1 | Recovery | Done, 0.11.3 |
 | 3 | #12 | P1 | Unreadable is not deleted | Done, 0.11.4 |
-| 4 | #4, #13 | P1 | Writing note files | Open |
+| 4 | #4, #13 | P1 | Writing note files | Done, 0.11.5 |
 | 5 | #3 | P1 | Failed saves and quitting | Open |
 | 6 | #5 | P1 | Switching the notes folder | Open |
 | 7 | #9, #11 | P1 | Trash | Open |

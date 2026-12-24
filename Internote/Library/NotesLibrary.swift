@@ -30,7 +30,11 @@ internal final class NotesLibrary {
     private var unsettled: [URL: RecoveryRecord] = [:]
     /// What the last scan couldn't read.
     private var lastScan = NoteFolderScan()
-    private var runningSaves: [URL: Task<Void, Never>] = [:]
+    /// The notes whose file is being read or written, each with who waits for its turn, in order.
+    private var turns: [URL: [CheckedContinuation<Void, Never>]] = [:]
+    /// How many turns there were, and the last one of each note, so a scan knows what changed while it read the folder.
+    private var turnCount = 0
+    private var lastTurns: [URL: Int] = [:]
 
     internal init(folder: URL, configuration: LibraryConfiguration) {
         self.folder = NoteFiles.canonical(folder)
@@ -89,19 +93,50 @@ internal final class NotesLibrary {
         return self.lastScan.isUnread(url)
     }
 
-    /// Reads every note and reports it; notes that are gone leave the index. Notes that can't be read stay.
+    /// Runs `work` once every earlier read or change of the note's file is done, so none starts from a state another one is about to
+    /// replace. `work` must not wait for another turn of the same note.
+    private func inTurn<Result>(for url: URL, _ work: () async throws -> Result) async rethrows -> Result {
+        self.turnCount += 1
+        self.lastTurns[url] = self.turnCount
+        if self.turns[url] == nil {
+            self.turns[url] = []
+        }
+        else {
+            await withCheckedContinuation { self.turns[url]?.append($0) }
+        }
+        defer {
+            // The next in line takes the turn over without anyone getting in between.
+            if self.turns[url]?.isEmpty == false {
+                self.turns[url]?.removeFirst().resume()
+            }
+            else {
+                self.turns[url] = nil
+            }
+        }
+        return try await work()
+    }
+
+    /// Reads every note and reports it; notes that are gone leave the index. Notes that can't be read stay. A note the app read or
+    /// wrote meanwhile is read again in its turn, since the scan may have seen its file before that.
     internal func scan() async -> Void {
+        let start = self.turnCount
         let scan = await NoteFiles.readNotes(in: self.folder)
         self.lastScan = NoteFolderScan(unread: scan.unread)
+        let outdated = Set(self.turns.keys).union(self.lastTurns.filter { $0.value > start }.keys)
         var found = Set<URL>()
         for content in scan.contents {
             found.insert(content.url.standardizedFileURL)
-            self.report(content)
+            if outdated.contains(content.url) == false {
+                self.report(content)
+            }
         }
         for key in self.live.workspace.files.keys {
-            if let url = self.live.url(for: key), found.contains(url) == false, scan.isUnread(url) == false {
+            if let url = self.live.url(for: key), found.contains(url) == false, scan.isUnread(url) == false, outdated.contains(url) == false {
                 self.reportRemoval(of: url)
             }
+        }
+        for url in outdated {
+            await self.refresh(url)
         }
     }
 
@@ -110,9 +145,15 @@ internal final class NotesLibrary {
             await self.scan()
             return
         }
-        let urls = Array(Set(batch.map { NoteFiles.normalized($0.url) }.filter { NoteFiles.isNote($0, in: self.folder) == true }))
-        for (url, state) in await NoteFiles.read(urls) {
-            switch state {
+        for url in Set(batch.map { NoteFiles.normalized($0.url) }) where NoteFiles.isNote(url, in: self.folder) == true {
+            await self.refresh(url)
+        }
+    }
+
+    /// Reads one note and reports what became of it.
+    private func refresh(_ url: URL) async -> Void {
+        await self.inTurn(for: url) {
+            switch await NoteFiles.load(url) {
                 case .content(let content):
                     self.report(content)
                 case .missing:
@@ -125,7 +166,8 @@ internal final class NotesLibrary {
     }
 
     private func report(_ content: NoteFileContent) -> Void {
-        if self.live.diskVersion(of: content.url) == content.version {
+        let isKnown = self.live.diskVersion(of: content.url) == content.version
+        if isKnown == true, self.live.conflict(in: content.url) == nil {
             return
         }
         switch try? self.live.fileChanged(at: content.url, text: content.text, version: content.version) {
@@ -136,6 +178,10 @@ internal final class NotesLibrary {
                 self.live.updateIndex()
                 self.onEvent(.reloaded(content.url.standardizedFileURL, changes))
             case .conflict?:
+                if isKnown == true {
+                    // The other app took its change back: the file is the one the edits started from again.
+                    _ = self.live.resolveConflict(in: content.url, keepingEdits: true)
+                }
                 self.onEvent(.conflict(content.url.standardizedFileURL))
             default:
                 break
@@ -159,9 +205,15 @@ internal final class NotesLibrary {
     internal func createNote(text: String, fileName: NoteFileName) async -> URL? {
         for attempt in 1 ... Self.maximumNameAttempts {
             let url = self.folder.appending(path: fileName.name(attempt: attempt), directoryHint: .notDirectory).standardizedFileURL
-            switch await NoteFiles.create(text, at: url) {
-                case .created(let version):
+            let result = await self.inTurn(for: url) {
+                let result = await NoteFiles.create(text, at: url)
+                if case .created(let version) = result {
                     self.report(NoteFileContent(url: url, text: text, version: version))
+                }
+                return result
+            }
+            switch result {
+                case .created:
                     return url
                 case .exists:
                     continue
@@ -182,6 +234,21 @@ internal final class NotesLibrary {
     ///   applying or writing the change.
     internal func toggleTodo(in url: URL, at offset: Int) async throws -> Void {
         let url = url.standardizedFileURL
+        if self.live.session.documents[url] != nil {
+            _ = try self.tick(url, at: offset)
+            await self.save(url)
+            return
+        }
+        try await self.inTurn(for: url) {
+            for edit in try self.tick(url, at: offset) {
+                try await self.write(edit)
+            }
+            await self.saveInTurn(url)
+        }
+    }
+
+    /// Ticks an open note, or returns the edits for the file of a closed one.
+    private func tick(_ url: URL, at offset: Int) throws -> [ClosedFileEdit] {
         if self.live.pendingIndexUpdates.contains(url) == true {
             self.live.updateIndex()
         }
@@ -190,13 +257,8 @@ internal final class NotesLibrary {
         }
         let edit = try Self.todoEdit(in: self.live.workspace, document: document, file: key, at: offset)
         let changeSet = try self.live.changeSet(for: [edit])
-        if changeSet.transactions.isEmpty == false {
-            _ = try self.live.apply(changeSet.transactions)
-            await self.save(url)
-        }
-        for edit in changeSet.closedFileEdits {
-            try await self.write(edit)
-        }
+        _ = try self.live.apply(changeSet.transactions)
+        return changeSet.closedFileEdits
     }
 
     // MARK: - Title, contexts, and tags
@@ -240,13 +302,15 @@ internal final class NotesLibrary {
         let edits = { (source: String) -> [TextReplacement] in
             return isTrashed == true ? NoteFileTags.adding(NoteTrash.mention, to: source) : NoteFileTags.removing(NoteTrash.mention, from: source)
         }
-        if let document = self.live.session.documents[url] {
-            _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])
-            await self.save(url)
-        }
-        else {
-            let content = try await self.content(of: url)
-            try await self.write(ClosedFileEdit(file: url, expectedVersion: content.version, replacements: edits(content.text)))
+        try await self.inTurn(for: url) {
+            if let document = self.live.session.documents[url] {
+                _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])
+                await self.saveInTurn(url)
+            }
+            else {
+                let content = try await self.content(of: url)
+                try await self.write(ClosedFileEdit(file: url, expectedVersion: content.version, replacements: edits(content.text)))
+            }
         }
     }
 
@@ -286,18 +350,39 @@ internal final class NotesLibrary {
     /// Applies an edit to a closed note on disk, only while the file is at the version the edit was computed from; a stale
     /// edit brings the index up to date instead, so the next try works.
     private func write(_ edit: ClosedFileEdit) async throws -> Void {
-        switch await NoteFiles.apply(edit) {
-            case .applied(let content):
-                self.report(content)
-            case .stale(let content?):
-                self.report(content)
-                throw LibraryError.noteChanged(edit.file)
-            case .stale(nil):
-                self.reportRemoval(of: edit.file)
-                throw LibraryError.noteChanged(edit.file)
-            case .failed(let reason):
-                throw LibraryError.writeFailed(reason)
+        let result: NoteWriteResult
+        var text = ""
+        switch await NoteFiles.load(edit.file) {
+            case .content(let content):
+                if content.version == edit.expectedVersion, let edited = edit.applied(to: content.text) {
+                    text = edited
+                    result = await NoteFiles.write(edited, to: edit.file, expecting: content.version)
+                }
+                else {
+                    result = .changed(content)
+                }
+            case .missing:
+                result = .removed
+            case .unreadable(let reason):
+                result = .failed(reason)
         }
+        guard case .saved(let version) = result else {
+            throw self.refused(result, for: edit.file)
+        }
+        self.report(NoteFileContent(url: edit.file, text: text, version: version))
+    }
+
+    /// Reports what a refused write found on disk, and returns why it was refused.
+    private func refused(_ result: NoteWriteResult, for url: URL) -> LibraryError {
+        switch result {
+            case .failed(let reason):
+                return .writeFailed(reason)
+            case .changed(let content):
+                self.report(content)
+            default:
+                self.reportRemoval(of: url)
+        }
+        return .noteChanged(url)
     }
 
     // MARK: - Editing
@@ -306,13 +391,12 @@ internal final class NotesLibrary {
     /// - Throws: `LibraryError.unknownNote` without a file, and `LibraryError.unreadable` for one that can't be read.
     internal func openView(on url: URL) async throws -> ViewID {
         let url = url.standardizedFileURL
-        if self.live.session.documents[url] == nil {
-            let content = try await self.content(of: url)
+        return try await self.inTurn(for: url) {
             if self.live.session.documents[url] == nil {
-                try self.open(url, from: content)
+                try self.open(url, from: try await self.content(of: url))
             }
+            return try self.live.openView(on: url)
         }
-        return try self.live.openView(on: url)
     }
 
     /// Opens the note in the workspace with the unsaved text an earlier session left. That text goes on as unsaved edits when the
@@ -452,38 +536,31 @@ internal final class NotesLibrary {
     /// the file's text is reported and becomes a conflict. Afterwards a clean note loses its recovery record, and a note without views
     /// is closed.
     internal func save(_ url: URL) async -> Void {
+        await self.inTurn(for: url) {
+            await self.saveInTurn(url)
+        }
+    }
+
+    /// Saves the note in a turn that was already taken.
+    private func saveInTurn(_ url: URL) async -> Void {
         self.saveTimers[url]?.cancel()
         self.saveTimers[url] = nil
-        while let running = self.runningSaves[url] {
-            await running.value
-        }
         if self.live.isDirty(url) == true, let request = self.live.saveRequest(for: url) {
-            // The task removes itself before it ends. Awaiting a finished task doesn't suspend, so if the first caller removed the
-            // entry after its await, a second caller looping above would spin on the main actor and the first could never resume.
-            let write = Task {
-                await self.write(request)
-                self.runningSaves[url] = nil
-            }
-            self.runningSaves[url] = write
-            await write.value
+            await self.write(request)
         }
         self.finishSave(url)
     }
 
     private func write(_ request: SaveRequest) async -> Void {
-        switch await NoteFiles.write(request.text.string, to: request.document, expecting: request.expectedVersion) {
-            case .saved(let version):
-                self.live.didSave(request, version: version)
-                // The saved text becomes what the workspace and the note index describe.
-                self.live.updateIndex()
-                self.onEvent(.indexed(request.document))
-            case .changed(let content):
-                self.report(content)
-            case .removed:
-                self.reportRemoval(of: request.document)
-            case .failed:
-                break
+        let result = await NoteFiles.write(request.text.string, to: request.document, expecting: request.expectedVersion)
+        guard case .saved(let version) = result else {
+            _ = self.refused(result, for: request.document)
+            return
         }
+        self.live.didSave(request, version: version)
+        // The saved text becomes what the workspace and the note index describe.
+        self.live.updateIndex()
+        self.onEvent(.indexed(request.document))
     }
 
     private func finishSave(_ url: URL) -> Void {
@@ -510,13 +587,15 @@ internal final class NotesLibrary {
     /// The text of a file that can't be read now waits until the note is opened, or for the next start.
     private func recover() async -> Void {
         for url in self.unsettled.keys {
-            let state = await NoteFiles.load(url)
-            if case .unreadable = state {
-                continue
-            }
-            try? self.open(url, from: state.content)
-            if self.live.conflict(in: url) == nil {
-                await self.save(url)
+            await self.inTurn(for: url) {
+                let state = await NoteFiles.load(url)
+                if case .unreadable = state {
+                    return
+                }
+                try? self.open(url, from: state.content)
+                if self.live.conflict(in: url) == nil {
+                    await self.saveInTurn(url)
+                }
             }
         }
     }

@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.11.5, writing note files 17:47)
+
+- fixed: of two quick ticks in a closed note only one was kept, although both reported success; every read and change of a note's file now waits for its turn
+- fixed: a save could replace what another app wrote between the check and the write; the new and the old file now exchange their names, and a file that wasn't expected goes back and becomes a conflict
+- fixed: a change of the same length and time stamp went unnoticed and was overwritten; the version of a file is now the digest of its content
+- fixed: every save gave the file a new creation date, which the index uses for notes without a created property
+- a conflict ends by itself when the other app takes its change back
+- volumes that can't exchange file names, such as some network shares, keep a very short unprotected moment
+- fourth step of the code review fixes (findings 4 and 13); the index stores the new versions at the first launch
+- version bump: 0.11.4 to 0.11.5 (patch - bug fixes)
+
 ### 2026-12-24 (v0.11.4, unreadable files 17:42)
 
 - fixed: a file that couldn't be read for a moment, or wasn't utf-8, counted as deleted; an open note without edits became unsaved, and the next launch could write its old text over the repaired file

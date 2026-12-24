@@ -170,8 +170,14 @@ struct NoteTabsControllerTests {
         let second = try await self.write("b.org", "Zwei\n")
         await self.tabs.open(first).value
         await self.tabs.open(second, inNewTab: true).value
+        _ = self.library.replace(0 ..< 0, with: "x", in: first)
+        try self.notes.write("a.org", "Anders\n")
+        await self.library.save(first)
         self.tabs.handle(.conflict(first))
         #expect(self.tabs.editors[0].banner.isHidden == false)
+        _ = await self.library.resolveConflict(in: first, keepingEdits: false)
+        self.tabs.handle(.conflict(first))
+        #expect(self.tabs.editors[0].banner.isHidden == true)
         self.tabs.handle(.removed(second))
         #expect(self.tabs.editors.count == 1)
         #expect(self.tabs.activeEditor?.url == first)

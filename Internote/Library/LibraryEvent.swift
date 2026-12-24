@@ -9,6 +9,7 @@ internal enum LibraryEvent: Sendable, Equatable {
     case removed(URL)
     /// An open note without unsaved edits now shows the text from disk, through these changes.
     case reloaded(URL, [DocumentChange])
-    /// An open note with unsaved edits changed on disk; resolve it with `NotesLibrary.resolveConflict(in:keepingEdits:)`.
+    /// An open note with unsaved edits changed on disk, or changed back; `live.conflict(in:)` says which. Resolve a conflict with
+    /// `NotesLibrary.resolveConflict(in:keepingEdits:)`.
     case conflict(URL)
 }
