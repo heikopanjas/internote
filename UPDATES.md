@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.3, new note while saving 17:59)
+
+- fixed: text typed into the new note panel after saving had started was cleared with the draft and ended up in no note
+- title, text, contexts, and tags can't be changed while the note is saved, which takes milliseconds on a local disk; after a failed save the draft can be edited again
+- opening the panel again during a save keeps it open for the next note
+- eighth step of the code review fixes (finding 7)
+- version bump: 0.12.2 to 0.12.3 (patch - bug fix)
+
 ### 2026-12-24 (v0.12.2, trash 17:58)
 
 - fixed: a note with the category trash, or a heading tagged @trash, was listed in the trash, could not be put back, and delete removed its file; only the file tag @trash deletes a note now

@@ -190,6 +190,72 @@ struct CaptureControllerTests {
         #expect(calls == 1)
     }
 
+    /// A panel with a draft whose save waits until `end` tells how it went.
+    func makeSaving() async throws -> (controller: CaptureController, end: (Bool) async -> Void) {
+        let controller = self.make()
+        var pending: CheckedContinuation<Bool, Never>?
+        controller.onSave = { _ in
+            return await withCheckedContinuation { pending = $0 }
+        }
+        controller.show()
+        controller.titleView.show("Einkauf")
+        controller.textView.string = "Milch"
+        controller.set(Mention(kind: .tag, name: "kauf"), isOn: true)
+        controller.panel.makeFirstResponder(controller.textView)
+        controller.save()
+        #expect(await waitUntil { pending != nil })
+        return (
+            controller,
+            { isSaved in
+                pending?.resume(returning: isSaved)
+                await controller.saveTask?.value
+            }
+        )
+    }
+
+    static let savingDraft = CaptureDraft(title: "Einkauf", text: "Milch", mentions: [Mention(kind: .tag, name: "kauf")])
+
+    @Test(arguments: [true, false])
+    func aDraftCannotChangeWhileItIsSaved(isSaved: Bool) async throws {
+        let (controller, end) = try await self.makeSaving()
+        defer { controller.panel.orderOut(nil) }
+        let atCaret = NSRange(location: NSNotFound, length: 0)
+        controller.textView.insertText("!", replacementRange: atCaret)
+        controller.titleView.textView.insertText("!", replacementRange: atCaret)
+        controller.toggleChecklist()
+        controller.mentionBar.onRemove(Mention(kind: .tag, name: "kauf"))
+        controller.cancel()
+        #expect(controller.panel.isVisible == false)
+        #expect(controller.draft == Self.savingDraft)
+        await end(isSaved)
+        #expect(controller.draft == (isSaved == true ? CaptureDraft() : Self.savingDraft))
+        #expect(controller.panel.isVisible == false)
+        // Afterwards typing works again.
+        controller.show()
+        controller.textView.insertText("Brot", replacementRange: NSRange(location: 0, length: 0))
+        #expect(controller.draft.body.hasPrefix("Brot") == true)
+    }
+
+    @Test func aPanelOpenedWhileSavingStaysForTheNextNote() async throws {
+        let (controller, end) = try await self.makeSaving()
+        defer { controller.panel.orderOut(nil) }
+        controller.cancel()
+        controller.show()
+        await end(true)
+        #expect(controller.panel.isVisible == true)
+        #expect(controller.draft == CaptureDraft())
+    }
+
+    @Test func textThatChangedDuringTheSaveIsNotCleared() async throws {
+        let (controller, end) = try await self.makeSaving()
+        defer { controller.panel.orderOut(nil) }
+        controller.textView.string = "Milch und Brot"
+        await end(true)
+        #expect(controller.draft.body == "Milch und Brot")
+        #expect(controller.panel.isVisible == true)
+        #expect(controller.statusLabel.stringValue == "This note was saved without the latest changes.")
+    }
+
     @Test func cancellingHidesAndKeepsTheDraft() {
         let controller = self.make()
         defer { controller.panel.orderOut(nil) }

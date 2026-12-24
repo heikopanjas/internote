@@ -46,7 +46,15 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     private let stack = NSStackView()
     private let hintRow = NSStackView()
     private let statusRow = NSStackView()
-    private var isSaving = false
+    /// While a draft is saved it can't be edited, so what the save clears is what it wrote.
+    private var isSaving = false {
+        didSet {
+            self.textView.isEditable = self.isSaving == false
+            self.titleView.textView.isEditable = self.isSaving == false
+        }
+    }
+    /// Whether the panel was opened again while the draft was saved; it then stays for the next note.
+    private var isReopened = false
     private var styler: NoteStyler
     private var sourceSettings = SourceSettings(fontFamily: SourceSettings.systemMono)
     /// The paragraph whose hidden emphasis markers show, where the caret is.
@@ -108,6 +116,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     /// starts with its title.
     internal func show() -> Void {
         self.showStatus("")
+        self.isReopened = true
         if let visibleFrame = self.screens.visibleFrameUnderPointer() {
             self.panel.setFrame(Self.frame(in: visibleFrame), display: false)
         }
@@ -121,7 +130,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     // MARK: - Commands
 
     /// Writes the draft as a new note, then clears and hides the panel. An empty draft, or one already being saved, is left
-    /// alone; a failed save keeps the panel open with a note.
+    /// alone; a failed save keeps the panel open with a message.
     internal func save() -> Void {
         self.finishMentions()
         let draft = self.draft
@@ -129,23 +138,35 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             return
         }
         self.isSaving = true
+        self.isReopened = false
         self.saveTask = Task {
             let saved = await self.onSave(draft)
             self.isSaving = false
-            if saved == true {
-                self.titleView.show("")
-                self.textView.string = ""
-                self.mentions = []
-                self.header.show([])
-                self.textView.undoManager?.removeAllActions()
-                self.panel.makeFirstResponder(self.titleView.textView)
-                self.panel.isShowingSource = false
-                self.restyle()
-                self.panel.orderOut(nil)
-            }
-            else {
+            if saved == false {
                 self.showStatus(String(localized: "Internote couldn't save this note."))
             }
+            else if self.draft != draft {
+                // Such as an undo, which works without the text views. Nothing that isn't on disk goes away.
+                self.showStatus(String(localized: "This note was saved without the latest changes."))
+            }
+            else {
+                self.clear()
+            }
+        }
+    }
+
+    /// Starts a new draft, and hides the panel unless it was opened for one meanwhile.
+    private func clear() -> Void {
+        self.titleView.show("")
+        self.textView.string = ""
+        self.mentions = []
+        self.header.show([])
+        self.textView.undoManager?.removeAllActions()
+        self.panel.makeFirstResponder(self.titleView.textView)
+        self.panel.isShowingSource = false
+        self.restyle()
+        if self.isReopened == false {
+            self.panel.orderOut(nil)
         }
     }
 
@@ -187,7 +208,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// Adds a context or a tag to the draft, or takes it out, as a change to undo.
     internal func set(_ mention: Mention, isOn: Bool) -> Void {
-        guard self.mentions.contains(where: mention.isSame) != isOn else {
+        guard self.isSaving == false, self.mentions.contains(where: mention.isSame) != isOn else {
             return
         }
         self.mentions = isOn == true ? self.mentions + [mention] : self.mentions.filter { $0.isSame(as: mention) == false }
