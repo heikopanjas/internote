@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.11.1, plan for the code review fixes 17:45)
+
+- all 34 findings of the code review hold: 32 were confirmed by running or inspecting them, two by reading the code only
+- docs/code review implementation plan.md orders the fixes in 15 steps, data loss first, with one commit per step; only the small build script fix comes earlier, since every step relies on the test gate
+- three findings moved up to p1, since they can lose or misplace a file: unreadable files treated as deleted, disk versions from time stamp and size, and the trash taken from a category; four moved down to p3
+- no build ships before steps 2 to 9 are done, because a launch can overwrite a note
+- version bump: none (documentation only)
+
 ### 2026-12-24 (v0.11.1, scripts folder renamed 15:21)
 
 - scripts is now Scripts, so it matches the other folders of the project, such as Docs and Internote; build.sh and the instructions follow

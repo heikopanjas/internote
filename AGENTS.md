@@ -126,6 +126,7 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 ### Development Guidelines
 
 - Implement from `Docs/Internote — implementation plan.md`, phase by phase, using its definition of done. Where the plan says nothing, Interdict's `AGENTS.md` decides
+- The fixes for the code review of 2026-12-24 follow `Docs/Code review implementation plan.md`, step by step, one commit per step after the maintainer's review. Set the step's status there when it is done. The findings are explained in `Docs/Code review fix plan.md`. Don't ship a build before its steps 2 to 9 are done
 - Before starting, read Intertext's `AGENTS.md`, `README.md`, and `Docs/intertext_software_design.md`, then Interdict's `AGENTS.md`, `project.yml`, `build.sh`, and `Interdict/Text/`. Before the editor phase (B6), read Intertext's `Docs/editor_foundation_handoff.md`
 - Part A (Intertext phases L, M, N) happens in the Intertext repository under its own `AGENTS.md`, definition of done, and versioning. Intertext stays headless and Foundation-only, and nothing in it mentions Internote. App phases B3 and B5 need L and M, B6 needs N; B1 and B2 can run in parallel with Part A
 - The org files are the only source of truth. Every write lands in an org file. The SQLite index is filled from Intertext's parsed documents and can be deleted at any time; on a `PRAGMA user_version` mismatch it is deleted and rebuilt
