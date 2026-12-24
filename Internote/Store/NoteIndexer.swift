@@ -52,14 +52,15 @@ internal final class NoteIndexer {
         }
     }
 
-    /// After the library's first scan: removes the rows of notes that left the folder while the app wasn't running.
+    /// After the library's first scan: removes the rows of notes that left the folder while the app wasn't running. Notes that
+    /// couldn't be read keep theirs.
     internal func reconcile() async -> Void {
         await self.flush()
         guard let library = self.library, let stored = try? await self.store.paths() else {
             return
         }
         let present = Set(library.live.workspace.files.keys.map(\.path))
-        for path in stored.subtracting(present) {
+        for path in stored.subtracting(present) where library.isUnread(library.folder.appending(path: path)) == false {
             try? await self.store.remove(path: path)
         }
         self.onChange()

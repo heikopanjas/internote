@@ -74,43 +74,62 @@ internal enum NoteFiles {
         return Date(timeIntervalSince1970: TimeInterval(time.tv_sec) + TimeInterval(time.tv_nsec) / 1_000_000_000)
     }
 
-    /// The note's text and version; nil when the file is missing, unreadable, or not UTF-8. The version is taken before reading,
-    /// so a change during the read leaves an older version that the next watcher event corrects.
-    internal static func read(_ url: URL) -> NoteFileContent? {
-        guard let version = Self.version(of: url), let data = try? Data(contentsOf: url), let text = String(data: data, encoding: .utf8) else {
-            return nil
+    /// The note's text and version, or why there is none. The version is taken before reading, so a change during the read leaves an
+    /// older version that the next watcher event corrects.
+    internal static func read(_ url: URL) -> NoteFileState {
+        // A folder named like a note is no error, and no note.
+        errno = 0
+        guard let version = Self.version(of: url) else {
+            return errno == EACCES ? .unreadable(String(cString: strerror(EACCES))) : .missing
         }
-        return NoteFileContent(url: url, text: text, version: version)
+        do {
+            guard let text = String(data: try Data(contentsOf: url), encoding: .utf8) else {
+                return .unreadable(String(localized: "The file isn't UTF-8 text."))
+            }
+            return .content(NoteFileContent(url: url, text: text, version: version))
+        }
+        catch {
+            return .unreadable(error.localizedDescription)
+        }
     }
 
     /// Reads one note off the main actor, like `read(_:)`.
     @concurrent
-    internal static func load(_ url: URL) async -> NoteFileContent? {
+    internal static func load(_ url: URL) async -> NoteFileState {
         return Self.read(url)
     }
 
-    /// Reads every note under `folder`.
+    /// Reads every note under `folder`, and says which files and folders couldn't be read.
     @concurrent
-    internal static func readNotes(in folder: URL) async -> [NoteFileContent] {
-        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles])
-        var contents: [NoteFileContent] = []
+    internal static func readNotes(in folder: URL) async -> NoteFolderScan {
+        var scan = NoteFolderScan()
+        var unlisted: [URL] = []
+        let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: [.skipsHiddenFiles]) { url, _ in
+            unlisted.append(url)
+            return true
+        }
         while let listed = enumerator?.nextObject() as? URL {
             let url = Self.normalized(listed)
-            if Self.isNote(url, in: folder) == true, let content = Self.read(url) {
-                contents.append(content)
+            if Self.isNote(url, in: folder) == true {
+                switch Self.read(url) {
+                    case .content(let content):
+                        scan.contents.append(content)
+                    case .unreadable:
+                        scan.unread.append(url)
+                    case .missing:
+                        // Gone since the folder was listed, or a folder named like a note.
+                        break
+                }
             }
         }
-        return contents
+        scan.unread += unlisted.map(Self.normalized)
+        return scan
     }
 
-    /// Reads each file; nil for a file that is gone or unreadable.
+    /// Reads each file.
     @concurrent
-    internal static func read(_ urls: [URL]) async -> [URL: NoteFileContent?] {
-        var contents: [URL: NoteFileContent?] = [:]
-        for url in urls {
-            contents[url] = Self.read(url)
-        }
-        return contents
+    internal static func read(_ urls: [URL]) async -> [URL: NoteFileState] {
+        return Dictionary(uniqueKeysWithValues: urls.map { ($0, Self.read($0)) })
     }
 
     /// Creates a new file with `text`, never replacing an existing one: the text goes to a hidden file in the same folder,
@@ -137,8 +156,14 @@ internal enum NoteFiles {
     /// Applies an engine edit to a closed note, only while the file is at the version the edit was computed from.
     @concurrent
     internal static func apply(_ edit: ClosedFileEdit) async -> NoteEditResult {
-        guard let content = Self.read(edit.file) else {
-            return .stale(nil)
+        let content: NoteFileContent
+        switch Self.read(edit.file) {
+            case .content(let current):
+                content = current
+            case .missing:
+                return .stale(nil)
+            case .unreadable(let reason):
+                return .failed(reason)
         }
         guard content.version == edit.expectedVersion, let text = edit.applied(to: content.text) else {
             return .stale(content)
@@ -157,10 +182,14 @@ internal enum NoteFiles {
     internal static func write(_ text: String, to url: URL, expecting expectedVersion: DiskVersion?) async -> NoteWriteResult {
         let current = Self.version(of: url)
         if current != expectedVersion {
-            guard let content = Self.read(url) else {
-                return .removed
+            switch Self.read(url) {
+                case .content(let content):
+                    return .changed(content)
+                case .missing:
+                    return .removed
+                case .unreadable(let reason):
+                    return .failed(reason)
             }
-            return .changed(content)
         }
         do {
             try Data(text.utf8).write(to: url, options: .atomic)

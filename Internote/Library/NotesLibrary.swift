@@ -28,6 +28,8 @@ internal final class NotesLibrary {
     private var recordTimers: [URL: Task<Void, Never>] = [:]
     /// The unsaved texts an earlier session left, until their notes are opened.
     private var unsettled: [URL: RecoveryRecord] = [:]
+    /// What the last scan couldn't read.
+    private var lastScan = NoteFolderScan()
     private var runningSaves: [URL: Task<Void, Never>] = [:]
 
     internal init(folder: URL, configuration: LibraryConfiguration) {
@@ -82,16 +84,22 @@ internal final class NotesLibrary {
 
     // MARK: - Disk
 
-    /// Reads every note and reports it; notes that are gone leave the index.
+    /// Whether the last scan couldn't tell if the note is still there.
+    internal func isUnread(_ url: URL) -> Bool {
+        return self.lastScan.isUnread(url)
+    }
+
+    /// Reads every note and reports it; notes that are gone leave the index. Notes that can't be read stay.
     internal func scan() async -> Void {
-        let contents = await NoteFiles.readNotes(in: self.folder)
+        let scan = await NoteFiles.readNotes(in: self.folder)
+        self.lastScan = NoteFolderScan(unread: scan.unread)
         var found = Set<URL>()
-        for content in contents {
+        for content in scan.contents {
             found.insert(content.url.standardizedFileURL)
             self.report(content)
         }
         for key in self.live.workspace.files.keys {
-            if let url = self.live.url(for: key), found.contains(url) == false {
+            if let url = self.live.url(for: key), found.contains(url) == false, scan.isUnread(url) == false {
                 self.reportRemoval(of: url)
             }
         }
@@ -103,12 +111,15 @@ internal final class NotesLibrary {
             return
         }
         let urls = Array(Set(batch.map { NoteFiles.normalized($0.url) }.filter { NoteFiles.isNote($0, in: self.folder) == true }))
-        for (url, content) in await NoteFiles.read(urls) {
-            if let content = content {
-                self.report(content)
-            }
-            else {
-                self.reportRemoval(of: url)
+        for (url, state) in await NoteFiles.read(urls) {
+            switch state {
+                case .content(let content):
+                    self.report(content)
+                case .missing:
+                    self.reportRemoval(of: url)
+                case .unreadable:
+                    // The note stays as it was read last; a later event brings the file back.
+                    break
             }
         }
     }
@@ -219,8 +230,8 @@ internal final class NotesLibrary {
 
     /// Puts the note into the Trash, a context of its own, or takes it out again, and saves at once. As for ticking, an open
     /// note gets one undoable edit, and a closed one is written only while it is at the version that was read.
-    /// - Throws: `LibraryError.unknownNote` for a note the library doesn't have or can't read, and the errors of applying or
-    ///   writing the change.
+    /// - Throws: `LibraryError.unknownNote` for a note the library doesn't have, `LibraryError.unreadable` for one it can't read,
+    ///   and the errors of applying or writing the change.
     internal func setTrashed(_ isTrashed: Bool, in url: URL) async throws -> Void {
         let url = url.standardizedFileURL
         guard self.live.fileKey(for: url) != nil else {
@@ -233,11 +244,21 @@ internal final class NotesLibrary {
             _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])
             await self.save(url)
         }
-        else if let content = await NoteFiles.load(url) {
+        else {
+            let content = try await self.content(of: url)
             try await self.write(ClosedFileEdit(file: url, expectedVersion: content.version, replacements: edits(content.text)))
         }
-        else {
-            throw LibraryError.unknownNote(url)
+    }
+
+    /// The note's file, or why there is none.
+    private func content(of url: URL) async throws -> NoteFileContent {
+        switch await NoteFiles.load(url) {
+            case .content(let content):
+                return content
+            case .missing:
+                throw LibraryError.unknownNote(url)
+            case .unreadable(let reason):
+                throw LibraryError.unreadable(reason)
         }
     }
 
@@ -282,12 +303,11 @@ internal final class NotesLibrary {
     // MARK: - Editing
 
     /// Opens a view on the note for editing, reading it from disk first when it isn't open yet.
+    /// - Throws: `LibraryError.unknownNote` without a file, and `LibraryError.unreadable` for one that can't be read.
     internal func openView(on url: URL) async throws -> ViewID {
         let url = url.standardizedFileURL
         if self.live.session.documents[url] == nil {
-            guard let content = await NoteFiles.load(url) else {
-                throw CocoaError(.fileReadNoSuchFile, userInfo: [NSURLErrorKey: url])
-            }
+            let content = try await self.content(of: url)
             if self.live.session.documents[url] == nil {
                 try self.open(url, from: content)
             }
@@ -487,9 +507,14 @@ internal final class NotesLibrary {
     // MARK: - Recovery
 
     /// Saves the unsaved texts an earlier session left. A note whose file changed meanwhile stays open as a conflict; see `conflicts`.
+    /// The text of a file that can't be read now waits until the note is opened, or for the next start.
     private func recover() async -> Void {
         for url in self.unsettled.keys {
-            try? self.open(url, from: await NoteFiles.load(url))
+            let state = await NoteFiles.load(url)
+            if case .unreadable = state {
+                continue
+            }
+            try? self.open(url, from: state.content)
             if self.live.conflict(in: url) == nil {
                 await self.save(url)
             }

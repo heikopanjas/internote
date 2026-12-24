@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.11.4, unreadable files 17:42)
+
+- fixed: a file that couldn't be read for a moment, or wasn't utf-8, counted as deleted; an open note without edits became unsaved, and the next launch could write its old text over the repaired file
+- only a file that is gone removes a note; an unreadable file, or everything in a folder that can't be listed, stays as it was read last, in the sidebar too
+- unsaved text of an earlier session waits until its file can be read again
+- third step of the code review fixes (finding 12)
+- version bump: 0.11.3 to 0.11.4 (patch - bug fix)
+
 ### 2026-12-24 (v0.11.3, recovery 17:40)
 
 - fixed: a launch could write unsaved text of an earlier session over a different file at the same path, without any edit

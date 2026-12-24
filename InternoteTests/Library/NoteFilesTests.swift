@@ -64,22 +64,57 @@ struct NoteFilesTests {
 
     @Test func readReturnsTextAndVersionOfUTF8Files() throws {
         let url = try self.notes.write("a.org", "Grüße\n")
-        #expect(NoteFiles.read(url) == NoteFileContent(url: url, text: "Grüße\n", version: try #require(NoteFiles.version(of: url))))
+        #expect(NoteFiles.read(url) == .content(NoteFileContent(url: url, text: "Grüße\n", version: try #require(NoteFiles.version(of: url)))))
+    }
+
+    @Test func readTellsMissingFromUnreadableFiles() throws {
+        #expect(NoteFiles.read(self.notes.url("missing.org")) == .missing)
+        #expect(NoteFiles.read(self.notes.url("missing/a.org")) == .missing)
+        #expect(NoteFiles.read(self.notes.url) == .missing)
+        let url = try self.notes.write("sub/a.org", "a")
         try Data([0xFF, 0xFE]).write(to: url)
-        #expect(NoteFiles.read(url) == nil)
+        #expect(self.isUnreadable(url) == true)
+        try self.notes.write("sub/a.org", "a")
+        try self.notes.setPermissions(0, of: "sub/a.org")
+        #expect(self.isUnreadable(url) == true)
+        try self.notes.setPermissions(0, of: "sub")
+        #expect(self.isUnreadable(url) == true)
+        try self.notes.setPermissions(0o755, of: "sub")
+    }
+
+    func isUnreadable(_ url: URL) -> Bool {
+        guard case .unreadable(let reason) = NoteFiles.read(url) else {
+            return false
+        }
+        return reason.isEmpty == false
     }
 
     @Test func readingSeveralFilesMarksMissingOnes() async throws {
         let url = try self.notes.write("a.org", "a")
         let missing = self.notes.url("b.org")
         let contents = await NoteFiles.read([url, missing])
-        #expect(contents[url]??.text == "a")
-        #expect(contents.keys.contains(missing) == true)
-        #expect(contents[missing] == .some(nil))
+        #expect(contents[url]?.content?.text == "a")
+        #expect(contents[missing] == .missing)
     }
 
-    @Test func readNotesFindsNothingInAMissingFolder() async {
-        #expect(await NoteFiles.readNotes(in: self.notes.url.appending(path: "missing")).isEmpty == true)
+    @Test func aFolderThatIsGoneCountsAsUnread() async {
+        let folder = self.notes.url.appending(path: "missing")
+        let scan = await NoteFiles.readNotes(in: folder)
+        #expect(scan.contents.isEmpty == true)
+        #expect(scan.isUnread(folder.appending(path: "a.org")) == true)
+    }
+
+    @Test func aScanNamesWhatItCouldNotRead() async throws {
+        let url = try self.notes.write("a.org", "a")
+        try self.notes.write("sub/b.org", "b")
+        try Data([0xFF]).write(to: self.notes.url("binary.org"))
+        try FileManager.default.createDirectory(at: self.notes.url("folder.org"), withIntermediateDirectories: true)
+        try self.notes.setPermissions(0, of: "sub")
+        let scan = await NoteFiles.readNotes(in: self.notes.url)
+        try self.notes.setPermissions(0o755, of: "sub")
+        #expect(scan.contents.map(\.url) == [url])
+        #expect(["sub/b.org", "sub/deeper/c.org", "binary.org"].allSatisfy { scan.isUnread(self.notes.url($0)) } == true)
+        #expect(["a.org", "subway.org", "folder.org"].contains { scan.isUnread(self.notes.url($0)) } == false)
     }
 
     @Test func writeReplacesTheFileAtTheExpectedVersion() async throws {
@@ -101,13 +136,27 @@ struct NoteFilesTests {
     @Test func writeLeavesAChangedFileAlone() async throws {
         let url = try self.notes.write("a.org", "theirs")
         let result = await NoteFiles.write("mine", to: url, expecting: DiskVersion("old"))
-        #expect(result == .changed(try #require(NoteFiles.read(url))))
+        #expect(result == .changed(try #require(NoteFiles.read(url).content)))
         #expect(try self.notes.read("a.org") == "theirs")
     }
 
     @Test func writeReportsARemovedFile() async {
         let result = await NoteFiles.write("mine", to: self.notes.url("gone.org"), expecting: DiskVersion("old"))
         #expect(result == .removed)
+    }
+
+    @Test func unreadableFilesAreNeverWritten() async throws {
+        let url = try self.notes.write("a.org", "")
+        try Data([0xFF, 0x0A]).write(to: url)
+        guard case .failed = await NoteFiles.write("mine", to: url, expecting: DiskVersion("old")) else {
+            Issue.record("expected a failure")
+            return
+        }
+        guard case .failed = await NoteFiles.apply(ClosedFileEdit(file: url, expectedVersion: nil, replacements: [])) else {
+            Issue.record("expected a failure")
+            return
+        }
+        #expect(try Data(contentsOf: url) == Data([0xFF, 0x0A]))
     }
 
     @Test func createWritesANewFileAndNeverReplacesOne() async throws {

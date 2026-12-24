@@ -194,7 +194,7 @@ struct NotesLibraryTests {
 
     @Test func openingAMissingNoteThrows() async {
         let library = self.makeLibrary()
-        await #expect(throws: CocoaError.self) {
+        await #expect(throws: LibraryError.unknownNote(self.notes.url("missing.org"))) {
             _ = try await library.openView(on: self.notes.url("missing.org"))
         }
     }
@@ -402,6 +402,67 @@ struct NotesLibraryTests {
         #expect(reloaded == url)
         #expect(changes.isEmpty == false)
         #expect(self.text(of: url, in: library) == Self.withID + "- [ ] Brot\n")
+    }
+
+    @Test func anUnreadableFileChangesNothing() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        let library = await self.relaunch()
+        let view = try await library.openView(on: url)
+        try Data([0x41, 0xFF, 0x0A]).write(to: url)
+        await self.report(url, to: library)
+        await library.scan()
+        #expect(library.live.isDirty(url) == false)
+        await library.closeView(view)
+        #expect(library.noteCount == 1)
+        #expect(self.recorder.events.contains(.removed(url)) == false)
+        await #expect(throws: LibraryError.self) {
+            _ = try await library.openView(on: url)
+        }
+        await #expect(throws: LibraryError.self) {
+            try await library.setTrashed(true, in: url)
+        }
+        await library.shutDown()
+        #expect(self.recordExists(for: url) == false)
+        // The repaired file is taken as it is, also by the next launch.
+        try self.notes.write("a.org", "#+TITLE: Repariert\n")
+        await (await self.relaunch()).shutDown()
+        #expect(try self.notes.read("a.org") == "#+TITLE: Repariert\n")
+    }
+
+    @Test func notesInAnUnreadableFolderStay() async throws {
+        let url = try self.notes.write("sub/a.org", Self.withID)
+        let gone = try self.notes.write("b.org", Self.withoutID)
+        let library = self.makeLibrary()
+        await library.scan()
+        try self.notes.setPermissions(0, of: "sub")
+        try self.notes.remove("b.org")
+        await library.scan()
+        try self.notes.setPermissions(0o755, of: "sub")
+        #expect(library.isUnread(url) == true)
+        #expect(library.noteCount == 1)
+        #expect(self.recorder.events.contains(.removed(url)) == false)
+        #expect(self.recorder.events.last == .removed(gone))
+        await library.scan()
+        #expect(library.isUnread(url) == false)
+        try self.notes.remove("sub/a.org")
+        await library.scan()
+        #expect(self.recorder.events.last == .removed(url))
+    }
+
+    @Test func aRecordWaitsWhileItsFileCannotBeRead() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        try await self.crash(editing: url, typing: "mine")
+        try self.notes.setPermissions(0, of: "a.org")
+        let library = await self.relaunch()
+        #expect(library.openNotes.isEmpty == true)
+        #expect(self.recordExists(for: url) == true)
+        // Opening the note later brings the unsaved text back.
+        try self.notes.setPermissions(0o644, of: "a.org")
+        let view = try await library.openView(on: url)
+        #expect(self.text(of: url, in: library) == Self.withID + "mine")
+        await library.closeView(view)
+        #expect(try self.notes.read("a.org") == Self.withID + "mine")
+        await library.shutDown()
     }
 
     @Test func keepingEditsOverADiskChangeSavesThem() async throws {

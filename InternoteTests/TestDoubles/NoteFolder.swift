@@ -31,6 +31,12 @@ final class NoteFolder {
         return try String(contentsOf: self.url(path), encoding: .utf8)
     }
 
+    /// Sets the permissions of a file or folder; the folder itself for an empty path.
+    func setPermissions(_ permissions: Int, of path: String = "") throws {
+        let url = path.isEmpty == true ? self.url : self.url(path)
+        try FileManager.default.setAttributes([.posixPermissions: permissions], ofItemAtPath: url.path(percentEncoded: false))
+    }
+
     func remove(_ path: String) throws {
         try FileManager.default.removeItem(at: self.url(path))
     }

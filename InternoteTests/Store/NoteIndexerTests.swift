@@ -125,6 +125,24 @@ struct NoteIndexerTests {
         _ = library
     }
 
+    @Test func reconcilingKeepsNotesThatCannotBeRead() async throws {
+        try self.notes.write("sub/a.org", Self.note)
+        let (first, firstIndexer) = try self.make()
+        await first.start()
+        await firstIndexer.reconcile()
+        await first.shutDown()
+        await firstIndexer.shutDown()
+        try self.notes.setPermissions(0, of: "sub")
+        let (library, indexer) = try self.make()
+        await library.start()
+        await indexer.reconcile()
+        try self.notes.setPermissions(0o755, of: "sub")
+        #expect(library.noteCount == 0)
+        #expect(try await indexer.store.paths() == ["sub/a.org"])
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
     @Test func reconcilingWithoutTheLibraryDoesNothing() async throws {
         var library: NotesLibrary? = NotesLibrary(folder: self.notes.url, configuration: .testing(recovery: self.recovery.url))
         let store = try NoteIndexStore(url: self.recovery.url.appending(path: "index.sqlite"))
