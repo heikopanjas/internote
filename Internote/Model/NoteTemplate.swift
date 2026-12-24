@@ -7,18 +7,21 @@ import Foundation
 /// :ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10
 /// :CREATED:  [2026-12-20 Sun 15:27]
 /// :END:
-/// #+TITLE: Wochenendeinkauf @Haushalt
+/// #+TITLE: Wochenendeinkauf
+/// #+FILETAGS: :@Haushalt:einkauf:
 ///
-/// - [ ] Milch #einkauf
+/// - [ ] Milch
 /// ```
 ///
-/// Contexts and tags stay in the title and the text as they were typed. The body and its blank line are left out when there is
-/// none.
+/// The file tags are left out when there are none, as are the body and its blank line.
 internal enum NoteTemplate {
     private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     internal static func text(id: String, created: Date, draft: CaptureDraft, calendar: Calendar = .current) -> String {
         var lines = [":PROPERTIES:", ":ID:       \(id)", ":CREATED:  \(Self.timestamp(created, calendar: calendar))", ":END:", "#+TITLE: \(draft.title)"]
+        if draft.mentions.isEmpty == false {
+            lines.append("#+FILETAGS: \(NoteFileTags.value(draft.mentions))")
+        }
         if draft.body.isEmpty == false {
             lines += ["", draft.body]
         }

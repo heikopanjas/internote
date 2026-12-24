@@ -67,28 +67,11 @@ struct NoteRecordTests {
         #expect(record.tags == ["Work", "urgent", "home"])
     }
 
-    @Test func mentionsAreContextsAndTags() {
-        let source = """
-            #+TITLE: Buy milk @home #shopping. Do it now!
-            #+CATEGORY: Haushalt
-            #+FILETAGS: :Einkauf:
-
-            * Plan @Büro
-            Text mit *@Garden-Work* und #einkauf,
-            #zeile und a@b.de, =@code=, ~#code~ und [[https://example.com/#anker][#link]].
-            - [ ] Milch @HOME
-              - Brot #bäcker
-
-            #+BEGIN_SRC sh
-            echo @quelle #quelle
-            #+END_SRC
-
-            """
-        let record = self.record(source)
-        #expect(record.title == "Buy milk. Do it now!")
-        #expect(record.contexts == ["Haushalt", "home", "Büro", "Garden-Work"])
-        #expect(record.tags == ["Einkauf", "shopping", "zeile", "bäcker"])
-        #expect(self.record("Anruf @Anna\n").title == "Anruf")
+    @Test func contextsAndTagsComeFromOrgTagsOnly() {
+        let record = self.record("#+TITLE: Milch @home #shopping\n#+CATEGORY: Haushalt\n#+FILETAGS: :@Büro:Einkauf:non-vegan:\n\n* Plan :@garten:x:\nText @anna #einkauf\n")
+        #expect(record.title == "Milch @home #shopping")
+        #expect(record.contexts == ["Büro", "Haushalt", "garten"])
+        #expect(record.tags == ["Einkauf", "non_vegan", "x"])
     }
 
     @Test func todoHeadingsAndNestedChecklistsAreTodos() {
@@ -117,7 +100,6 @@ struct NoteRecordTests {
         let document = Document(blocks: [.quote([.list(ListBlock(kind: .unordered, items: [item]))]), .thematicBreak(nil)])
         let record = NoteRecord(path: "q.md", document: document, dates: Self.dates, diskVersion: "v")
         #expect(record.todos == [NoteTodo(offset: 4, text: "Quoted @there", state: .open)])
-        #expect(record.contexts == ["there"])
-        #expect(record.title == "Quoted")
+        #expect(record.title == "Quoted @there")
     }
 }

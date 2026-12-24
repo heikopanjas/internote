@@ -4,24 +4,30 @@ import IntertextCore
 extension NoteRecord {
     /// Extracts what the index stores from a note's parsed document.
     ///
-    /// The title is `#+TITLE:`, else the first heading's text, else the first line, else the file name, shown without mentions.
-    /// The contexts are `#+CATEGORY:` and the `@` mentions in the title and the text; the tags are the file tags, every heading's
-    /// tags, and the `#` mentions, case kept, without repeats ignoring case. Checklist items and `TODO` or `DONE` headings become
-    /// todos. `:CREATED:` gives the creation date, else the file's.
+    /// The title is `#+TITLE:`, else the first heading's text, else the first line, else the file name.
+    /// The contexts are the file tags with a leading `@` and `#+CATEGORY:`; the tags are the other file tags and every
+    /// heading's, without repeats ignoring case. `@` and `#` in the title and the text are ordinary text. Checklist items and
+    /// `TODO` or `DONE` headings become todos. `:CREATED:` gives the creation date, else the file's.
     internal init(path: String, document: Document, dates: NoteFileDates, diskVersion: String) {
         let fields = document.metadata.fields
         let body = document.plainText
         let headings = Self.headings(in: document.blocks)
         let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let candidates = [fields["title"], headings.first?.title.plainText, body.split(separator: "\n", maxSplits: 1).first.map(String.init)]
-        let title = candidates.lazy.compactMap(Self.trimmed).first.map(Mention.displayTitle)
-        let mentions = ([fields["title"] ?? ""] + Self.texts(in: document.blocks)).flatMap(Mention.all(in:))
-        let named = { (kind: Mention.Kind) in mentions.filter { $0.kind == kind }.map(\.name) }
+        let title = candidates.lazy.compactMap(Self.trimmed).first
+        let mentions = document.metadata.tags.map { Mention(orgTag: $0) } + Self.sourceMentions(in: document)
+        let names = { (kind: Mention.Kind) in Mention.unique(mentions.filter { $0.kind == kind }.map(\.name)) }
         self.init(
-            path: path, id: document.id, title: title ?? fileName, contexts: Mention.unique([Self.trimmed(fields["category"])].compactMap(\.self) + named(.context)),
+            path: path, id: document.id, title: title ?? fileName, contexts: names(.context),
             created: fields["created"].flatMap { OrgTimestamp.date(from: $0) } ?? dates.created, modified: dates.modified,
-            diskVersion: diskVersion, tags: Mention.unique(document.metadata.tags + headings.flatMap(\.tags) + named(.tag)),
+            diskVersion: diskVersion, tags: names(.tag),
             todos: Self.todos(in: document.blocks), body: body)
+    }
+
+    /// The contexts and tags only the source sets: `#+CATEGORY:`, a context, and the tags of the headings.
+    internal static func sourceMentions(in document: Document) -> [Mention] {
+        let category = [Self.trimmed(document.metadata.fields["category"])].compactMap(\.self).map { Mention(kind: .context, name: $0) }
+        return category + Self.headings(in: document.blocks).flatMap(\.tags).map { Mention(orgTag: $0) }
     }
 
     private static func headings(in blocks: [Block]) -> [Heading] {
@@ -36,40 +42,6 @@ extension NoteRecord {
     private static func trimmed(_ text: String?) -> String? {
         let trimmed = text?.trimmingCharacters(in: .whitespaces)
         return trimmed?.isEmpty == false ? trimmed : nil
-    }
-
-    /// The texts that can hold mentions: headings, paragraphs, list items, and quotes, but no code.
-    private static func texts(in blocks: [Block]) -> [String] {
-        return blocks.flatMap { block -> [String] in
-            switch block {
-                case .heading(let heading):
-                    return [Self.text(of: heading.title)]
-                case .paragraph(let paragraph):
-                    return [Self.text(of: paragraph.inlines)]
-                case .list(let list):
-                    return list.items.flatMap { Self.texts(in: $0.blocks) }
-                case .quote(let children):
-                    return Self.texts(in: children)
-                default:
-                    return []
-            }
-        }
-    }
-
-    /// The text of inlines, with a placeholder for code, links, and everything else that can't hold mentions.
-    private static func text(of inlines: [Inline]) -> String {
-        return inlines.map { inline in
-            switch inline {
-                case .text(let text):
-                    return text
-                case .emphasis(let children), .strong(let children), .underline(let children), .strikethrough(let children):
-                    return Self.text(of: children)
-                case .lineBreak:
-                    return "\n"
-                default:
-                    return Mention.placeholder
-            }
-        }.joined()
     }
 
     private static func todos(in blocks: [Block]) -> [NoteTodo] {

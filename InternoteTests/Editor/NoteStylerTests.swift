@@ -38,18 +38,6 @@ struct NoteStylerTests {
         #expect(try self.color(of: "# Kommentar", in: text) == .secondaryLabelColor)
     }
 
-    @Test func mentionsHaveTheAccentColor() throws {
-        let text = self.styler.styled("* Plan @Büro\nÄ *@fett* und #tag, a@b.de =@code= ende\n- [ ] Milch @offen\n- [X] Brot @zu\n")
-        for mention in ["@Büro", "@fett", "#tag", "@offen"] {
-            #expect(try self.color(of: mention, in: text) == .controlAccentColor)
-            #expect(try self.color(of: mention, in: text, offset: mention.utf16.count - 1) == .controlAccentColor)
-        }
-        #expect(try self.color(of: ", a@b.de", in: text) == .labelColor)
-        #expect(try self.color(of: "@b.de", in: text) == .labelColor)
-        #expect(try self.color(of: "@code", in: text) != .controlAccentColor)
-        #expect(try self.color(of: "@zu", in: text) == .secondaryLabelColor)
-    }
-
     @Test func linesOfABlockShareItsSpacing() throws {
         let text = self.styler.styled("* Titel\nEine Zeile\nund noch eine\n")
         let first = try #require(try self.attribute(.paragraphStyle, of: "Eine Zeile", in: text) as? NSParagraphStyle)

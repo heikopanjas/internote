@@ -4,6 +4,19 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.10.0, contexts and tags as org file tags 14:38)
+
+- the source holds contexts and tags only in ways org knows: both are entries in filetags, a context with a leading @, such as :@recipes:german:; names in the text weren't seen by emacs, and a note could have them twice
+- contexts don't use category, since org allows one per file and a note can have several; an existing category and heading tags still count
+- typing @ and # works as before, but a finished name leaves the text and joins the file tags; escape keeps it as ordinary text, and undo brings it back
+- a panel above the text lists the contexts and tags, in the editor outside the source view and in the new note panel; the x takes one out
+- names use the characters org allows in tags: a hyphen becomes an underscore, since emacs can't search for a tag with a hyphen
+- @ and # words in titles and text no longer count and are no longer hidden from titles; the trash is the file tag @trash
+- a setting to show the names in the text or in a panel was tried and dropped before release: with file tags there is nothing left in the text to show
+- the app doesn't convert existing notes; those in the user's folder were converted once by hand, after a backup
+- the index has schema version 3 and rebuilds itself at the first launch
+- version bump: 0.9.0 to 0.10.0 (minor - a new way to keep contexts and tags)
+
 ### 2026-12-24 (v0.9.0, trash context 13:39)
 
 - deleting a note puts it into the special context @trash instead of removing its file: the note gets @trash at the end of its title line, so the files stay the source of truth

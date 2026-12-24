@@ -5,7 +5,8 @@ import Testing
 
 struct NoteTemplateTests {
     @Test func fullNoteHasThePlansShape() {
-        let draft = CaptureDraft(text: "Wochenendeinkauf @Haushalt\n- [ ] Milch #einkauf\n- [X] Brot\n- [ ] Kartoffeln, 2 kg")
+        let draft = CaptureDraft(
+            text: "Wochenendeinkauf\n- [ ] Milch\n- [X] Brot\n- [ ] Kartoffeln, 2 kg", mentions: [Mention(kind: .tag, name: "einkauf"), Mention(kind: .context, name: "Haushalt")])
         let text = NoteTemplate.text(id: "3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10", created: NoteFileNameTests.date, draft: draft, calendar: NoteFileNameTests.calendar)
         #expect(
             text == """
@@ -13,9 +14,10 @@ struct NoteTemplateTests {
                 :ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10
                 :CREATED:  [2026-12-20 Sun 15:27]
                 :END:
-                #+TITLE: Wochenendeinkauf @Haushalt
+                #+TITLE: Wochenendeinkauf
+                #+FILETAGS: :@Haushalt:einkauf:
 
-                - [ ] Milch #einkauf
+                - [ ] Milch
                 - [X] Brot
                 - [ ] Kartoffeln, 2 kg
 

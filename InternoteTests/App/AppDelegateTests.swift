@@ -173,7 +173,7 @@ struct AppDelegateTests {
 
     @Test func capturedNotesAreWrittenAndOffered() async throws {
         let (delegate, _) = try await self.launchWithNote()
-        let draft = CaptureDraft(text: "Einkauf @Haushalt\n- [ ] Milch #einkauf")
+        let draft = CaptureDraft(text: "Einkauf\n- [ ] Milch", mentions: [Mention(kind: .tag, name: "einkauf"), Mention(kind: .context, name: "Haushalt")])
         #expect(await delegate.capture.onSave(draft) == true)
         let folder = try #require(delegate.library?.folder)
         let name = NoteFileName(date: TestEnvironment.now, title: "Einkauf").name(attempt: 1)
@@ -246,7 +246,7 @@ struct AppDelegateTests {
         #expect(await self.sidebarShows(["Trash": ["a.org"]], in: delegate) == true)
         #expect(delegate.mainWindow.tabs.editors.isEmpty == true)
         #expect(delegate.mainWindow.window.firstResponder === delegate.mainWindow.sidebar.outlineView)
-        #expect(try String(contentsOf: url, encoding: .utf8).contains("#+TITLE: Einkauf @Trash\n") == true)
+        #expect(try String(contentsOf: url, encoding: .utf8).contains("#+TITLE: Einkauf\n#+FILETAGS: :@Trash:\n") == true)
         #expect(self.test.recycler.recycled.isEmpty == true)
         #expect(await delegate.mentionSuggestions().contexts.isEmpty == true)
         delegate.mainWindow.onPutBack("a.org")

@@ -92,38 +92,4 @@ struct EditorKeyEventTests {
         #expect(self.session(url).hasSuffix("Eins\né\n") == true)
         self.window.orderOut(nil)
     }
-
-    @Test func theSignOffersContextsAndReturnChoosesOne() async throws {
-        let url = try await self.open("#+TITLE: Notiz @anna. Rest\n\nMilch\n")
-        defer { self.window.orderOut(nil) }
-        #expect(self.editor.noteTitle == "Notiz. Rest")
-        // The list closes when its sign is out of view, so the text needs a size.
-        self.window.setContentSize(NSSize(width: 600, height: 400))
-        self.window.layoutIfNeeded()
-        self.editor.mentionPicker.suggestions = { MentionSuggestions(contexts: ["Büro", "Home"]) }
-        self.editor.textView.setSelectedRange(NSRange(location: 5, length: 0))
-        try self.press(" ", code: 49)
-        try self.press("@", code: 37, modifiers: .option)
-        await self.editor.mentionPicker.loadTask?.value
-        #expect(self.editor.mentionPicker.rows == [.existing("Büro"), .existing("Home")])
-        try self.press("\u{F701}", code: 125)
-        try self.press("\r", code: 36)
-        #expect(self.shown == "Milch @Home \n")
-        #expect(self.session(url).hasSuffix("Milch @Home \n") == true)
-        #expect(self.editor.textView.textStorage?.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == .controlAccentColor)
-        // The source has no picker, and switching to it closes an open one.
-        try self.press("#", code: 42)
-        #expect(self.editor.mentionPicker.mention != nil)
-        self.editor.toggleSource()
-        #expect(self.editor.mentionPicker.mention == nil)
-        try self.press(" ", code: 49)
-        try self.press("@", code: 37, modifiers: .option)
-        #expect(self.editor.mentionPicker.mention == nil)
-        self.editor.toggleSource()
-        try self.press(" ", code: 49)
-        try self.press("#", code: 42)
-        #expect(self.editor.mentionPicker.mention != nil)
-        self.window.makeFirstResponder(nil)
-        #expect(self.editor.mentionPicker.mention == nil)
-    }
 }

@@ -1,0 +1,68 @@
+import AppKit
+import Testing
+
+@testable import Internote
+
+@MainActor
+struct MentionBarViewTests {
+    static func tags(_ count: Int) -> [ShownMention] {
+        return (0 ..< count).map { ShownMention(mention: Mention(kind: .tag, name: "schlagwort\($0)"), isRemovable: true) }
+    }
+
+    @Test func chipsFlowIntoRowsAndTheBarHidesWithoutAny() throws {
+        let bar = MentionBarView(inset: 20)
+        #expect(bar.isHidden == true)
+        bar.show(Self.tags(8))
+        #expect(bar.isHidden == false)
+        #expect(Set(bar.chips.map(\.frame.minY)).count == 1)
+        let oneRow = bar.intrinsicContentSize.height
+        bar.setFrameSize(NSSize(width: 300, height: 100))
+        #expect(Set(bar.chips.map(\.frame.minY)).count > 1)
+        #expect(bar.chips.allSatisfy { $0.frame.minX >= 20 && $0.frame.maxX <= 280 })
+        #expect(bar.intrinsicContentSize.height > oneRow)
+        // A chip wider than the bar is cut.
+        bar.setFrameSize(NSSize(width: 80, height: 100))
+        #expect(bar.chips.allSatisfy { $0.frame.width <= 40 })
+        let chips = bar.chips
+        bar.show(Self.tags(8))
+        #expect(bar.chips.first === chips.first)
+        bar.show([])
+        #expect(bar.isHidden == true)
+        #expect(bar.subviews.isEmpty == true)
+        #expect(MentionBarView(coder: NSCoder()) == nil)
+    }
+
+    @Test func onlyRemovableNamesHaveAButton() throws {
+        let bar = MentionBarView(inset: 0)
+        var removed: [Mention] = []
+        bar.onRemove = { removed.append($0) }
+        let home = ShownMention(mention: Mention(kind: .context, name: "Home"), isRemovable: true)
+        bar.show([home, ShownMention(mention: Mention(kind: .context, name: "Alt"), isRemovable: false)])
+        #expect(bar.chips.map(\.removeButton.isHidden) == [false, true])
+        #expect(bar.chips.map(\.label.stringValue) == ["Home", "Alt"])
+        #expect(bar.chips[0].toolTip == nil)
+        #expect(bar.chips[1].toolTip == "Set in the note’s source")
+        bar.chips[0].removeButton.performClick(nil)
+        #expect(removed == [home.mention])
+        #expect(MentionChipView(coder: NSCoder()) == nil)
+    }
+
+    @Test func drawsAPanelWithChips() throws {
+        let bar = MentionBarView(inset: 10)
+        bar.setFrameSize(NSSize(width: 200, height: 40))
+        bar.show([ShownMention(mention: Mention(kind: .context, name: "Home"), isRemovable: true)])
+        let image = try #require(bar.bitmapImageRepForCachingDisplay(in: bar.bounds))
+        bar.cacheDisplay(in: bar.bounds, to: image)
+        let scale = image.pixelsWide / 200
+        #expect(image.colorAt(x: 100 * scale, y: 4 * scale) != image.colorAt(x: 14 * scale, y: 12 * scale))
+    }
+
+    @Test func namesAppearOnceContextsFirst() {
+        let mentions = [
+            ShownMention(mention: Mention(kind: .tag, name: "a"), isRemovable: false),
+            ShownMention(mention: Mention(kind: .context, name: "Büro"), isRemovable: false),
+            ShownMention(mention: Mention(kind: .context, name: "BÜRO"), isRemovable: true)
+        ]
+        #expect(ShownMention.unique(mentions) == [ShownMention(mention: Mention(kind: .context, name: "Büro"), isRemovable: true), mentions[0]])
+    }
+}

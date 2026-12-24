@@ -1,6 +1,7 @@
 import AppKit
 
-/// Runs the capture panel: the note's text, whose first line is the title. As in the editor, `@` offers contexts and `#` tags.
+/// Runs the capture panel: the note's text, whose first line is the title. As in the editor, `@` offers contexts and `#` tags,
+/// which go to the panel above the text.
 ///
 /// The text looks like a note in the editor, with the Typography settings, or, after ⌘., like a note's source, with the Source
 /// settings. Escape hides the panel and keeps the draft for the next open; a save clears it.
@@ -16,6 +17,9 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal let textView = NSTextView(usingTextLayoutManager: true)
     /// Offers contexts and tags after `@` and `#`; off while the source shows.
     internal let mentionPicker: MentionPicker
+    /// The draft's contexts and tags above the text.
+    internal let mentionBar = MentionBarView(inset: 13)
+    internal private(set) var mentions: [Mention] = []
     internal let statusLabel = NSTextField(labelWithString: "")
     /// The keyboard shortcuts, above or below the text, or not shown.
     internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
@@ -45,6 +49,12 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.mentionPicker.isEnabled = { [weak self] in
             return self?.panel.isShowingSource == false
         }
+        self.mentionPicker.onTake = { [weak self] mention in
+            self?.set(mention, isOn: true)
+        }
+        self.mentionBar.onRemove = { [weak self] mention in
+            self?.set(mention, isOn: false)
+        }
         self.panel.onSave = { [weak self] in
             self?.save()
         }
@@ -61,7 +71,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// The panel's current content.
     internal var draft: CaptureDraft {
-        return CaptureDraft(text: self.textView.string)
+        return CaptureDraft(text: self.textView.string, mentions: self.mentions)
     }
 
     /// Where the panel opens: centered on the visible frame, as large as `CapturePanel.size` allows.
@@ -89,17 +99,20 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     /// Writes the draft as a new note, then clears and hides the panel. An empty draft, or one already being saved, is left
     /// alone; a failed save keeps the panel open with a note.
     internal func save() -> Void {
+        self.mentionPicker.finish()
         let draft = self.draft
         guard draft.isEmpty == false, self.isSaving == false else {
             return
         }
-        self.mentionPicker.close()
         self.isSaving = true
         self.saveTask = Task {
             let saved = await self.onSave(draft)
             self.isSaving = false
             if saved == true {
                 self.textView.string = ""
+                self.mentions = []
+                self.textView.undoManager?.removeAllActions(withTarget: self)
+                self.mentionBar.show([])
                 self.panel.isShowingSource = false
                 self.restyle()
                 self.panel.orderOut(nil)
@@ -112,7 +125,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// Hides the panel and keeps the draft.
     internal func cancel() -> Void {
-        self.mentionPicker.close()
+        self.mentionPicker.finish()
         self.panel.orderOut(nil)
     }
 
@@ -133,10 +146,22 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     /// Switches between the text as a note and as its source. A draft has no header yet, so only the look changes; the text,
     /// the caret, and the undo history stay.
     internal func toggleSource() -> Void {
-        self.mentionPicker.close()
+        self.mentionPicker.finish()
         self.panel.isShowingSource.toggle()
         self.restyle()
         self.updateTypingAttributes()
+    }
+
+    /// Adds a context or a tag to the draft, or takes it out, as a change to undo.
+    internal func set(_ mention: Mention, isOn: Bool) -> Void {
+        guard self.mentions.contains(where: mention.isSame) != isOn else {
+            return
+        }
+        self.mentions = isOn == true ? self.mentions + [mention] : self.mentions.filter { $0.isSame(as: mention) == false }
+        self.mentionBar.show(ShownMention.unique(self.mentions.map { ShownMention(mention: $0, isRemovable: true) }))
+        self.textView.undoManager?.registerUndo(withTarget: self) { controller in
+            controller.set(mention, isOn: isOn == false)
+        }
     }
 
     private func replace(_ range: NSRange, with replacement: String) -> Void {
@@ -199,7 +224,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     }
 
     internal func textDidEndEditing(_ notification: Notification) {
-        self.mentionPicker.close()
+        self.mentionPicker.leave()
     }
 
     /// A checkbox's link ticks or unticks it in the draft; every other link opens through the owner.
@@ -254,7 +279,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             row.addArrangedSubview(label)
             row.edgeInsets = NSEdgeInsets(top: Self.rowPadding, left: Self.margin, bottom: Self.rowPadding, right: Self.margin)
         }
-        self.stack.setViews([scrollView, self.statusRow], in: .leading)
+        self.stack.setViews([self.mentionBar, scrollView, self.statusRow], in: .leading)
         self.stack.orientation = .vertical
         self.stack.alignment = .leading
         self.stack.spacing = 0
@@ -266,6 +291,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             self.stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             self.stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             self.stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            self.mentionBar.widthAnchor.constraint(equalTo: self.stack.widthAnchor),
             scrollView.widthAnchor.constraint(equalTo: self.stack.widthAnchor)
         ])
         self.panel.contentView = content

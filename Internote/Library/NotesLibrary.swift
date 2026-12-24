@@ -178,6 +178,23 @@ internal final class NotesLibrary {
         }
     }
 
+    // MARK: - Contexts and tags
+
+    /// Adds a context or a tag to an open note's file tags, or takes it out. Returns whether that changed the note.
+    internal func setMention(_ mention: Mention, isOn: Bool, in url: URL) -> Bool {
+        let url = url.standardizedFileURL
+        let edits = { (source: String) in isOn == true ? NoteFileTags.adding(mention, to: source) : NoteFileTags.removing(mention, from: source) }
+        guard let source = self.live.session.documents[url]?.text.string, edits(source).isEmpty == false else {
+            return false
+        }
+        _ = self.insertID(into: url)
+        if let document = self.live.session.documents[url] {
+            _ = try? self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])
+        }
+        self.didEdit(url)
+        return true
+    }
+
     // MARK: - Trash
 
     /// Puts the note into the Trash, a context of its own, or takes it out again, and saves at once. As for ticking, an open
@@ -186,16 +203,11 @@ internal final class NotesLibrary {
     ///   writing the change.
     internal func setTrashed(_ isTrashed: Bool, in url: URL) async throws -> Void {
         let url = url.standardizedFileURL
-        guard let key = self.live.fileKey(for: url), let file = self.live.workspace.files[key] else {
+        guard self.live.fileKey(for: url) != nil else {
             throw LibraryError.unknownNote(url)
         }
         let edits = { (source: String) -> [TextReplacement] in
-            guard isTrashed == true else {
-                return NoteTrash.unmarking(source)
-            }
-            let dates = NoteFileDates(created: .distantPast, modified: .distantPast)
-            let shown = NoteRecord(path: key.path, document: file.document, dates: dates, diskVersion: "").title
-            return [NoteTrash.marking(source, title: file.document.metadata.fields["title"], shownTitle: shown)]
+            return isTrashed == true ? NoteFileTags.adding(NoteTrash.mention, to: source) : NoteFileTags.removing(NoteTrash.mention, from: source)
         }
         if let document = self.live.session.documents[url] {
             _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: edits(document.text.string))])

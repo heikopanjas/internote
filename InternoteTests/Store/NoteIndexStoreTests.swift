@@ -148,7 +148,7 @@ struct NoteIndexStoreTests {
         let counts = try await store.counts()
         #expect(counts.contexts == [NameCount(name: "BÜRO", count: 2), NameCount(name: "Garden-Work", count: 2)])
         #expect(counts.tags == [NameCount(name: "Shopping", count: 2)])
-        #expect(counts.contexts.map(\.key) == ["büro", "garden-work"])
+        #expect(counts.contexts.map(\.key) == ["büro", "garden_work"])
         #expect(try await store.notes(in: .context("Büro")).count == 2)
         #expect(try await store.notes(in: .tag("SHOPPING")).count == 2)
     }

@@ -1,0 +1,167 @@
+import AppKit
+import Testing
+
+@testable import Internote
+
+/// Contexts and tags typed in the editor, with real key events in a window: they leave the text and join the file tags.
+@MainActor
+struct EditorMentionTests {
+    static let header = ":PROPERTIES:\n:ID:       x\n:END:\n#+TITLE: Notiz\n"
+
+    let notes: NoteFolder
+    let recovery: TemporaryFolder
+    let library: NotesLibrary
+    let editor = NoteEditorController()
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: false)
+
+    init() throws {
+        self.notes = try NoteFolder()
+        self.recovery = try TemporaryFolder()
+        self.library = NotesLibrary(folder: self.notes.url, configuration: .testing(recovery: self.recovery.url))
+        self.editor.library = self.library
+        self.window.isReleasedWhenClosed = false
+        self.window.contentViewController = self.editor
+        self.editor.mentionPicker.suggestions = { MentionSuggestions(contexts: ["Büro"], tags: ["kauf"]) }
+    }
+
+    /// Opens a note with the caret at `|`.
+    func open(_ body: String, header: String = EditorMentionTests.header) async throws -> URL {
+        let url = try self.notes.write("a.org", header + body.replacing("|", with: ""))
+        await self.library.scan()
+        await self.editor.show(url).value
+        self.window.setContentSize(NSSize(width: 600, height: 400))
+        self.window.makeFirstResponder(self.editor.textView)
+        self.window.layoutIfNeeded()
+        self.editor.textView.setSelectedRange(NSRange(location: body.components(separatedBy: "|")[0].utf16.count, length: 0))
+        return url
+    }
+
+    func press(_ characters: String, code: UInt16 = 0) async throws {
+        let event = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: self.window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+        self.editor.textView.keyDown(with: event)
+        await self.editor.mentionPicker.loadTask?.value
+        await self.editor.mentionPicker.takeTask?.value
+    }
+
+    func type(_ text: String) async throws {
+        for character in text {
+            try await self.press(String(character))
+        }
+    }
+
+    func source(_ url: URL) -> String {
+        return self.library.live.session.documents[url]?.text.string ?? ""
+    }
+
+    /// The text with `|` at the caret.
+    var state: String {
+        let text = self.editor.textView.string as NSString
+        let caret = self.editor.textView.selectedRange().location
+        return text.substring(to: caret) + "|" + text.substring(from: caret)
+    }
+
+    var listed: [String] {
+        return self.editor.mentionBar.mentions.map(\.mention.orgTag)
+    }
+
+    @Test(arguments: [
+        ("Milch|\n", " @home und", "Milch und|\n"), ("Milch|\n", " @home, und", "Milch, und|\n"), ("|Ei\n", "@home Milch", "Milch|Ei\n"), ("|Ei\n", "- @home- x", "- - x|Ei\n"),
+        ("- [ ] |\n", "@home Ei", "- [ ] Ei|\n"), ("* TODO |\n", "@home.", "* TODO .|\n"), ("Milch| und\n", " @home ", "Milch | und\n")
+    ])
+    func aFinishedNameLeavesTheText(start: String, typed: String, end: String) async throws {
+        let url = try await self.open(start)
+        try await self.type(typed)
+        #expect(self.state == end)
+        #expect(self.source(url) == Self.header + "#+FILETAGS: :@home:\n" + end.replacing("|", with: ""))
+        #expect(self.listed == ["@home"])
+        self.window.orderOut(nil)
+    }
+
+    @Test func aChosenNameLeavesTheTextAndUndoTakesItBack() async throws {
+        let url = try await self.open("Milch|\n", header: Self.header + "#+FILETAGS: :alt:\n")
+        try await self.type(" @")
+        try await self.press("\r", code: 36)
+        #expect(self.state == "Milch |\n")
+        #expect(self.source(url) == Self.header + "#+FILETAGS: :@Büro:alt:\nMilch \n")
+        #expect(self.listed == ["@Büro", "alt"])
+        #expect(self.window.firstResponder === self.editor.textView)
+        while self.editor.noteUndoManager.canUndo == true {
+            self.editor.textView.undo(nil)
+        }
+        #expect(self.source(url) == Self.header + "#+FILETAGS: :alt:\nMilch\n")
+        #expect(self.listed == ["alt"])
+        while self.editor.noteUndoManager.canRedo == true {
+            self.editor.textView.redo(nil)
+        }
+        #expect(self.source(url) == Self.header + "#+FILETAGS: :@Büro:alt:\nMilch \n")
+        self.window.orderOut(nil)
+    }
+
+    @Test func escapeCodeAndTheSourceKeepWhatWasTyped() async throws {
+        let url = try await self.open("Milch|\n")
+        try await self.type(" @anna")
+        try await self.press("\u{1B}", code: 53)
+        try await self.type(" =git #x= da")
+        #expect(self.source(url) == Self.header + "Milch @anna =git #x= da\n")
+        #expect(self.listed == [])
+        self.editor.toggleSource()
+        try await self.type(" #y z")
+        #expect(self.source(url).contains("#y z") == true)
+        #expect(self.source(url).contains("FILETAGS") == false)
+        self.window.orderOut(nil)
+    }
+
+    @Test func leavingTheTextFinishesTheName() async throws {
+        let url = try await self.open("Milch|\n")
+        // Moving the caret away.
+        try await self.type(" #a")
+        try await self.press("\u{F702}", code: 123)
+        await self.editor.mentionPicker.takeTask?.value
+        #expect(self.state == "Milch|\n")
+        // The source, another focus, and closing the note.
+        try await self.type(" #b")
+        self.editor.toggleSource()
+        #expect(self.editor.mentionBar.isHidden == true)
+        #expect(self.editor.textView.string == Self.header + "#+FILETAGS: :a:b:\nMilch\n")
+        self.editor.toggleSource()
+        #expect(self.editor.mentionBar.isHidden == false)
+        self.editor.textView.setSelectedRange(NSRange(location: 5, length: 0))
+        try await self.type(" #c")
+        self.window.makeFirstResponder(nil)
+        await self.editor.mentionPicker.takeTask?.value
+        #expect(self.listed == ["a", "b", "c"])
+        self.window.makeFirstResponder(self.editor.textView)
+        self.editor.textView.setSelectedRange(NSRange(location: 5, length: 0))
+        try await self.type(" #non-vegan")
+        await self.editor.show(nil).value
+        #expect(try self.notes.read("a.org") == Self.header + "#+FILETAGS: :a:b:c:non_vegan:\nMilch\n")
+        #expect(url.lastPathComponent == "a.org")
+        #expect(self.editor.mentionBar.isHidden == true)
+        self.window.orderOut(nil)
+    }
+
+    @Test func theBarListsAndRemoves() async throws {
+        let url = try await self.open("* Kopf :oben:\nMilch @anna|\n", header: "#+TITLE: Notiz\n#+CATEGORY: Alt\n#+FILETAGS: :kauf:@Büro:oben:\n")
+        #expect(self.listed == ["@Büro", "@Alt", "kauf", "oben"])
+        #expect(self.editor.mentionBar.mentions.map(\.isRemovable) == [true, false, true, true])
+        try #require(self.editor.mentionBar.chips.last).removeButton.performClick(nil)
+        #expect(self.source(url).contains("#+FILETAGS: :@Büro:kauf:\n") == true)
+        // The heading still has it.
+        #expect(self.editor.mentionBar.mentions.last == ShownMention(mention: Mention(kind: .tag, name: "oben"), isRemovable: false))
+        #expect(self.state == "* Kopf :oben:\nMilch @anna|\n")
+        self.editor.noteUndoManager.undo()
+        #expect(self.source(url).contains("#+FILETAGS: :@Büro:kauf:oben:\n") == true)
+        // What the note already has, or never had, changes nothing.
+        let revision = self.editor.revision
+        self.editor.set(Mention(kind: .tag, name: "KAUF"), isOn: true)
+        self.editor.set(Mention(kind: .tag, name: "weg"), isOn: false)
+        #expect(self.editor.revision == revision)
+        await self.editor.show(nil).value
+        self.editor.set(Mention(kind: .tag, name: "x"), isOn: true)
+        #expect(self.library.setMention(Mention(kind: .tag, name: "x"), isOn: true, in: url) == false)
+        self.window.orderOut(nil)
+    }
+}

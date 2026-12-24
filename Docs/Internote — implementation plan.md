@@ -11,7 +11,7 @@ What v1 does:
 - **Capture window:** a floating panel opened by a global hotkey from any app; a note is saved in seconds
 - **Main window:** lists earlier notes, filtered by context, tag, or search, with an editor for the selected note
 - **Full-text search** through SQLite FTS5
-- **Organization** by any number of contexts and tags per note, typed in the text as `@Name` and `#name`
+- **Organization** by any number of contexts and tags per note, typed in the text as `@Name` and `#name`, kept as org file tags, and shown above the text
 - **Simple TODO lists**, such as grocery lists, as org checkboxes that can be ticked in the app
 
 Out of scope for v1: org-agenda features (scheduling, deadlines, recurring tasks), sync, iOS, Markdown notes, attachments, and Sparkle updates.
@@ -56,7 +56,8 @@ Every note is an ordinary org file that Emacs and org-roam read without changes.
 :ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10
 :CREATED:  [2026-12-20 Sun 15:27]
 :END:
-#+TITLE: Wochenendeinkauf @Haushalt #einkauf
+#+TITLE: Wochenendeinkauf
+#+FILETAGS: :@Haushalt:einkauf:
 
 - [ ] Milch
 - [X] Brot
@@ -66,16 +67,16 @@ Every note is an ordinary org file that Emacs and org-roam read without changes.
 | Concept | Org construct | Rule when absent |
 | --- | --- | --- |
 | Identity | `:ID:` in the file-level property drawer, a lowercase UUID | The app writes one at capture; for other files, Intertext’s `idInsertionChanges()` adds one when the file is first opened for editing in the app |
-| Title | `#+TITLE:`, shown without its contexts and tags | First heading’s text, else the first line, else the file name |
-| Contexts (projects) | `@Name` anywhere in the title or text outside code, verbatim text, and links, any number per note, plus `#+CATEGORY:` when a file has it | Shown under “Inbox” |
-| Tags | `#name` in the same places, plus `#+FILETAGS:` and the tags of every heading, merged | No tags |
+| Title | `#+TITLE:` | First heading’s text, else the first line, else the file name |
+| Contexts (projects) | `#+FILETAGS:` entries with a leading `@`, any number per note, plus `#+CATEGORY:` when a file has it | Shown under “Inbox” |
+| Tags | The other `#+FILETAGS:` entries and the tags of every heading, merged | No tags |
 | Created | `:CREATED:` property as an inactive timestamp | File creation date |
 | Modified | File modification time | Never absent |
 | Checklist item | `- [ ]`, `- [X]`, `- [-]` (partial), in any list | Not a TODO |
 | Progress counter | `[/]` or `[%]` on a heading or a parent list item | No counter shown |
 | TODO heading | `* TODO …` / `* DONE …` | Counts as an open TODO when `TODO` |
 
-Changed on 2026-12-24: contexts and tags are typed in the text, and new notes no longer get `#+CATEGORY:` and `#+FILETAGS:`. Names hold letters, digits, `-`, and `_`, with at least one letter; the sign starts the text or follows white space or an opening bracket or quote. Names are compared without case, umlauts included, and the text is never changed to match. Emacs doesn’t treat `#name` in the text as an org tag.
+Changed on 2026-12-24: contexts and tags are typed in the text as `@Name` and `#name`, outside code, links, and keyword lines; a finished name leaves the text and joins `#+FILETAGS:`, so the source holds only what org knows. New notes no longer get `#+CATEGORY:`, since org allows one per file. Names hold letters, digits, and `_`, with at least one letter; a `-` becomes `_`, since Emacs can’t search for a tag with a hyphen. Names are compared without case, umlauts included. `@` and `#` words that stay in the title or text are ordinary text.
 
 File names: `YYYYMMDDTHHMMSS-<slug>.org`, using the local capture time. The slug is the title folded to ASCII (`ü` → `ue`, `ß` → `ss`), lowercased, with runs of other characters replaced by one `-`, at most 40 characters. A later title change never renames the file, so links and Emacs buffers stay valid.
 
@@ -251,7 +252,7 @@ CREATE VIRTUAL TABLE notes_fts USING fts5(
 ```
 
 - [ ] `SQLiteConnection`: open, prepare with a statement cache, bind, step, finalize, transactions; errors carry the SQLite code and message; `PRAGMA foreign_keys = ON`
-- [ ] `NoteRecord` extraction from Intertext’s `workspace.files[key].document`: title, contexts from `metadata.fields["category"]` and `@` mentions, tags from `metadata.tags`, heading tags, and `#` mentions, TODOs from checkbox list items and `TODO`/`DONE` headings, body from `document.plainText`
+- [ ] `NoteRecord` extraction from Intertext’s `workspace.files[key].document`: title, contexts from the `metadata.tags` with a leading `@` and `metadata.fields["category"]`, tags from the other `metadata.tags` and heading tags, TODOs from checkbox list items and `TODO`/`DONE` headings, body from `document.plainText`
 - [ ] Upsert one note per transaction (notes row, tags, todos, FTS row deleted and inserted); skip notes whose `disk_version` is unchanged
 - [ ] Queries: notes for All, Inbox, a context, a tag, or Open TODOs, newest first; counts per context and tag for the sidebar
 - [ ] Search: each typed term quoted and given a `*` suffix for prefix matching, ranked by `bm25(notes_fts, 0, 5.0, 1.0, 2.0)` (title weighs most), with `snippet()` on the body for the list, joined with the current sidebar filter, limit 200
@@ -262,7 +263,7 @@ Acceptance: deleting the database and relaunching rebuilds the same rows; search
 
 - [ ] An `NSPanel` subclass with `.nonactivatingPanel`, `canBecomeKey` true, level `.floating`, collection behavior `.canJoinAllSpaces` and `.fullScreenAuxiliary`, 560 × 320 points, centered on the screen under the pointer. Because it does not activate the app, focus returns to the previous app when it closes
 - [x] A text view that looks like the editor, with the Typography settings, or after ⌘. the Source settings (changed 2026-12-24): the first line becomes the title, the rest the body
-- [x] Contexts and tags typed in the text with `@` and `#`, with a list of existing names under the caret, as in the editor (changed 2026-12-24, replacing a combo box and a token field)
+- [x] Contexts and tags typed in the text with `@` and `#`, with a list of existing names under the caret, and listed above it, as in the editor (changed 2026-12-24, replacing a combo box and a token field)
 - [ ] ⌘L turns the current line into ` - [ ]  ` or back into plain text
 - [ ] ⌘↩ saves: `NoteTemplate` builds the file shown in “Note file format”, `NoteFileName` names it (a `-2`, `-3` suffix on a clash), the file is written atomically and reported with `fileChanged`, and the panel closes
 - [ ] Esc hides the panel and keeps the draft until the next open; a save clears it
@@ -277,7 +278,7 @@ Changed on 2026-12-20: two columns instead of three, with the notes in the sideb
 - [x] Sidebar: source-list `NSOutlineView` with Library (All Notes, Inbox, Open TODOs), Contexts, and Tags, each with a count and its notes behind a disclosure triangle
 - [x] Open TODOs: holds the notes with open items, and under each note the open checklist items themselves, each with a working checkbox that calls `toggleCheckbox` through `LiveWorkspace.changeSet(for:)` (call `updateIndex()` first when the note has unsaved edits). This is the shopping-list view
 - [x] Title bar (changed 2026-12-20): drawn by the app to match Rex, with the sidebar symbol and the tabs; New Note is in the File menu; the search field sits at the top of the sidebar and narrows every entry
-- [x] Delete puts the note into the special context `@Trash` (changed 2026-12-24), listed only there; Delete in the Trash moves the file to the system’s Trash with `NSWorkspace.recycle`, and Put Back takes a note out
+- [x] Delete puts the note into the special context `@Trash`, a file tag (changed 2026-12-24), listed only there; Delete in the Trash moves the file to the system’s Trash with `NSWorkspace.recycle`, and Put Back takes a note out
 
 Acceptance: ticking an item in Open TODOs changes exactly the checkbox bytes and its parents and cookies in the file, and the item leaves the list; Emacs shows the change on revert.
 

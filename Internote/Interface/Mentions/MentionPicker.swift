@@ -1,11 +1,12 @@
 import AppKit
 
 /// Offers contexts and tags while they are typed into a text view: `@` or `#` opens a list under the caret, further typing
-/// narrows it, and Return, Tab, or a click put the chosen name into the text.
+/// narrows it, and Return, Tab, or a click choose a name.
 ///
-/// The text view's delegate forwards its changes and commands. The list never takes the focus, so typing goes on in the text;
-/// what is typed counts as a mention whether it was chosen or not. It opens only when the sign itself is typed, so moving the
-/// caret into a mention shows nothing.
+/// A chosen name, or a typed one the caret left, is taken out of the text and handed to the owner, which adds it to the note's
+/// file tags. After Escape what was typed stays in the text as ordinary text. The text view's delegate forwards its changes and
+/// commands. The list never takes the focus, so typing goes on in the text. It opens only when the sign itself is typed, so
+/// other words with a sign in the text stay as they are.
 @MainActor
 internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableViewDelegate {
     internal enum Row: Equatable {
@@ -29,9 +30,11 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     internal var suggestions: () async -> MentionSuggestions = { MentionSuggestions() }
     /// Whether the text takes mentions now, unlike a note's source.
     internal var isEnabled: () -> Bool = { true }
+    /// Called with a name that was just taken out of the text.
+    internal var onTake: (Mention) -> Void = { _ in }
     internal let panel = MentionPickerPanel()
     /// The mention being typed while the picker follows it.
-    internal private(set) var mention: Mention.Unfinished?
+    internal private(set) var mention: Mention.Typed?
     /// The table is told about every change, also when the list closes: AppKit may still lay out a closed list and would ask for
     /// rows that are gone.
     internal private(set) var rows: [Row] = [] {
@@ -40,6 +43,12 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         }
     }
     internal private(set) var loadTask: Task<Void, Never>?
+    /// Takes a finished name out of the text once the change or selection that finished it is done.
+    internal private(set) var takeTask: Task<Void, Never>?
+    /// A finished name that is still in the text.
+    private var finished: Mention.Typed?
+    /// How much text is after the caret. Typing and deleting a name leave it alone; anything else ends the name.
+    private var textAfter = 0
 
     private weak var textView: NSTextView?
     /// What the list offers; stays after it closed.
@@ -63,7 +72,9 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         guard let textView = self.textView, self.isEnabled() == true, textView.hasMarkedText() == false else {
             return
         }
-        if self.mention == nil, let mention = self.unfinished(), mention.name.isEmpty == true, textView.window?.firstResponder === textView {
+        if self.mention == nil, let mention = self.unfinished(), mention.name.isEmpty == true, textView.window?.firstResponder === textView,
+            Mention.canStart(in: textView.string as NSString, at: mention.range.location) == true
+        {
             self.open(mention, in: textView)
         }
         else {
@@ -71,42 +82,47 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         }
     }
 
-    /// Keeps an open list with the mention at the caret, and closes it when the caret left it. A composition, such as a dead
+    /// Keeps an open list with the mention at the caret, and finishes the mention when the caret left it. A composition, such as a dead
     /// key's, is waited for.
     internal func follow() -> Void {
-        guard let mention = self.mention, self.textView?.hasMarkedText() == false else {
+        guard let mention = self.mention, let textView = self.textView, textView.hasMarkedText() == false else {
             return
         }
-        guard let current = self.unfinished(), current.range.location == mention.range.location, current.kind == mention.kind else {
-            self.close()
+        guard let current = self.unfinished(), Self.lengthAfterCaret(in: textView) == self.textAfter, current.range.location == mention.range.location,
+            current.kind == mention.kind
+        else {
+            self.leave()
             return
         }
         self.mention = current
         self.update()
     }
 
-    private func unfinished() -> Mention.Unfinished? {
+    private static func lengthAfterCaret(in textView: NSTextView) -> Int {
+        return (textView.string as NSString).length - textView.selectedRange().location
+    }
+
+    private func unfinished() -> Mention.Typed? {
         guard let textView = self.textView, textView.selectedRange().length == 0, let text = textView.textStorage?.mutableString else {
             return nil
         }
         return Mention.unfinished(in: text, caret: textView.selectedRange().location)
     }
 
-    private func open(_ mention: Mention.Unfinished, in textView: NSTextView) -> Void {
+    private func open(_ mention: Mention.Typed, in textView: NSTextView) -> Void {
         self.mention = mention
         self.kind = mention.kind
+        self.textAfter = Self.lengthAfterCaret(in: textView)
         self.names = nil
-        // Names only this text has, such as in a draft, aren't in the index yet.
-        let own = Mention.all(in: textView.string).filter { $0.kind == mention.kind }.map(\.name)
         NotificationCenter.default.addObserver(self, selector: #selector(self.windowDidResignKey(_:)), name: NSWindow.didResignKeyNotification, object: textView.window)
         if let clipView = textView.enclosingScrollView?.contentView {
             clipView.postsBoundsChangedNotifications = true
             NotificationCenter.default.addObserver(self, selector: #selector(self.didScroll(_:)), name: NSView.boundsDidChangeNotification, object: clipView)
         }
         self.loadTask = Task {
-            let names = await self.suggestions().names(mention.kind).filter(Mention.isName)
+            let names = await self.suggestions().names(mention.kind).map(Mention.normalized).filter(Mention.isName)
             if self.mention?.range.location == mention.range.location {
-                self.names = Mention.unique(names + own).sorted { Mention.key($0) < Mention.key($1) }
+                self.names = Mention.unique(names).sorted { Mention.key($0) < Mention.key($1) }
                 self.update()
             }
         }
@@ -122,8 +138,62 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         self.panel.dismiss()
     }
 
-    @objc private func windowDidResignKey(_ notification: Notification) {
+    /// Closes the list and takes the typed name out of the text as soon as the text view is done with what it is doing.
+    internal func leave() -> Void {
+        guard let mention = self.mention else {
+            return
+        }
         self.close()
+        self.finished = Mention.finished(mention)
+        self.takeTask = Task {
+            self.takeFinished()
+        }
+    }
+
+    /// Closes the list and takes the typed name out of the text now, as before a draft is saved.
+    internal func finish() -> Void {
+        self.leave()
+        self.takeFinished()
+    }
+
+    private func takeFinished() -> Void {
+        guard let typed = self.finished, let textView = self.textView else {
+            return
+        }
+        self.finished = nil
+        let text = textView.string as NSString
+        if self.isEnabled() == true, textView.hasMarkedText() == false, typed.range.upperBound <= text.length,
+            text.substring(with: typed.range) == "\(typed.kind.rawValue)\(typed.name)"
+        {
+            self.take(Mention(kind: typed.kind, name: typed.name), typedIn: typed.range, of: textView, isChosen: false)
+        }
+    }
+
+    /// Takes a name out of the text, as one edit to undo, with the space after it. Without one, the space before it goes,
+    /// unless it belongs to list or heading markup, or the name was chosen and typing goes on there.
+    private func take(_ mention: Mention, typedIn typed: NSRange, of textView: NSTextView, isChosen: Bool) -> Void {
+        let text = textView.string as NSString
+        let line = text.paragraphRange(for: typed)
+        let before = text.substring(with: NSRange(location: line.location, length: typed.location - line.location))
+        let isAfterMarkup = ListMarkup.isMarkup(before) == true || before.wholeMatch(of: /\*+ (?:(?:TODO|DONE) )?/) != nil
+        var range = typed
+        if typed.upperBound < text.length, text.character(at: typed.upperBound) == 0x20 {
+            range.length += 1
+        }
+        else if isChosen == false, before.hasSuffix(" ") == true, isAfterMarkup == false {
+            range = NSRange(location: typed.location - 1, length: typed.length + 1)
+        }
+        textView.breakUndoCoalescing()
+        if textView.shouldChangeText(in: range, replacementString: "") == true {
+            textView.textStorage?.replaceCharacters(in: range, with: "")
+            textView.didChangeText()
+        }
+        textView.breakUndoCoalescing()
+        self.onTake(mention)
+    }
+
+    @objc private func windowDidResignKey(_ notification: Notification) {
+        self.leave()
     }
 
     @objc private func didScroll(_ notification: Notification) {
@@ -135,6 +205,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     /// The rows for what is typed: names starting with it, then names containing it, ignoring case and accents, and at last a
     /// new name when none is the same.
     internal static func rows(for typed: String, in names: [String]) -> [Row] {
+        let typed = Mention.normalized(typed)
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
         let starting = names.filter { typed.isEmpty == true || $0.range(of: typed, options: options.union(.anchored)) != nil }
         let containing = names.filter { starting.contains($0) == false && $0.range(of: typed, options: options) != nil }
@@ -155,7 +226,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         self.place()
     }
 
-    /// Puts the list under the mention's sign, or closes it when the sign scrolled out of view.
+    /// Puts the list under the mention's sign, or finishes the mention when the sign scrolled out of view.
     private func place() -> Void {
         guard let textView = self.textView, let window = textView.window, let mention = self.mention, self.rows.isEmpty == false else {
             self.panel.dismiss()
@@ -164,7 +235,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         let anchor = textView.firstRect(forCharacterRange: NSRange(location: mention.range.location, length: 1), actualRange: nil)
         let visible = window.convertToScreen(textView.convert(textView.visibleRect, to: nil))
         guard anchor.intersects(visible) == true else {
-            self.close()
+            self.leave()
             return
         }
         self.panel.show(rows: self.rows.count, under: anchor, of: window)
@@ -210,18 +281,13 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         _ = self.choose()
     }
 
-    /// Replaces what is typed with the selected name and a space, as one edit to undo. Returns false when there is no name to
-    /// choose.
+    /// Takes what is typed out of the text and hands over the selected name. Returns false when there is no name to choose.
     private func choose() -> Bool {
-        guard let name = self.selectedName, let textView = self.textView, let mention = self.mention, let text = textView.textStorage?.mutableString else {
+        guard let name = self.selectedName, let textView = self.textView, let mention = self.mention else {
             return false
         }
         self.close()
-        let end = mention.range.upperBound
-        let isBeforeSpace = end < text.length && text.character(at: end) == 0x20
-        textView.breakUndoCoalescing()
-        textView.insertText("\(mention.kind.rawValue)\(name)" + (isBeforeSpace == true ? "" : " "), replacementRange: mention.range)
-        textView.breakUndoCoalescing()
+        self.take(Mention(kind: mention.kind, name: name), typedIn: mention.range, of: textView, isChosen: true)
         return true
     }
 

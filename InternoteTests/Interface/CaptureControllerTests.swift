@@ -155,32 +155,61 @@ struct CaptureControllerTests {
         #expect(controller.panel.isVisible == false)
     }
 
-    @Test func mentionsAreOfferedAndColored() async {
+    @Test func contextsAndTagsGoToTheBarAndTheDraft() async throws {
         let controller = self.make()
         defer { controller.panel.orderOut(nil) }
         controller.mentionPicker.suggestions = { MentionSuggestions(contexts: ["Home"]) }
         controller.show()
-        for text in ["Milch ", "@"] {
-            controller.textView.insertText(text, replacementRange: NSRange(location: NSNotFound, length: 0))
+        let textView = controller.textView
+        let undoManager = try #require(textView.undoManager)
+        undoManager.groupsByEvent = false
+        let type = { (text: String) in
+            for character in text {
+                undoManager.beginUndoGrouping()
+                textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+                undoManager.endUndoGrouping()
+            }
         }
+        type("Milch @")
         await controller.mentionPicker.loadTask?.value
         #expect(controller.mentionPicker.panel.isShown == true)
         // Escape closes the list first, then the panel.
-        #expect(controller.textView(controller.textView, doCommandBy: #selector(NSResponder.cancelOperation(_:))) == true)
+        #expect(controller.textView(textView, doCommandBy: #selector(NSResponder.cancelOperation(_:))) == true)
         #expect(controller.mentionPicker.panel.isShown == false)
         #expect(controller.panel.isVisible == true)
-        controller.textView.insertText("Home da", replacementRange: NSRange(location: NSNotFound, length: 0))
-        let storage = controller.textView.textStorage
-        #expect(storage?.attribute(.foregroundColor, at: 6, effectiveRange: nil) as? NSColor == .controlAccentColor)
-        #expect(storage?.attribute(.foregroundColor, at: 12, effectiveRange: nil) as? NSColor == .labelColor)
-        controller.textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
-        controller.textDidChange(Notification(name: NSText.didChangeNotification))
-        #expect(controller.textView.hasMarkedText() == true)
-        controller.textView.unmarkText()
-        controller.textView.insertText(" #", replacementRange: NSRange(location: NSNotFound, length: 0))
-        #expect(controller.mentionPicker.mention?.kind == .tag)
-        controller.textDidEndEditing(Notification(name: NSText.didEndEditingNotification))
-        #expect(controller.mentionPicker.mention == nil)
+        type("anna @")
+        await controller.mentionPicker.loadTask?.value
+        undoManager.beginUndoGrouping()
+        textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        undoManager.endUndoGrouping()
+        #expect(textView.string == "Milch @anna ")
+        #expect(controller.draft == CaptureDraft(text: "Milch @anna ", mentions: [Mention(kind: .context, name: "Home")]))
+        #expect(controller.mentionBar.mentions.map(\.mention.name) == ["Home"])
+        undoManager.undo()
+        #expect(textView.string == "Milch @anna @")
+        #expect(controller.mentions.isEmpty == true)
+        undoManager.redo()
+        #expect(controller.mentions.count == 1)
+        undoManager.beginUndoGrouping()
+        controller.set(Mention(kind: .context, name: "HOME"), isOn: true)
+        #expect(controller.mentions.count == 1)
+        try #require(controller.mentionBar.chips.first).removeButton.performClick(nil)
+        undoManager.endUndoGrouping()
+        #expect(controller.mentionBar.isHidden == true)
+        // Saving takes a name that is still being typed along, and starts over without any.
+        var saved: [CaptureDraft] = []
+        controller.onSave = { draft in
+            saved.append(draft)
+            return true
+        }
+        type("#neu")
+        undoManager.beginUndoGrouping()
+        controller.save()
+        undoManager.endUndoGrouping()
+        await controller.saveTask?.value
+        #expect(saved == [CaptureDraft(text: "Milch @anna", mentions: [Mention(kind: .tag, name: "neu")])])
+        #expect(controller.mentions.isEmpty == true)
+        #expect(controller.mentionBar.isHidden == true)
     }
 
     func type(_ text: String, in controller: CaptureController) {
@@ -189,6 +218,14 @@ struct CaptureControllerTests {
 
     func attribute<Value>(_ key: NSAttributedString.Key, at location: Int, in controller: CaptureController) -> Value? {
         return controller.textView.textStorage?.attribute(key, at: location, effectiveRange: nil) as? Value
+    }
+
+    @Test func aCompositionIsStyledWhenItEnds() {
+        let controller = self.make()
+        controller.textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        controller.textDidChange(Notification(name: NSText.didChangeNotification))
+        #expect(controller.textView.hasMarkedText() == true)
+        controller.textView.unmarkText()
     }
 
     @Test func theTextLooksLikeANoteInTheEditor() throws {

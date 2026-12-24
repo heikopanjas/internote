@@ -1,11 +1,13 @@
-/// What the capture panel holds: the text, whose first line with text is the title and the rest the body. Contexts and tags are
-/// mentions in it.
+/// What the capture panel holds: the text, whose first line with text is the title and the rest the body, and the contexts and
+/// tags typed in it, which left the text.
 internal struct CaptureDraft: Equatable, Sendable {
     internal var text: String
+    internal var mentions: [Mention]
 
     /// Line and paragraph separators, which a text view inserts for Shift-Return, become newlines: org files break lines
     /// only with newlines. No-break spaces in list markup become spaces, so checkboxes typed with Option held count.
-    internal init(text: String = "") {
+    internal init(text: String = "", mentions: [Mention] = []) {
+        self.mentions = mentions
         self.text = ListMarkup.normalized(text.replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{2029}", with: "\n"))
     }
 

@@ -46,6 +46,7 @@ struct MentionPickerTests {
         for character in text {
             self.textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
             await self.picker.loadTask?.value
+            await self.picker.takeTask?.value
         }
     }
 
@@ -55,7 +56,7 @@ struct MentionPickerTests {
 
     @Test func typingTheSignOffersTheNames() async {
         await self.type("Milch @")
-        #expect(self.picker.rows == [.existing("Büro"), .existing("Garden-Work"), .existing("Home")])
+        #expect(self.picker.rows == [.existing("Büro"), .existing("Garden_Work"), .existing("Home")])
         #expect(self.picker.panel.isShown == true)
         #expect(self.picker.panel.parent === self.window)
         #expect(self.picker.panel.canBecomeKey == false)
@@ -88,12 +89,14 @@ struct MentionPickerTests {
         #expect(self.picker.rows == [.existing("Büro"), .create("BU")])
         self.picker.close()
         #expect(MentionPicker.rows(for: "o", in: ["Büro", "Ost", "x"]) == [.existing("Ost"), .existing("Büro"), .create("o")])
-        #expect(MentionPicker.rows(for: "garden-work", in: ["Garden-Work"]) == [.existing("Garden-Work")])
+        #expect(MentionPicker.rows(for: "garden-work", in: ["Garden_Work"]) == [.existing("Garden_Work")])
         #expect(MentionPicker.rows(for: "12", in: ["a"]).isEmpty == true)
     }
 
-    @Test func returnPutsTheChosenNameIntoTheTextAsOneEdit() async throws {
+    @Test func returnTakesTheNameOutOfTheTextAsOneEdit() async throws {
         // AppKit makes one undo group per event; without events, the test makes them.
+        var taken: [Mention] = []
+        self.picker.onTake = { taken.append($0) }
         let undoManager = try #require(self.textView.undoManager)
         undoManager.groupsByEvent = false
         undoManager.beginUndoGrouping()
@@ -102,8 +105,9 @@ struct MentionPickerTests {
         undoManager.beginUndoGrouping()
         self.press(#selector(NSResponder.insertNewline(_:)))
         undoManager.endUndoGrouping()
-        #expect(self.textView.string == "Zu @Garden-Work ")
-        #expect(self.textView.selectedRange() == NSRange(location: 16, length: 0))
+        #expect(self.textView.string == "Zu ")
+        #expect(self.textView.selectedRange() == NSRange(location: 3, length: 0))
+        #expect(taken == [Mention(kind: .context, name: "Garden_Work")])
         #expect(self.picker.mention == nil)
         undoManager.undo()
         #expect(self.textView.string == "Zu @g")
@@ -119,24 +123,26 @@ struct MentionPickerTests {
         }
         #expect(self.picker.panel.tableView.selectedRow == 2)
         self.press(#selector(NSResponder.insertTab(_:)))
-        #expect(self.textView.string == "@Home ")
+        #expect(self.textView.string == "")
     }
 
     @Test func aNewNameIsCreatedAsTyped() async {
-        await self.type("#Neu")
-        #expect(self.picker.rows == [.create("Neu")])
+        var taken: [Mention] = []
+        self.picker.onTake = { taken.append($0) }
+        await self.type("#Ganz-Neu")
+        #expect(self.picker.rows == [.create("Ganz_Neu")])
         self.picker.clicked(nil)
-        #expect(self.textView.string == "#Neu ")
+        #expect(self.textView.string == "")
         self.picker.clicked(nil)
-        #expect(self.textView.string == "#Neu ")
+        #expect(taken == [Mention(kind: .tag, name: "Ganz_Neu")])
     }
 
-    @Test func beforeASpaceNoSecondOneIsAdded() async {
+    @Test func theSpaceAfterTheNameGoesWithIt() async {
         self.textView.string = "a  b"
         self.textView.setSelectedRange(NSRange(location: 2, length: 0))
         await self.type("#s")
         self.press(#selector(NSResponder.insertNewline(_:)))
-        #expect(self.textView.string == "a #shopping b")
+        #expect(self.textView.string == "a b")
     }
 
     @Test func withoutNamesAHintSaysWhatToDo() async throws {
@@ -161,11 +167,10 @@ struct MentionPickerTests {
         #expect(picker.isEnabled() == true)
     }
 
-    @Test func namesAlreadyInTheTextAreOffered() async {
-        await self.type("@Neu ")
-        await self.type("#x @N")
-        #expect(self.picker.rows == [.existing("Neu"), .existing("Garden-Work"), .create("N")])
-        self.picker.close()
+    @Test func signsInCodeOpenNothing() async {
+        await self.type("=a #b")
+        #expect(self.picker.mention == nil)
+        #expect(self.textView.string == "=a #b")
     }
 
     @Test func escapeSpaceAndLeavingCloseTheList() async {
@@ -182,8 +187,10 @@ struct MentionPickerTests {
         await self.type("#s")
         self.textView.setSelectedRange(NSRange(location: 0, length: 0))
         #expect(self.picker.mention == nil)
-        #expect(self.textView.string == "@ho @h #s")
-        self.textView.setSelectedRange(NSRange(location: 9, length: 0))
+        await self.picker.takeTask?.value
+        // Escape kept the first; the others left the text.
+        #expect(self.textView.string == "@ho")
+        self.textView.setSelectedRange(NSRange(location: 3, length: 0))
         await self.type(" @")
         self.textView.setSelectedRange(NSRange(location: 0, length: 3))
         #expect(self.picker.mention == nil)

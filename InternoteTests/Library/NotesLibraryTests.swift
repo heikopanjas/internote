@@ -299,16 +299,16 @@ struct NotesLibraryTests {
         }
     }
 
-    @Test func trashingMarksTheTitleAndPuttingBackRestoresTheFile() async throws {
-        let url = try self.notes.write("a.org", "* Kopf @home\n")
+    @Test func trashingAddsAFileTagAndPuttingBackRemovesIt() async throws {
+        let url = try self.notes.write("a.org", "* Kopf\n")
         let titled = try self.notes.write("b.org", "#+TITLE: Einkauf\n\nMilch\n")
         let library = self.makeLibrary()
         await library.scan()
         try await library.setTrashed(true, in: url)
-        #expect(try self.notes.read("a.org") == "#+TITLE: Kopf @Trash\n* Kopf @home\n")
+        #expect(try self.notes.read("a.org") == "#+FILETAGS: :@Trash:\n* Kopf\n")
         #expect(self.recorder.events.last == .indexed(url))
         try await library.setTrashed(true, in: titled)
-        #expect(try self.notes.read("b.org") == "#+TITLE: Einkauf @Trash\n\nMilch\n")
+        #expect(try self.notes.read("b.org") == "#+TITLE: Einkauf\n#+FILETAGS: :@Trash:\n\nMilch\n")
         // An open note is edited in its session and saved, with its unsaved edits.
         let view = try await library.openView(on: titled)
         _ = library.replace(0 ..< 0, with: "# x\n", in: titled)
@@ -324,6 +324,10 @@ struct NotesLibraryTests {
         let missing = self.notes.url("missing.org")
         await #expect(throws: LibraryError.unknownNote(missing)) {
             try await library.setTrashed(true, in: missing)
+        }
+        let outside = URL(filePath: "/outside/a.org")
+        await #expect(throws: LibraryError.unknownNote(outside)) {
+            try await library.setTrashed(true, in: outside)
         }
         await library.scan()
         try self.notes.remove("a.org")
