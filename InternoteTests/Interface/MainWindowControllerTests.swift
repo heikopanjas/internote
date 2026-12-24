@@ -49,8 +49,8 @@ struct MainWindowControllerTests {
     @Test func theTitleBarHoldsTheSidebarSymbolAndTheTabsAndTheSidebarHasSearch() throws {
         let controller = self.make()
         #expect(controller.titleBar.tabBar === controller.tabs.tabBar)
-        #expect(controller.titleBar.sidebarButton.action == #selector(NSSplitViewController.toggleSidebar(_:)))
-        #expect(controller.titleBar.sidebarButton.target === controller.split)
+        #expect(controller.titleBar.sidebarButton.action == #selector(MainWindowController.showOrHideSidebar(_:)))
+        #expect(controller.titleBar.sidebarButton.target === controller)
         #expect(controller.titleBar.sidebarButton.isBordered == false)
         #expect(TitleBarView(coder: NSCoder()) == nil)
         #expect(controller.sidebar.searchField.delegate === controller)
@@ -326,6 +326,31 @@ struct MainWindowControllerTests {
         #expect(item.title == "Show Sidebar")
         controller.showOrHideSidebar(nil)
         #expect(await waitUntil { sidebarItem.isCollapsed == false } == true)
+    }
+
+    @Test func titleBarButtonsNeverTakeTheFocus() throws {
+        let controller = self.make()
+        controller.tabs.newTab()
+        #expect(controller.titleBar.sidebarButton.refusesFirstResponder == true)
+        #expect(try #require(controller.tabs.tabBar.tabs.first).closeButton.refusesFirstResponder == true)
+        #expect(controller.window.initialFirstResponder === controller.sidebar.outlineView)
+    }
+
+    @Test func aClosingSidebarGivesItsFocusToTheNote() async throws {
+        let controller = self.make()
+        let sidebarItem = try #require(controller.split.splitViewItems.first)
+        controller.show()
+        defer { controller.window.orderOut(nil) }
+        controller.window.makeFirstResponder(controller.sidebar.outlineView)
+        controller.showOrHideSidebar(nil)
+        #expect(controller.window.firstResponder === controller.window)
+        #expect(await waitUntil { sidebarItem.isCollapsed == true } == true)
+        controller.showOrHideSidebar(nil)
+        #expect(await waitUntil { sidebarItem.isCollapsed == false } == true)
+        controller.tabs.newTab()
+        controller.focusSearch()
+        controller.showOrHideSidebar(nil)
+        #expect(controller.window.firstResponder === controller.editor?.textView)
     }
 
     @Test func showSourceNeedsANoteAndNamesWhatItDoes() async throws {

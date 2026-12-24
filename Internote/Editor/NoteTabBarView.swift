@@ -132,6 +132,7 @@ internal final class NoteTabView: NSView {
         self.closeButton.contentTintColor = .secondaryLabelColor
         self.closeButton.target = self
         self.closeButton.action = #selector(self.close(_:))
+        self.closeButton.refusesFirstResponder = true
         self.closeButton.isHidden = true
         let stack = NSStackView(views: [self.badge, self.titleLabel, self.closeButton])
         stack.orientation = .horizontal

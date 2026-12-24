@@ -61,7 +61,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
             split.view.trailingAnchor.constraint(equalTo: content.view.trailingAnchor),
             split.view.bottomAnchor.constraint(equalTo: content.view.bottomAnchor)
         ])
-        self.titleBar.sidebarButton.target = split
+        self.titleBar.sidebarButton.target = self
+        self.titleBar.sidebarButton.action = #selector(self.showOrHideSidebar(_:))
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: self.sidebar)
         sidebarItem.minimumThickness = 220
         // The sidebar starts below the title bar, which spans the whole window.
@@ -79,6 +80,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.window.titlebarSeparatorStyle = .none
         self.sidebar.loadViewIfNeeded()
         self.sidebar.searchField.delegate = self
+        // Without tabs the focus starts in the sidebar's list; a tab takes it for its text.
+        self.window.initialFirstResponder = self.sidebar.outlineView
         self.sidebar.onSelectNote = { [weak self] path in
             self?.onOpenNote(path, false)
         }
@@ -219,8 +222,12 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     }
 
     /// Opens or closes the sidebar (⌘B). The split view controller isn't in the responder chain while the window itself has the
-    /// focus, so the menu item reaches it through here.
+    /// focus, so the menu item reaches it through here. A sidebar that closes while it has the focus gives it to the note, or to
+    /// the window without one; AppKit would pick any control that is left.
     @objc internal func showOrHideSidebar(_ sender: Any?) -> Void {
+        if self.split.splitViewItems.first?.isCollapsed == false, (self.window.firstResponder as? NSView)?.isDescendant(of: self.sidebar.view) == true {
+            self.window.makeFirstResponder(self.editor?.textView)
+        }
         self.split.toggleSidebar(sender)
     }
 

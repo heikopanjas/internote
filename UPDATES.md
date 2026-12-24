@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.7.3, no focus ring on the sidebar button 12:31)
+
+- fixed: with keyboard navigation on in the system settings, closing the sidebar while its list had the focus put the focus on the sidebar button, whose ring stayed after the sidebar reopened
+- the sidebar button and the close buttons of the tabs no longer take the focus; command b and command w do the same from the keyboard
+- closing the sidebar gives its focus to the note, and without tabs the focus starts in the sidebar's list
+- version bump: 0.7.2 to 0.7.3 (patch - bug fix)
+
 ### 2026-12-24 (v0.7.2, sidebar shortcut is command b 12:25)
 
 - show sidebar is on command b instead of control b, which was a typo in the request; control b moves the caret back one character again

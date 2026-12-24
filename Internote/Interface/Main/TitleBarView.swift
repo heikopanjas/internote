@@ -43,7 +43,8 @@ internal final class TitleBarView: NSView {
         self.sidebarButton.isBordered = false
         self.sidebarButton.contentTintColor = NoteTabBarView.dimmedTextColor
         self.sidebarButton.toolTip = String(localized: "Show or Hide the Sidebar")
-        self.sidebarButton.action = #selector(NSSplitViewController.toggleSidebar(_:))
+        // With keyboard navigation on, the button would get the focus, and its ring, whenever the focus has nowhere else to go.
+        self.sidebarButton.refusesFirstResponder = true
         let separator = TitleBarSeparatorView()
         for view in [self.sidebarButton, tabBar, separator] as [NSView] {
             view.translatesAutoresizingMaskIntoConstraints = false
