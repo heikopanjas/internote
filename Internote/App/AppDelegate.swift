@@ -14,16 +14,21 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal let capture: CaptureController
     /// True once a notes folder is available and the app is running normally.
     internal private(set) var isStarted = false
-    internal private(set) var library: NotesLibrary?
-    /// Keeps the SQLite index in step with the library; nil when the index can't be opened.
-    internal private(set) var indexer: NoteIndexer?
+    /// What the window shows and every action works on; nil while the notes folder changes.
+    internal private(set) var current: OpenLibrary?
     /// The latest library switch: shutting down the old library, then starting the new one.
     internal private(set) var libraryTask: Task<Void, Never>?
-    /// The latest change of the notes folder in the settings, with the question it may ask.
-    internal private(set) var switchTask: Task<Void, Never>?
     /// Set until the first library restored the last session's tabs, and while a folder's tabs close or reopen, so the
     /// tabs saved for the next launch aren't overwritten by the empty tabs of a window still starting.
     private var isRestoringTabs = true
+
+    internal var library: NotesLibrary? {
+        return self.current?.library
+    }
+
+    internal var indexer: NoteIndexer? {
+        return self.current?.indexer
+    }
 
     internal init(environment: AppEnvironment) {
         self.environment = environment
@@ -57,7 +62,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             self.capture.show(hints: self.environment.preferences.captureHints)
         }
         general.onFolderChange = { [unowned self, unowned general] folder in
-            self.changeLibrary(to: folder, chosenIn: general)
+            self.openLibrary(in: folder, chosenIn: general)
         }
         self.mainWindow.onClose = { [weak self] in
             self?.saveNotes(nil)
@@ -127,20 +132,21 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return false
     }
 
-    /// Quitting waits until every note with unsaved edits is saved, and asks when one can't be.
+    /// Quitting waits for a change of the notes folder, then until every note with unsaved edits is saved, and asks when one can't be.
     internal func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard let library = self.library else {
+        guard self.libraryTask != nil else {
             return .terminateNow
         }
-        let terminator = self.environment.terminator
-        let indexer = self.indexer
         Task {
-            let mayQuit = await self.mayGiveUp(library, by: String(localized: "Quit Anyway"))
-            if mayQuit == true {
-                await library.shutDown()
-                await indexer?.shutDown()
+            await self.waitForLibrary()
+            var mayQuit = true
+            if let current = self.current {
+                mayQuit = await self.mayGiveUp(current.library, by: String(localized: "Quit Anyway"))
+                if mayQuit == true {
+                    await current.shutDown()
+                }
             }
-            terminator.reply(toApplicationShouldTerminate: mayQuit)
+            self.environment.terminator.reply(toApplicationShouldTerminate: mayQuit)
         }
         return .terminateLater
     }
@@ -166,21 +172,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return await self.environment.alerts.show(message, detail: details.joined(separator: " "), buttons: buttons, in: self.mainWindow.window) == 1
     }
 
-    /// Opens the library of a folder chosen in the settings, unless unsaved notes keep the user in the current one.
-    private func changeLibrary(to folder: URL, chosenIn settings: GeneralSettingsViewController) -> Void {
-        let waiting = self.libraryTask
-        self.switchTask = Task {
-            await waiting?.value
-            if let library = self.library, await self.mayGiveUp(library, by: String(localized: "Change Folder Anyway")) == false {
-                try? self.notesFolder.choose(library.folder)
-                settings.refresh()
-                return
-            }
-            self.openLibrary(in: folder)
-            await self.libraryTask?.value
-        }
-    }
-
     internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         return self.isStarted
     }
@@ -195,28 +186,30 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.openLibrary(in: folder)
     }
 
-    /// Shuts the running library down, saving its notes, and starts one for `folder` with a fresh index. At launch the
-    /// existing index is kept; the first scan skips unchanged notes and reconciling drops notes that are gone.
-    private func openLibrary(in folder: URL) -> Void {
-        let previous = self.library
-        let library = NotesLibrary(folder: folder, configuration: self.environment.library)
-        self.library = library
-        let indexFile = self.environment.library.indexFile
+    /// Shuts the running library down, saving its notes, and starts one for `folder` with a fresh index, unless notes that can't be
+    /// saved keep the user in the current folder. At launch the existing index is kept; the first scan skips unchanged notes and
+    /// reconciling drops notes that are gone.
+    ///
+    /// The window, its tabs, and `current` change together, so whatever the window shows belongs to `current`.
+    private func openLibrary(in folder: URL, chosenIn settings: GeneralSettingsViewController? = nil) -> Void {
         let waiting = self.libraryTask
-        // At launch the tabs of the last session come back; a new folder starts without tabs.
-        let preferences = self.environment.preferences
-        let reopened = previous == nil ? (paths: preferences.openNotes, active: preferences.activeNote) : (paths: [], active: 0)
         self.libraryTask = Task {
             await waiting?.value
+            let previous = self.current
+            if let previous = previous, await self.mayGiveUp(previous.library, by: String(localized: "Change Folder Anyway")) == false {
+                try? self.notesFolder.choose(previous.library.folder)
+                settings?.refresh()
+                return
+            }
+            // At launch the tabs of the last session come back; a new folder starts without tabs.
+            let preferences = self.environment.preferences
+            let reopened = previous == nil ? (paths: preferences.openNotes, active: preferences.activeNote) : (paths: [], active: 0)
             self.isRestoringTabs = true
             await self.mainWindow.tabs.closeAll()
-            self.mainWindow.tabs.library = library
-            self.mainWindow.folder = library.folder
+            self.show(nil)
             await previous?.shutDown()
-            await self.indexer?.shutDown()
-            let indexer = await Self.openIndex(at: indexFile, discardingExisting: previous != nil).map { NoteIndexer(library: library, store: $0) }
-            self.indexer = indexer
-            self.mainWindow.store = indexer?.store
+            let library = NotesLibrary(folder: folder, configuration: self.environment.library)
+            let indexer = await Self.openIndex(at: self.environment.library.indexFile, discardingExisting: previous != nil).map { NoteIndexer(library: library, store: $0) }
             indexer?.onChange = { [weak self] in
                 self?.mainWindow.scheduleReload()
             }
@@ -225,16 +218,36 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 self?.mainWindow.tabs.handle(event)
                 self?.reopenUnsavedNote(after: event)
             }
+            self.show(OpenLibrary(library: library, indexer: indexer))
             await library.start()
+            // Recovered text that no longer fits its file, or can't be written, waits for a decision, which the note's tab asks for.
+            let unsettled = library.unsavedNotes
             let urls = reopened.paths.map { library.folder.appending(path: $0) }.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
             await self.mainWindow.tabs.restore(urls, active: reopened.active)
-            // Recovered edits that no longer fit their file wait for a decision, which the note's tab asks for.
-            for url in library.conflicts {
+            for url in unsettled {
                 await self.mainWindow.tabs.open(url, inNewTab: true).value
             }
             self.isRestoringTabs = false
             self.saveTabs()
             await indexer?.reconcile()
+        }
+    }
+
+    /// Makes `current` what the window shows and every action works on.
+    private func show(_ current: OpenLibrary?) -> Void {
+        self.current = current
+        self.mainWindow.tabs.library = current?.library
+        self.mainWindow.folder = current?.library.folder
+        self.mainWindow.store = current?.indexer?.store
+    }
+
+    /// Waits until no library is being opened, also when another change of the folder starts meanwhile.
+    private func waitForLibrary() async -> Void {
+        while let task = self.libraryTask {
+            await task.value
+            if task == self.libraryTask {
+                return
+            }
         }
     }
 
@@ -257,8 +270,11 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.capture.show()
     }
 
-    /// Writes a captured draft as a new note in the running library.
+    /// Writes a captured draft as a new note in the running library, or in the next one while the notes folder changes.
     internal func createNote(from draft: CaptureDraft) async -> Bool {
+        if self.current == nil {
+            await self.waitForLibrary()
+        }
         guard let library = self.library else {
             return false
         }

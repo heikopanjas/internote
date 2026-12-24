@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 import Testing
 
 @testable import Internote
@@ -114,6 +115,7 @@ struct AppDelegateTests {
         #expect(delegate.isStarted == true)
         #expect(delegate.mainWindow.window.isVisible == true)
         #expect(delegate.welcomeWindow.window.isVisible == false)
+        await delegate.libraryTask?.value
         #expect(delegate.library?.folder == NoteFiles.canonical(folder))
         await self.finish(delegate)
     }
@@ -530,7 +532,7 @@ struct AppDelegateTests {
         let general = try #require(delegate.settingsWindow.panes.first as? GeneralSettingsViewController)
         _ = general.view
         general.useFolder(try self.test.folders.makeFolder("Other"))
-        await delegate.switchTask?.value
+        await delegate.libraryTask?.value
         #expect(delegate.library === library)
         #expect(self.test.alerts.buttons == [["Cancel", "Change Folder Anyway"]])
         #expect(general.folderLabel.stringValue.hasSuffix("/Notes") == true)
@@ -554,6 +556,86 @@ struct AppDelegateTests {
         await delegate.deleteNote("a.org", isTrashed: false)?.value
         #expect(delegate.mainWindow.tabs.openURLs == [url])
         try self.makeWritable(folder)
+        await self.finish(delegate)
+    }
+
+    /// Starts changing the notes folder to a new one with these notes and returns it.
+    func switchFolder(_ delegate: AppDelegate, notes: [String: String]) throws -> URL {
+        let general = try #require(delegate.settingsWindow.panes.first as? GeneralSettingsViewController)
+        _ = general.view
+        let folder = try self.test.folders.makeFolder("Other")
+        for (path, text) in notes {
+            try Data(text.utf8).write(to: folder.appending(path: path))
+        }
+        general.useFolder(folder)
+        return NoteFiles.canonical(folder)
+    }
+
+    @Test func theWindowNeverShowsAnotherFolderThanTheOneActionsWorkOn() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.mainWindow.reload()
+        try await self.edit(url, in: delegate)
+        let old = try #require(delegate.library)
+        let folder = try self.switchFolder(delegate, notes: ["a.org": Self.note])
+        // Every state the switch passes through: the window, its tabs, and the actions have the same library.
+        var states: [URL?] = []
+        while delegate.library !== nil || states.last != .some(nil) {
+            #expect(delegate.mainWindow.folder == delegate.library?.folder)
+            #expect(delegate.mainWindow.store === delegate.indexer?.store)
+            #expect(delegate.mainWindow.tabs.library === delegate.library)
+            if states.last != .some(delegate.library?.folder) {
+                states.append(delegate.library?.folder)
+            }
+            if delegate.library == nil {
+                #expect(delegate.mainWindow.sidebar.nodes.flatMap(\.subtree).allSatisfy { $0.notePath == nil } == true)
+                #expect(delegate.deleteNote("a.org", isTrashed: true) == nil)
+            }
+            await Task.yield()
+        }
+        await delegate.libraryTask?.value
+        #expect(states == [old.folder, nil])
+        #expect(delegate.library?.folder == folder)
+        #expect(self.test.recycler.recycled.isEmpty == true)
+        #expect(self.saved(url) == true)
+        await self.finish(delegate)
+    }
+
+    @Test func capturingWhileTheFolderChangesGoesToTheNewFolder() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let folder = try self.switchFolder(delegate, notes: [:])
+        #expect(await waitUntil { delegate.library == nil || delegate.library?.folder == folder })
+        #expect(await delegate.createNote(from: CaptureDraft(title: "Neu", text: "Text")) == true)
+        let names = { (folder: URL) in try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) }
+        #expect(try names(folder).count == 1)
+        #expect(try names(url.deletingLastPathComponent()) == ["a.org"])
+        await self.finish(delegate)
+    }
+
+    @Test func quittingWhileTheFolderChangesSavesTheOldFoldersNotes() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try await self.edit(url, in: delegate)
+        _ = try self.switchFolder(delegate, notes: ["b.org": Self.note])
+        #expect(delegate.applicationShouldTerminate(NSApplication.shared) == .terminateLater)
+        #expect(self.test.terminator.replies.isEmpty == true)
+        #expect(await waitUntil { self.test.terminator.replies == [true] })
+        #expect(self.saved(url) == true)
+        self.close(delegate)
+    }
+
+    @Test func recoveredTextThatCannotBeWrittenOpensInATab() async throws {
+        let folder = try self.test.chooseNotesFolder()
+        try Data(Self.note.utf8).write(to: folder.appending(path: "a.org"))
+        let url = NoteFiles.canonical(folder).appending(path: "a.org")
+        RecoveryStore(directory: self.test.recovery.url).write(RecoveryRecord(document: url, baseDigest: RecoveryJournal.digest(of: Self.note), text: Self.note + "x"))
+        let path = folder.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: path)
+        let delegate = self.launch()
+        await delegate.libraryTask?.value
+        #expect(delegate.mainWindow.editor?.url == url)
+        #expect(delegate.mainWindow.editor?.banner.retryButton.isHidden == false)
+        try self.makeWritable(path)
+        delegate.mainWindow.editor?.banner.retryButton.performClick(nil)
+        #expect(await waitUntil { self.saved(url) })
         await self.finish(delegate)
     }
 
@@ -596,7 +678,7 @@ struct AppDelegateTests {
             try Data(Self.note.utf8).write(to: other.appending(path: name))
         }
         general.useFolder(other)
-        await delegate.switchTask?.value
+        await delegate.libraryTask?.value
         #expect(delegate.library !== previous)
         #expect(delegate.library?.folder == NoteFiles.canonical(other))
         #expect(delegate.library?.noteCount == 2)

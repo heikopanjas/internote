@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.1, changing the notes folder 17:56)
+
+- fixed: while the notes folder changed, the sidebar still showed the old notes, but deleting or ticking one worked on the file of the same name in the new folder
+- fixed: quitting during the change could skip unsaved notes of the old folder
+- library, index, sidebar, and tabs now belong together and change at once; in between the sidebar is empty and its actions do nothing
+- a note captured during the change goes to the new folder, and quitting waits until the change is done
+- recovered text that can't be written also opens in a tab at launch
+- sixth step of the code review fixes (finding 5)
+- version bump: 0.12.0 to 0.12.1 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.0, failed saves 17:53)
 
 - a note that can't be saved says so above its text, with the reason and a button to try again; before, nothing showed

@@ -25,9 +25,12 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal var onPutBack: (String) -> Void = { _ in }
     /// Called with a note's path to open in the active tab, or with `true` in a new tab.
     internal var onOpenNote: (String, Bool) -> Void = { _, _ in }
-    /// The index the window shows; nil shows nothing.
+    /// The index the window shows; nil shows nothing. Rows of the one before are gone at once, so none can be acted on.
     internal var store: NoteIndexStore? {
         didSet {
+            if self.store !== oldValue {
+                self.sidebar.show(SidebarContent())
+            }
             self.scheduleReload()
         }
     }
@@ -232,7 +235,10 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
                 content.notes[filter] = (try? await store.search(text, in: filter)) ?? []
             }
         }
-        self.sidebar.show(content)
+        // The notes folder may have changed meanwhile.
+        if self.store === store {
+            self.sidebar.show(content)
+        }
     }
 
     // MARK: - Actions

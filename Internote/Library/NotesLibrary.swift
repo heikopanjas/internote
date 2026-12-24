@@ -28,6 +28,12 @@ internal final class NotesLibrary {
     private var recordTimers: [URL: Task<Void, Never>] = [:]
     /// The unsaved texts an earlier session left, until their notes are opened.
     private var unsettled: [URL: RecoveryRecord] = [:]
+    /// Reads the unsaved texts, once and before the first note opens.
+    private lazy var recordsTask = Task { @MainActor in
+        for record in await self.recovery.records() where self.live.fileKey(for: record.document) != nil {
+            self.unsettled[record.document.standardizedFileURL] = record
+        }
+    }
     /// What the last scan couldn't read.
     private var lastScan = NoteFolderScan()
     /// The notes whose file is being read or written, each with who waits for its turn, in order.
@@ -58,6 +64,11 @@ internal final class NotesLibrary {
         return self.openNotes.filter { self.live.conflict(in: $0) != nil }
     }
 
+    /// The open notes that wait for the user: conflicts, and notes whose last save failed.
+    internal var unsavedNotes: [URL] {
+        return self.openNotes.filter { self.live.conflict(in: $0) != nil || self.saveFailures[$0] != nil }
+    }
+
     /// The open notes whose last save failed, with the system's reason.
     internal private(set) var saveFailures: [URL: String] = [:]
 
@@ -74,9 +85,7 @@ internal final class NotesLibrary {
     internal func start() async -> Void {
         let watcher = FileWatcher(folder: self.folder, latency: self.configuration.watcherLatency)
         self.watcher = watcher
-        for record in await self.recovery.records() where self.live.fileKey(for: record.document) != nil {
-            self.unsettled[record.document.standardizedFileURL] = record
-        }
+        await self.recordsTask.value
         await self.scan()
         await self.recover()
         // Events that arrived during the scan wait in the stream and are handled now; repeats are skipped by their version.
@@ -403,6 +412,7 @@ internal final class NotesLibrary {
     /// - Throws: `LibraryError.unknownNote` without a file, and `LibraryError.unreadable` for one that can't be read.
     internal func openView(on url: URL) async throws -> ViewID {
         let url = url.standardizedFileURL
+        await self.recordsTask.value
         return try await self.inTurn(for: url) {
             if self.live.session.documents[url] == nil {
                 try self.open(url, from: try await self.content(of: url))

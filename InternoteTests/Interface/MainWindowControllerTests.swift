@@ -149,6 +149,20 @@ struct MainWindowControllerTests {
         #expect(controller.reloadTask == nil)
     }
 
+    @Test func changingTheIndexTakesTheOldRowsAwayAtOnce() async throws {
+        let controller = self.make()
+        controller.store = try await self.store()
+        await controller.reload()
+        #expect(self.children(controller, .all).isEmpty == false)
+        // A reload of the old index that is still running shows nothing anymore.
+        let running = Task { await controller.reload() }
+        await Task.yield()
+        controller.store = nil
+        #expect(self.children(controller, .all).isEmpty == true)
+        await running.value
+        #expect(self.children(controller, .all).isEmpty == true)
+    }
+
     @Test func closedIndexShowsNothing() async throws {
         let controller = self.make()
         let store = try await self.store()
