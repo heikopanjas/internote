@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.7.0, slopctl templates and section fences 12:05)
+
+- slopctl update added the github-workflow skill and its section in agents.md, updated the recent-updates skill to 1.1, and put fence lines around the template sections in agents.md, so slopctl can refresh each section on its own
+- fixed: the mission statement, technology stack, and best practices sections had no fence lines, so slopctl skipped them on every update; the fences now go around the existing text, which is unchanged
+- the three sections are marked as reviewed with slopctl resolve, because their templates hold only placeholders
+- session protocol stays outside the fences, since no template covers it
+- no version bump: no code changed
+
 ### 2026-12-20 (v0.7.0, intertext 0.20.0 pushed 23:41)
 
 - intertext phase o (italic, underline, strikethrough, 0.20.0) is committed and pushed; internote builds against intertext develop at bdff4c6 again, no longer the local checkout

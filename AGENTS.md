@@ -1,17 +1,20 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-24
 
 <!-- {preamble} -->
 
+<!-- {fragment preamble.md} -->
 # ⚠️ Before You Start
 
 Run `/init-session` at the beginning of each new session, OR read this entire file before proceeding.
 
 **DO NOT** make code changes or commits until you have done one of the above.
+<!-- {/fragment} -->
 
 <!-- {mission} -->
 
+<!-- {fragment mission-statement.md} -->
 ## Mission Statement
 
 Internote is a native macOS note-taking app that stores every note as a plain org file. It is the first frontend for [Intertext](https://github.com/heikopanjas/intertext) (`../intertext`), the headless document engine, and uses the typography of [Interdict](https://github.com/heikopanjas/interdict) (`../interdict`). It replaces the earlier "Zack" quick-capture idea.
@@ -29,7 +32,9 @@ Out of scope for v1: org-agenda features (scheduling, deadlines, recurring tasks
 The org files are the only source of truth. Everything else, the SQLite index included, can be rebuilt from them, so a note edited in Emacs is never second-class.
 
 The full plan, with the note file format, the Intertext changes (Part A, phases L, M, N), the app phases (B1 to B6), the SQLite schema, the theme rules, and the definition of done, lives in `Docs/Internote — implementation plan.md`. Read it before implementing a feature.
+<!-- {/fragment} -->
 
+<!-- {fragment technology-stack.md} -->
 ## Technology Stack
 
 - **Language:** Swift 6 with strict concurrency checking
@@ -51,6 +56,7 @@ The full plan, with the note file format, the Intertext changes (Part A, phases 
 - **Signing:** no sandbox; hardened runtime. Every build, Debug included, signs manually with the Developer ID Application certificate and the Developer ID provisioning profile "Internote macOS", as in Interdict
 - **UI Language:** English, localizable through a String Catalog
 - **License:** MIT (see `LICENSE`). Copyright notices name the holder without a year, so they never need updating
+<!-- {/fragment} -->
 
 ## Session Protocol
 
@@ -61,6 +67,7 @@ confirmed your understanding.
 
 <!-- {principles} -->
 
+<!-- {fragment core-principles.md} -->
 ## Primary Instructions
 
 - Avoid making assumptions. If you need additional context to accurately answer the user, ask the user for the missing information. Be specific about which context you need.
@@ -102,7 +109,9 @@ When initializing a session or analyzing the workspace, refer to instruction fil
   - Reasoning for the change
 - New log entries go directly below the changelog marker in `UPDATES.md`, newest first; load the `recent-updates` skill for the full rules
 - Preserve the AGENTS.md structure: title header → timestamp → main instructions
+<!-- {/fragment} -->
 
+<!-- {fragment best-practices.md} -->
 ## Best Practices
 
 ### When Updating This Repository
@@ -225,27 +234,46 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 - Plan: update `Docs/Internote — implementation plan.md` when a requirement changes, and log the change in `UPDATES.md`
 - README updates: no README yet. Add one when the build and setup steps need explaining to someone else
 - Changelog: maintained in `UPDATES.md` (see the `recent-updates` skill)
+<!-- {/fragment} -->
 
 <!-- {languages} -->
 
+<!-- {fragment swift-skills-hint.md} -->
 ## Swift Coding Standards
 
 Load the `swift-coding-conventions` skill before writing, reviewing, or refactoring Swift code.
 Load the `swift-build-commands` skill when building or running the project.
+<!-- {/fragment} -->
 
 <!-- {integration} -->
 
+<!-- {fragment github-workflow-summary.md} -->
+## GitHub Workflow
+
+Load the `github-workflow` skill before any GitHub interaction or when setting
+up or reviewing GitHub Actions builds and releases. Use the GitHub CLI (`gh`)
+exclusively for GitHub operations, including `gh api` when needed. Use Git
+for local repository work. Derive checks, build steps and release files
+from each project's own requirements.
+<!-- {/fragment} -->
+
+<!-- {fragment git-workflow-summary.md} -->
 ## Commit Protocol
 
 - **NEVER commit automatically** — always wait for explicit user confirmation
 - Stage changes, write a conventional commits message (max 50-char subject, 72-char body lines), then commit
 - Load the `git-workflow` skill for the full message format, character limits, and examples before committing
 - Never add co-authorship trailers or any attribution naming an AI coding agent to commit messages
+<!-- {/fragment} -->
 
+<!-- {fragment recent-updates-summary.md} -->
 ## Recent Updates & Decisions
 
 Project decisions and notable changes are logged in `UPDATES.md`, below its changelog marker. The log is append-only: add new entries at the top, never edit or delete existing ones, and keep the "Last updated" timestamp in `AGENTS.md` in sync. Load the `recent-updates` skill for the entry format and full rules.
+<!-- {/fragment} -->
 
+<!-- {fragment semantic-versioning-summary.md} -->
 ## Semantic Versioning
 
 Automatically bump the project version after every code change and include it in the same commit. Load the `semantic-versioning` skill for the full PATCH/MINOR/MAJOR decision rules.
+<!-- {/fragment} -->

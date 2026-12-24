@@ -20,10 +20,20 @@ files:
     ref_count: 1
     category: skill
     origin: slopctl-starter
-  .claude/skills/recent-updates/SKILL.md:
-    original_sha: 3b8afd14b5e906b18e6f61662eb3959960867dc8c3de391e253b3fa82a2bbcd4
+  .claude/skills/github-workflow/SKILL.md:
+    original_sha: 04ece27cd149b57cd63a98b8767c96109ea58a1ad7df69baea195fcca00e6024
     template_version: 5
-    installed_date: 2026-12-20T15:01:16.209947+00:00
+    installed_date: 2026-12-24T11:02:50.081363+00:00
+    lang: []
+    agent:
+    - claude
+    ref_count: 1
+    category: skill
+    origin: slopctl-starter
+  .claude/skills/recent-updates/SKILL.md:
+    original_sha: edb5ec141bba18f03b6f55bfbc236034b64e10651a6e61adc0dc1f70f84dd3f5
+    template_version: 5
+    installed_date: 2026-12-24T11:02:50.081800+00:00
     lang: []
     agent:
     - claude
@@ -411,6 +421,17 @@ files:
     - claude
     ref_count: 2
     category: main
+    parts:
+      best-practices.md: 8ab4086f961374848e510f4b2d9b93258486be06b2cb733b8c29813d05b2bf2a
+      core-principles.md: 91e91774fd8a78d5fc4006509535a39c7b09847591661fdc0728a26263266a21
+      git-workflow-summary.md: 711dc735a1cddb55903731572657e867a1d2e872d46a4a3c4d8729af5433f7b6
+      github-workflow-summary.md: 181e2a1501bc57267c98cb966579e46016e1c6fd0374ad8166015925942d13e3
+      mission-statement.md: affc298112647c7a4f89cd7f612c49ac59f4bf3c25d5e77520a7257e4eeb50e8
+      preamble.md: 88a4a469d7667efe1c349baf51be4f700c33042d332111e561519479adae9ab0
+      recent-updates-summary.md: b1b8ff8ff4bd6348256960ce91447d4a8d15834620baacacdfcd1d6f256a8e11
+      semantic-versioning-summary.md: 49fe7f2a398d65f81499b56672b13ea8fb5451a36c61e91568152293147be233
+      swift-skills-hint.md: 4f23f5e9ca28867a87b6532778d4ba92b4abc1f91c393718dc434617d0bb5ad5
+      technology-stack.md: 07c3593833a7806589d891418598e81935585735253d9878a2b46b39af0a87b2
   CLAUDE.md:
     original_sha: eb7e86a5cd044d553afc7d464e33eea906f229a5637979cde2e864e0cf573cfa
     template_version: 5
@@ -430,3 +451,5 @@ files:
     ref_count: 0
     category: integration
     origin: slopctl-starter
+    parts:
+      head: 6e75ccb57db106fe320cbc37845665c341a18da10d305c59256fa5bc69521f5a
