@@ -53,6 +53,8 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             self.titleView.textView.isEditable = self.isSaving == false
         }
     }
+    /// Whether the last save failed.
+    private var hasFailed = false
     /// Whether the panel was opened again while the draft was saved; it then stays for the next note.
     private var isReopened = false
     private var styler: NoteStyler
@@ -142,6 +144,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.saveTask = Task {
             let saved = await self.onSave(draft)
             self.isSaving = false
+            self.hasFailed = saved == false
             if saved == false {
                 self.showStatus(String(localized: "Internote couldn't save this note."))
             }
@@ -153,6 +156,19 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
                 self.clear()
             }
         }
+    }
+
+    /// Waits for a save that is running. Returns false when it failed: the draft is then nowhere but in the panel, which opens again.
+    internal func finishSaving() async -> Bool {
+        guard self.isSaving == true else {
+            return true
+        }
+        await self.saveTask?.value
+        if self.hasFailed == true {
+            self.panel.orderFrontRegardless()
+            self.panel.makeKey()
+        }
+        return self.hasFailed == false
     }
 
     /// Starts a new draft, and hides the panel unless it was opened for one meanwhile.

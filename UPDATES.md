@@ -4,6 +4,19 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.11, gaps found by a second review 18:48)
+
+- fixed: saving a note that is a symbolic link whose file is gone tried again without end, so its tab, quitting, and the next launch hung; this was new in 0.12.0
+- fixed: reading the whole folder could take back a save that was already running, until the next change of the file
+- fixed: when another app changed the file of a linked note, the save was reported as done and no conflict showed
+- fixed: quitting right after saving a new note could end the app before the note was written; a failed capture now keeps the app running with its draft
+- fixed: the tab of a note whose subfolder was deleted could not be closed; the note is written again with its folder, but the notes folder itself is never made anew, since its volume may just be away
+- fixed: later edits landed in the wrong place when a new id went into a property drawer that shows in the text
+- fixed: the index missed a save when text typed during it was undone, the conflict banner stayed when the file was gone, and cancelling a folder change stored the wrong folder while another one was waiting
+- a failed save gives the reason, such as permission denied, instead of naming a hidden temporary file
+- these came from an independent review of the code review fixes and a look at the running app
+- version bump: 0.12.10 to 0.12.11 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.10, picker, tests, and string catalog 18:18)
 
 - fixed: contexts that were still being read when their list closed could show up in a list of tags opened at the same place

@@ -200,6 +200,35 @@ struct NoteFilesTests {
         #expect(self.leftovers().isEmpty == true)
     }
 
+    @Test func aFileThatCannotBeCheckedIsKept() throws {
+        // What comes out after the exchange back can't be read, so nobody knows whose text it is.
+        var count = 0
+        _ = try self.replaceOld { first, second in
+            count += 1
+            if count == 1 {
+                try? Data("theirs".utf8).write(to: second)
+            }
+            let code = NoteFiles.exchange(first, second)
+            if count == 2 {
+                chmod(first.path(percentEncoded: false), 0)
+            }
+            return code
+        }
+        #expect(count == 2)
+        #expect(try self.notes.read("a.org") == "theirs")
+        #expect(self.leftovers().count == 1)
+    }
+
+    @Test func somethingElseAtThePlaceOfANewFileFailsTheWrite() async throws {
+        let url = self.notes.url("a.org")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        guard case .failed(let reason) = await NoteFiles.write("mine", to: url, expecting: nil) else {
+            Issue.record("expected a failure")
+            return
+        }
+        #expect(reason == "Something else is in the place of its file.")
+    }
+
     @Test func aForeignVersionThatCannotGoBackIsKept() throws {
         var isFirst = true
         let result = try self.replaceOld { first, second in
@@ -210,7 +239,7 @@ struct NoteFilesTests {
             try? Data("theirs".utf8).write(to: second)
             return NoteFiles.exchange(first, second)
         }
-        #expect(result == .failed(String(cString: strerror(EPERM))))
+        #expect(result == .failed(String(cString: strerror(EPERM)) + "."))
         let kept = try #require(self.leftovers().first)
         #expect(try self.notes.read(kept) == "theirs")
     }
@@ -239,7 +268,7 @@ struct NoteFilesTests {
     }
 
     @Test func aFailedExchangeChangesNothing() throws {
-        #expect(try self.replaceOld { _, _ in EPERM } == .failed(String(cString: strerror(EPERM))))
+        #expect(try self.replaceOld { _, _ in EPERM } == .failed(String(cString: strerror(EPERM)) + "."))
         #expect(try self.notes.read("a.org") == "old")
         #expect(self.leftovers().isEmpty == true)
     }
@@ -267,6 +296,12 @@ struct NoteFilesTests {
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path(percentEncoded: false)).hasSuffix("note.txt") == true)
     }
 
+    @Test func reasonsNameNoFile() {
+        let denied = CocoaError(.fileWriteNoPermission, userInfo: [NSUnderlyingErrorKey: POSIXError(.EACCES), NSFilePathErrorKey: "/n/.x.internote-tmp"])
+        #expect(NoteFiles.reason(denied) == "Permission denied.")
+        #expect(NoteFiles.reason(CocoaError(.featureUnsupported)) == CocoaError(.featureUnsupported).localizedDescription)
+    }
+
     @Test func aReadOnlyFolderFailsTheWrite() async throws {
         let url = try self.notes.write("a.org", "old")
         let version = self.notes.version("a.org")
@@ -277,7 +312,7 @@ struct NoteFilesTests {
             Issue.record("expected a failure")
             return
         }
-        #expect(reason.isEmpty == false)
+        #expect(reason == "Permission denied.")
         #expect(try self.notes.read("a.org") == "old")
     }
 

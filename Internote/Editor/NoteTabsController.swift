@@ -238,6 +238,13 @@ internal final class NoteTabsController: NSViewController {
         }
     }
 
+    /// Lets nothing be typed in any tab anymore.
+    internal func freeze() -> Void {
+        for editor in self.editors {
+            editor.freeze()
+        }
+    }
+
     // MARK: - Following the library
 
     /// The tab of the note the event is about follows the library; a note removed from disk closes its tab. Other notes, such as every

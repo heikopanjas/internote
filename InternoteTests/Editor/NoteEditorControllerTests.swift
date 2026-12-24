@@ -163,6 +163,30 @@ struct NoteEditorControllerTests {
         #expect(self.session(url) == Self.header + "- [ ] Milch\n")
     }
 
+    /// A drawer the text shows, since it isn't on the first line or was just pasted, gets the ID; later edits still land where they are made.
+    @Test(arguments: ["\n:PROPERTIES:\n:X: y\n:END:\nText\n", "Text\n"])
+    func anIDInTheVisibleTextMovesNothingElse(source: String) async throws {
+        let url = try await self.open(source)
+        if source.hasPrefix("Text") == true {
+            self.editor.textView.insertText(":PROPERTIES:\n:X: y\n:END:\n", replacementRange: NSRange(location: 0, length: 0))
+        }
+        else {
+            try self.caret(after: "Text")
+            self.type("!")
+        }
+        #expect(await waitUntil { self.session(url).contains(":ID: ") == true && self.editor.revision == self.library.live.session.documents[url]?.revision })
+        for _ in 0 ..< 5 {
+            await Task.yield()
+        }
+        let whole = self.session(url)
+        #expect(whole.hasSuffix(self.shown) == true)
+        #expect(self.editor.bodyStart == whole.utf8.count - self.shown.utf8.count)
+        self.editor.textView.insertText("# x\n", replacementRange: NSRange(location: 0, length: 0))
+        #expect(self.session(url).contains("# x\n") == true)
+        #expect(self.session(url).hasSuffix(self.shown) == true)
+        #expect(self.session(url).replacing("# x\n", with: "", maxReplacements: 1) == whole)
+    }
+
     @Test func aNoteThatCannotBeReadSaysWhyAndOpensLater() async throws {
         let url = try self.notes.write("b.org", "Zweite\n")
         try self.notes.setPermissions(0, of: "b.org")

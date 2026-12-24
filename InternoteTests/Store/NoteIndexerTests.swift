@@ -217,6 +217,19 @@ struct NoteIndexerTests {
         #expect(try await indexer.store.search("zweitens", in: .all).isEmpty == true)
         await library.save(url)
         #expect(try await self.isUpToDate(indexer) == true)
+
+        // The same, but what was typed meanwhile is taken back: the next save has nothing to write and still brings the index along.
+        edit("drittens\n")
+        let second = Task { await library.save(url) }
+        await Task.yield()
+        edit("x")
+        _ = await second.value
+        let end = library.live.session.documents[url]?.text.utf8Count ?? 1
+        _ = library.replace(end - 1 ..< end, with: "", in: url)
+        #expect(library.live.isDirty(url) == false)
+        await library.save(url)
+        #expect(try await self.isUpToDate(indexer) == true)
+        #expect(try await indexer.store.search("drittens", in: .all).count == 1)
         await library.closeView(view)
         await library.shutDown()
         await indexer.shutDown()

@@ -308,6 +308,16 @@ Each has a recommendation, which applies unless the maintainer decides otherwise
 
 **Tests:** two loads that finish in the wrong order; Escape during a load; one open item in each of 1,000 and 4,000 notes, where the time grows with the number of notes and not with its square; the stored shortcut before and after a test run.
 
+## Review of the fixes
+
+An independent review of steps 1 to 15 found nine gaps, all fixed in 0.12.11 with tests that failed before:
+
+- A save tried again without end when a note was a symbolic link whose file was gone, which also blocked the next launch. This was new in step 5.
+- A scan could take back a save that was already running when the scan started, and a conflict of a linked note was reported as saved.
+- Quitting didn't wait for a note that was being captured, and text typed in the last moment before quitting wasn't saved.
+- The tab of a note in a deleted subfolder couldn't be closed.
+- Smaller ones: the ID in a drawer the text shows moved later edits, the index missed a save when typing during it was undone, cancelling one folder change stored the wrong folder when another was waiting, the conflict banner stayed when the file was gone, and a displaced file that couldn't be read was deleted.
+
 ## What is left to check by hand
 
 Every step has tests, but these checks need a person at the signed Debug build, with a disposable notes folder:

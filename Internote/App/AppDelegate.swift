@@ -19,6 +19,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal private(set) var current: OpenLibrary?
     /// The latest library switch: shutting down the old library, then starting the new one.
     internal private(set) var libraryTask: Task<Void, Never>?
+    /// How many times a folder was opened, to tell the latest choice.
+    private var folderChoices = 0
     /// Set until the first library restored the last session's tabs, and while a folder's tabs close or reopen, so the
     /// tabs saved for the next launch aren't overwritten by the empty tabs of a window still starting.
     private var isRestoringTabs = true
@@ -142,17 +144,19 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return false
     }
 
-    /// Quitting waits for a change of the notes folder, then until every note with unsaved edits is saved, and asks when one can't be.
+    /// Quitting waits for a change of the notes folder and for a note that is being captured, then until every note with unsaved edits is
+    /// saved, and asks when one can't be. A failed capture keeps the app running with its draft.
     internal func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard self.libraryTask != nil else {
             return .terminateNow
         }
         Task {
             await self.waitForLibrary()
-            var mayQuit = true
-            if let current = self.current {
+            var mayQuit = await self.capture.finishSaving()
+            if mayQuit == true, let current = self.current {
                 mayQuit = await self.mayGiveUp(current.library, by: String(localized: "Quit Anyway"))
                 if mayQuit == true {
+                    self.mainWindow.tabs.freeze()
                     await current.shutDown()
                 }
             }
@@ -204,12 +208,17 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     /// The window, its tabs, and `current` change together, so whatever the window shows belongs to `current`.
     private func openLibrary(in folder: URL, chosenIn settings: GeneralSettingsViewController? = nil) -> Void {
         let waiting = self.libraryTask
+        self.folderChoices += 1
+        let choice = self.folderChoices
         self.libraryTask = Task {
             await waiting?.value
             let previous = self.current
             if let previous = previous, await self.mayGiveUp(previous.library, by: String(localized: "Change Folder Anyway")) == false {
-                try? self.notesFolder.choose(previous.library.folder)
-                settings?.refresh()
+                // Another folder chosen while the question showed is stored already and comes next.
+                if choice == self.folderChoices {
+                    try? self.notesFolder.choose(previous.library.folder)
+                    settings?.refresh()
+                }
                 return
             }
             // At launch the tabs of the last session come back; a new folder starts without tabs.

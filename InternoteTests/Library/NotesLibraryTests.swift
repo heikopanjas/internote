@@ -778,6 +778,114 @@ struct NotesLibraryTests {
         #expect(self.recorder.events == [.indexed(url)])
     }
 
+    /// A note that is a symbolic link to a file outside the folder.
+    func linkNote(_ text: String) throws -> (note: URL, target: URL) {
+        let target = NoteFiles.canonical(self.recovery.url).appending(path: "target.org")
+        try Data(text.utf8).write(to: target)
+        try FileManager.default.createSymbolicLink(at: self.notes.url("a.org"), withDestinationURL: target)
+        return (self.notes.url("a.org"), target)
+    }
+
+    @Test func aConflictOfALinkedNoteIsTheNotesOwn() async throws {
+        let (url, target) = try self.linkNote(Self.withID)
+        let library = self.makeLibrary()
+        await library.scan()
+        _ = try await self.edit(url, in: library, typing: "mine")
+        // The folder watcher doesn't see a file outside the folder.
+        try Data("theirs\n".utf8).write(to: target)
+        #expect(await library.save(url) == .conflict(.kept))
+        #expect(library.conflicts == [url])
+        #expect(try String(contentsOf: target, encoding: .utf8) == "theirs\n")
+        _ = await library.resolveConflict(in: url, keepingEdits: true)
+        #expect(try String(contentsOf: target, encoding: .utf8) == Self.withID + "mine")
+    }
+
+    @Test func aLinkWithoutItsFileFailsTheSaveOnce() async throws {
+        let (url, target) = try self.linkNote(Self.withID)
+        let library = self.makeLibrary()
+        await library.scan()
+        _ = try await self.edit(url, in: library, typing: "mine")
+        try FileManager.default.removeItem(at: target)
+        var outcome: NoteSaveOutcome?
+        let save = Task { outcome = await library.save(url) }
+        #expect(await waitUntil { outcome != nil })
+        #expect(outcome?.needsDecision == true)
+        #expect(outcome?.isAtRisk == false)
+        // The next launch neither hangs nor loses the text.
+        var next: NotesLibrary?
+        let launch = Task { next = await self.relaunch() }
+        #expect(await waitUntil { next != nil })
+        #expect(next?.unsavedNotes == [url])
+        save.cancel()
+        launch.cancel()
+        await next?.shutDown()
+    }
+
+    @Test func aNoteInADeletedFolderIsWrittenAgain() async throws {
+        let url = try self.notes.write("sub/a.org", Self.withID)
+        let library = self.makeLibrary()
+        await library.scan()
+        let view = try await self.edit(url, in: library, typing: "mine")
+        try self.notes.remove("sub")
+        #expect(await library.closeView(view) == .saved)
+        #expect(try self.notes.read("sub/a.org") == Self.withID + "mine")
+        // The notes folder itself is never made anew: it may be on a volume that isn't there now.
+        _ = try await self.edit(url, in: library, typing: "!")
+        try FileManager.default.removeItem(at: self.notes.url)
+        #expect(await library.save(url).needsDecision == true)
+        #expect(FileManager.default.fileExists(atPath: self.notes.url.path(percentEncoded: false)) == false)
+    }
+
+    @Test func aScanNeverTakesASaveBackThatWasRunningWhenItStarted() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        for number in 0 ..< 60 {
+            try self.notes.write("other-\(number).org", Self.withoutID)
+        }
+        let library = self.makeLibrary()
+        await library.scan()
+        let view = try await library.openView(on: url)
+        for number in 0 ..< 40 {
+            _ = try library.perform(.move(.documentEnd, extending: false), in: view)
+            _ = try library.perform(.type("\(number)\n"), in: view)
+            let expected = self.text(of: url, in: library)
+            let save = Task { await library.save(url) }
+            await Task.yield()
+            await library.scan()
+            _ = await save.value
+            #expect(self.text(of: url, in: library) == expected)
+        }
+        #expect(library.conflicts.isEmpty == true)
+        #expect(
+            self.recorder.events.contains { event in
+                if case .reloaded = event {
+                    return true
+                }
+                return false
+            } == false)
+    }
+
+    @Test func theEndOfAConflictIsAnnounced() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        let library = self.makeLibrary()
+        _ = try await self.edit(url, in: library, typing: "mine")
+        try self.notes.write("a.org", "theirs")
+        await self.report(url, to: library)
+        try self.notes.remove("a.org")
+        await self.report(url, to: library)
+        #expect(library.conflicts.isEmpty == true)
+        #expect(self.recorder.events == [.conflict(url), .conflict(url)])
+    }
+
+    @Test func eventsForFilesOutsideTheFolderChangeNothing() async throws {
+        let library = self.makeLibrary()
+        let depth = self.notes.url.pathComponents.count
+        let outside = NoteFiles.canonical(self.recovery.url).appending(path: (0 ..< depth).map { "\($0)" }.joined(separator: "/")).appending(path: "a.org")
+        try FileManager.default.createDirectory(at: outside.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(Self.withID.utf8).write(to: outside)
+        await self.report(outside, to: library)
+        #expect(self.recorder.events.isEmpty == true)
+    }
+
     @Test func aFailedSaveIsReportedUntilItWorks() async throws {
         let url = try self.notes.write("a.org", Self.withID)
         let library = self.makeLibrary()

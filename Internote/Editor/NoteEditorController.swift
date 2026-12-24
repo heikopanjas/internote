@@ -321,6 +321,12 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.header.show(ShownMention.unique(fileTags + NoteRecord.sourceMentions(in: content).map { ShownMention(mention: $0, isRemovable: false) }))
     }
 
+    /// Lets nothing be typed anymore, as while the app quits, when it could no longer be saved.
+    internal func freeze() -> Void {
+        self.textView.isEditable = false
+        self.titleView.textView.isEditable = false
+    }
+
     /// Takes names that are still being typed out of the text and the title, as before the user saves. Autosave leaves them alone.
     internal func finishMentions() -> Void {
         self.mentionPicker.finish()
@@ -552,13 +558,13 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let needsNewline = start == before && start == self.bodyStart && start > 0 && document.text.text(in: (start - 1) ..< start) != "\n"
         replacement = needsNewline == true ? "\n" + replacement : replacement
         let changes = library.replace(start ..< end, with: replacement, in: url).filter { $0.document == url }
-        // The note's ID goes into the header before the first change: it moves the body, or shows up in a whole source.
-        let delta = changes.flatMap(\.replacements).reduce(0) { $0 + $1.text.utf8.count - $1.range.count }
-        let idDelta = delta - (replacement.utf8.count - (end - start))
-        if self.isShowingSource == false {
-            self.bodyStart += idDelta + (needsNewline == true ? 1 : 0)
+        self.bodyStart += needsNewline == true ? 1 : 0
+        // The first change brings the note's ID, mostly into the header, which moves the body. In a whole source, or in a drawer the text
+        // shows because it isn't on the first line, the ID shows up in the text.
+        if let id = changes.dropFirst().last?.replacements.first, self.isShowingSource == false, id.range.lowerBound <= self.bodyStart {
+            self.bodyStart += id.text.utf8.count
         }
-        else if idDelta != 0 {
+        else if changes.count > 1 {
             // Characters can't change while the text storage processes an edit.
             Task {
                 self.followSource(force: true)

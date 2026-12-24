@@ -34,6 +34,8 @@ internal final class NotesLibrary {
             self.unsettled[record.document.standardizedFileURL] = record
         }
     }
+    /// The notes that were edited again while they were saved, so the index doesn't have the saved text yet.
+    private var unannounced: Set<URL> = []
     /// The app's latest changes of each file; see ``remember(_:of:)``.
     private var steps: [URL: [NoteVersionStep]] = [:]
     /// What the last scan couldn't read.
@@ -150,6 +152,9 @@ internal final class NotesLibrary {
             await withCheckedContinuation { self.turns[url]?.append($0) }
         }
         defer {
+            // A scan that started before this turn ended may have seen the file as it was before.
+            self.turnCount += 1
+            self.lastTurns[url] = self.turnCount
             // The next in line takes the turn over without anyone getting in between.
             if self.turns[url]?.isEmpty == false {
                 self.turns[url]?.removeFirst().resume()
@@ -223,9 +228,8 @@ internal final class NotesLibrary {
                 // The workspace indexes the reloaded text first, so listeners read the new document.
                 self.live.updateIndex()
                 self.onEvent(.reloaded(content.url.standardizedFileURL, changes))
-            case .unchanged?, .removed?, .removedWhileOpen?, nil:
-                // A change is never reported as a removal, and an org file in the folder is always accepted, so this is `.unchanged`:
-                // another app wrote just the unsaved text. The note is saved then, and a conflict is settled.
+            case .unchanged?:
+                // Another app wrote just the unsaved text. The note is saved then, and a conflict is settled.
                 self.live.updateIndex()
                 self.forgetRecord(of: content.url)
                 self.onEvent(.indexed(content.url.standardizedFileURL))
@@ -236,12 +240,20 @@ internal final class NotesLibrary {
                     _ = self.live.resolveConflict(in: content.url, keepingEdits: true)
                 }
                 self.onEvent(.conflict(content.url.standardizedFileURL))
+            case .removed?, .removedWhileOpen?, nil:
+                // A change is never a removal, and nil means a file outside the folder.
+                break
         }
     }
 
     private func reportRemoval(of url: URL) -> Void {
+        let hadConflict = self.live.conflict(in: url) != nil
         if (try? self.live.fileRemoved(at: url)) == .removed {
             self.onEvent(.removed(url.standardizedFileURL))
+        }
+        if hadConflict == true {
+            // Without a file there is nothing left to choose.
+            self.onEvent(.conflict(url.standardizedFileURL))
         }
     }
 
@@ -706,14 +718,23 @@ internal final class NotesLibrary {
         return self.live.conflict(in: url) == nil ? .saved : .conflict(unsaved)
     }
 
-    /// Writes the note's unsaved text, if it has any. Returns why nothing was written, if so. A file that was removed is written again.
+    /// Writes the note's unsaved text, if it has any. Returns why nothing was written, if so. A file that was removed is written again,
+    /// with its folder.
     private func write(_ url: URL) async -> NoteWriteResult? {
         guard self.live.isDirty(url) == true, let request = self.live.saveRequest(for: url) else {
+            if self.unannounced.remove(url) != nil {
+                self.live.updateIndex()
+                self.onEvent(.indexed(url))
+            }
             return nil
+        }
+        if request.expectedVersion == nil {
+            await NoteFiles.restoreFolder(of: url, in: self.folder)
         }
         let result = await NoteFiles.write(request.text.string, to: request.document, expecting: request.expectedVersion)
         guard case .saved(let version) = result else {
             _ = self.refused(result, for: request.document)
+            // Not twice: without an expected version, a missing file is no reason to refuse.
             return result == .removed ? await self.write(url) : result
         }
         if let journal = self.live.recoveryJournal(for: url) {
@@ -723,6 +744,13 @@ internal final class NotesLibrary {
         self.live.didSave(request, version: version)
         // The saved text becomes what the workspace and the note index describe.
         self.live.updateIndex()
+        if self.live.isDirty(url) == true {
+            // The note index skips a note with newer edits. Should those be taken back, no other save would tell it about this one.
+            self.unannounced.insert(url)
+        }
+        else {
+            self.unannounced.remove(url)
+        }
         self.onEvent(.indexed(request.document))
         return nil
     }

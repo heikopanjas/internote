@@ -646,6 +646,64 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    @Test func quittingWaitsForANoteThatIsBeingCaptured() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        delegate.capture.textView.string = "Neu"
+        delegate.capture.save()
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [true] })
+        let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder).filter { $0.hasPrefix(".") == false }.count == 2)
+        self.close(delegate)
+    }
+
+    @Test func aFailedCaptureKeepsTheAppRunning() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let folder = url.deletingLastPathComponent().path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        delegate.capture.textView.string = "Neu"
+        delegate.capture.save()
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [false] })
+        try self.makeWritable(folder)
+        #expect(delegate.capture.panel.isVisible == true)
+        #expect(delegate.capture.draft.body == "Neu")
+        #expect(delegate.capture.statusLabel.stringValue.isEmpty == false)
+        delegate.capture.panel.orderOut(nil)
+        await self.finish(delegate)
+    }
+
+    @Test func nothingCanBeTypedAnymoreWhileTheAppQuits() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        #expect(editor.textView.isEditable == true)
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [true] })
+        #expect(editor.textView.isEditable == false)
+        #expect(editor.titleView.textView.isEditable == false)
+        self.close(delegate)
+    }
+
+    @Test func cancellingOneFolderChangeLeavesALaterOneAlone() async throws {
+        let (delegate, _, folder) = try await self.launchWithUnsavableNote()
+        let general = try #require(delegate.settingsWindow.panes.first as? GeneralSettingsViewController)
+        _ = general.view
+        general.useFolder(try self.test.folders.makeFolder("Second"))
+        let third = try self.test.folders.makeFolder("Third")
+        // Chosen while the question about the second folder still shows; the answer to that is Cancel.
+        self.test.alerts.onShow = {
+            self.test.alerts.onShow = {}
+            general.useFolder(third)
+            try? self.makeWritable(folder)
+        }
+        await delegate.libraryTask?.value
+        await delegate.libraryTask?.value
+        #expect(delegate.library?.folder == NoteFiles.canonical(third))
+        #expect(general.folderLabel.stringValue.hasSuffix("/Third") == true)
+        await self.finish(delegate)
+    }
+
     @Test func aKeptConflictDoesNotHoldUpQuitting() async throws {
         let (delegate, url) = try await self.launchWithNote()
         try await self.edit(url, in: delegate)

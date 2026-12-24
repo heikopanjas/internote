@@ -81,7 +81,14 @@ internal enum NoteFiles {
     }
 
     private static func message(_ code: Int32) -> String {
-        return String(cString: strerror(code))
+        return String(cString: strerror(code)) + "."
+    }
+
+    /// What went wrong while a file was written, without the name Foundation puts into its messages: it is the hidden one of a file the
+    /// user knows nothing about.
+    internal static func reason(_ error: any Error) -> String {
+        let cause = (error as NSError).underlyingErrors.lazy.map { $0 as NSError }.first { $0.domain == NSPOSIXErrorDomain }
+        return cause.map { Self.message(Int32($0.code)) } ?? error.localizedDescription
     }
 
     /// Reads one note off the main actor, like `read(_:)`.
@@ -136,7 +143,7 @@ internal enum NoteFiles {
             try data.write(to: temporary)
         }
         catch {
-            return .failed(error.localizedDescription)
+            return .failed(Self.reason(error))
         }
         if renamex_np(temporary.path(percentEncoded: false), url.path(percentEncoded: false), UInt32(RENAME_EXCL)) != 0 {
             let code = errno
@@ -155,23 +162,35 @@ internal enum NoteFiles {
             case .created(let version):
                 return .saved(version)
             case .exists:
-                return Self.refusal(at: url)
+                let refusal = Self.refusal(at: url)
+                // A folder, or a link whose file is gone. Reporting that as removed would only make the caller try the same again.
+                return refusal == .removed ? .failed(String(localized: "Something else is in the place of its file.")) : refusal
             case .failed(let reason):
                 return .failed(reason)
         }
     }
 
-    /// Replaces the file at `url` with `text`, complete or not at all, only while it is at `expected`.
+    /// Makes the folder of a note again that was deleted with it. Not the notes folder `root` itself: without that, its volume may
+    /// just not be there, and a folder of the same name would take its place.
+    @concurrent
+    internal static func restoreFolder(of url: URL, in root: URL) async -> Void {
+        if FileManager.default.fileExists(atPath: root.path(percentEncoded: false)) == true {
+            // A failure shows when the note is written.
+            try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        }
+    }
+
+    /// Replaces the file of `note` with `text`, complete or not at all, only while it is at `expected`.
     ///
     /// Checking the file and then replacing it would lose what another app writes in between. So the new file and the old one
     /// exchange their names, and what comes out is checked: if it isn't the expected file, it goes back.
     /// `exchange` exchanges the names of two files and returns 0 or the error code; see ``exchange(_:_:)``.
-    internal static func replace(_ url: URL, with text: String, expecting expected: DiskVersion, exchange: (URL, URL) -> Int32) -> NoteWriteResult {
-        // Renaming a symbolic link would leave the note itself alone.
-        let url = url.resolvingSymlinksInPath()
-        guard Self.read(url).content?.version == expected else {
-            return Self.refusal(at: url)
+    internal static func replace(_ note: URL, with text: String, expecting expected: DiskVersion, exchange: (URL, URL) -> Int32) -> NoteWriteResult {
+        guard Self.read(note).content?.version == expected else {
+            return Self.refusal(at: note)
         }
+        // Renaming a symbolic link would leave the file itself alone. What is found there is still reported as the note's.
+        let url = note.resolvingSymlinksInPath()
         let temporary = Self.temporary(for: url)
         let data = Data(text.utf8)
         do {
@@ -180,7 +199,7 @@ internal enum NoteFiles {
         }
         catch {
             unlink(temporary.path(percentEncoded: false))
-            return .failed(error.localizedDescription)
+            return .failed(Self.reason(error))
         }
         let written = Self.version(of: data)
         var code = exchange(temporary, url)
@@ -189,20 +208,22 @@ internal enum NoteFiles {
             // would be lost; there is no way to close it there.
             guard Self.read(url).content?.version == expected else {
                 unlink(temporary.path(percentEncoded: false))
-                return Self.refusal(at: url)
+                return Self.refusal(at: note)
             }
             code = rename(temporary.path(percentEncoded: false), url.path(percentEncoded: false)) == 0 ? 0 : errno
         }
         else if code == 0, Self.read(temporary).content?.version != expected {
             code = exchange(temporary, url)
             // Should yet another version have been written over the new file meanwhile, that one is the latest and stays.
-            if code == 0, Self.read(temporary).content?.version != written {
+            let displaced = (try? Data(contentsOf: temporary)).map(Self.version(of:))
+            if code == 0, displaced != nil, displaced != written {
                 code = exchange(temporary, url)
             }
-            if code == 0 {
+            // A file nobody could look at may be another app's text, so it stays.
+            if code == 0, displaced != nil {
                 unlink(temporary.path(percentEncoded: false))
             }
-            return code == 0 ? Self.refusal(at: url) : .failed(Self.message(code))
+            return code == 0 ? Self.refusal(at: note) : .failed(Self.message(code))
         }
         unlink(temporary.path(percentEncoded: false))
         return code == 0 ? .saved(written) : (code == ENOENT ? .removed : .failed(Self.message(code)))
