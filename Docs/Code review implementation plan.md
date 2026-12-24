@@ -4,7 +4,7 @@ This plan turns the 34 findings of the [code review fix plan](Code%20review%20fi
 
 ## What the check found
 
-All 34 findings hold at `7c69987` (version 0.11.1). No step has started.
+All 34 findings hold at `7c69987` (version 0.11.1). The table below shows how far the fixes are.
 
 - **32 findings confirmed by running or inspecting them.** A throwaway program built from the app's sources and the resolved Intertext commit ran the scenarios on temporary folders. The two scripts (#34) and the String Catalog (#33) were checked directly.
 - **Two confirmed by reading the code only.** These are #23 (the folder watcher ignores a failed start) and #25 (Return after a list number of `Int.max` overflows). Forcing them would have meant breaking FSEvents or crashing the process.
@@ -36,7 +36,7 @@ Some results say more than the review did:
 
 | Step | Findings | Priority | Subject | Status |
 | --- | --- | --- | --- | --- |
-| 1 | #34 | P3, first on purpose | Build script and coverage gate | Open |
+| 1 | #34 | P3, first on purpose | Build script and coverage gate | Done, 0.11.2 |
 | 2 | #1, #2, #3 (conflicts) | P1 | Recovery | Open |
 | 3 | #12 | P1 | Unreadable is not deleted | Open |
 | 4 | #4, #13 | P1 | Writing note files | Open |

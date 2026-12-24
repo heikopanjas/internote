@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.11.2, build script exit status 17:37)
+
+- build.sh exits with 2 for an unknown option instead of printing its usage and reporting success; a mistyped --test looked like a passed test run
+- the coverage gate fails with 2 when the report has no usable line counts; it took 0 of 0 lines for full coverage
+- scripts/test-scripts.sh checks the exit status of both scripts, and build.sh --test runs it first
+- first step of the code review fixes (finding 34), since every later step relies on the gate
+- version bump: 0.11.1 to 0.11.2 (patch - bug fix in the build tools)
+
 ### 2026-12-24 (v0.11.1, plan for the code review fixes 17:45)
 
 - all 34 findings of the code review hold: 32 were confirmed by running or inspecting them, two by reading the code only

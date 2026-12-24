@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Fails unless every executable line of the Internote app target is covered.
+# Fails unless every executable line of the Internote app target is covered, or when the report says nothing about it.
 # Usage: Scripts/coverage-gate.sh <result bundle .xcresult>
 set -euo pipefail
 
@@ -30,8 +30,12 @@ if len(targets) != 1:
     sys.exit(2)
 
 target = targets[0]
-covered = target.get("coveredLines", 0)
-executable = target.get("executableLines", 0)
+covered = target.get("coveredLines")
+executable = target.get("executableLines")
+if not isinstance(covered, int) or not isinstance(executable, int) or executable <= 0:
+    print(f"Error: coverage report has no usable line counts for {target_name}", file=sys.stderr)
+    sys.exit(2)
+
 print(f"{target_name}: {covered}/{executable} lines covered")
 if covered == executable:
     sys.exit(0)

@@ -54,7 +54,6 @@ Signed builds need the "${PROFILE_NAME}" provisioning profile in:
 Notarization uses the notarytool keychain profile ${NOTARIZE_PROFILE}.
 Override it with NOTARIZE_PROFILE=<name>.
 EOF
-    exit 0
 }
 
 for arg in "$@"; do
@@ -63,10 +62,14 @@ for arg in "$@"; do
         --release) RELEASE=true ;;
         --clean) CLEAN=true ;;
         --notarize) NOTARIZE=true ;;
-        -h | --help) usage ;;
-        *)
-            echo "Unknown option: $arg" >&2
+        -h | --help)
             usage
+            exit 0
+            ;;
+        *)
+            echo "Error: unknown option: $arg" >&2
+            usage >&2
+            exit 2
             ;;
     esac
 done
@@ -142,6 +145,8 @@ build_debug() {
 }
 
 run_tests() {
+    echo "==> Testing the scripts..."
+    "${ROOT}/Scripts/test-scripts.sh"
     if [ "$CLEAN" = true ]; then
         clean_debug
     fi
