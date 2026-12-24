@@ -50,13 +50,13 @@ Some results say more than the review did:
 | 12 | #18, #20, #21, #25 | P2 | Editor commands | Done, 0.12.7 |
 | 13 | #22, #23 | P2 | Sidebar reloads and folder watcher | Done, 0.12.8 |
 | 14 | #29, #30, #32 | P2 and P3 | Tabs and accessibility | Done, 0.12.9 |
-| 15 | #26, #28, #31, #33 | P3 | Picker, tests, and String Catalog | Open |
+| 15 | #26, #28, #31, #33 | P3 | Picker, tests, and String Catalog | Done, 0.12.10 |
 
 Step 1 is small and comes first because every later step relies on the gate. Today a mistyped `./build.sh --tset` reports success without testing anything.
 
 Steps 2 to 5 build on each other and stay in this order. Step 9 needs the file versions of step 4, and step 7 needs its write queue. The other steps can move.
 
-**Don't ship a build before steps 2 to 9 are done.**
+All steps are done since 0.12.10. The manual checks that need a person are listed at the end.
 
 ## Rules for every step
 
@@ -215,7 +215,7 @@ Each has a recommendation, which applies unless the maintainer decides otherwise
 **Change**
 
 - Add a function that maps an offset through a list of `TextReplacement`s and returns nothing for an offset inside replaced text. Intertext has one, but it is internal.
-- `NotesLibrary.replace` maps both ends of the range through the inserted ID instead of adding its length. For a selection across the insertion, the ID goes in after the edit.
+- `NotesLibrary.replace` applies the edit first and inserts the ID after it, so the range needs no mapping (changed while implementing, simpler than mapping both ends).
 - `OpenTodo` carries the disk version its offset belongs to. `toggleTodo` refuses another version and reloads the sidebar. In an open note with unsaved edits, it maps the offset through the edits since the last save, which `recoveryJournal(for:)` lists.
 - A click on a checkbox in the editor uses the current text and needs no version.
 
@@ -301,9 +301,18 @@ Each has a recommendation, which applies unless the maintainer decides otherwise
 
 - #31: closing the picker cancels its load, and a result counts only for the request that is still open. Escape also works while the names load.
 - #28: group the open items by note in one pass, and sort the picker's names into starting and containing in one pass.
-- #26: `main.swift` creates the app delegate only when the app doesn't host tests. The recorder and the shortcut's name are created through `ShortcutRegistry`, so tests use another name.
+- #26: `main.swift` creates the app delegate only when the app doesn't host tests. The test host gets a bundle ID of its own, so it has its own preferences (changed while implementing: tests with another shortcut name would still have shared the app's preferences).
 - #33: fill the String Catalog with Xcode's extraction and commit it.
 
 **Files:** `Interface/Mentions/MentionPicker.swift`, `Interface/Main/SidebarNode.swift`, `App/main.swift`, `System/ShortcutRegistry.swift`, `Interface/Settings/GeneralSettingsViewController.swift`, `Resources/Localizable.xcstrings`.
 
 **Tests:** two loads that finish in the wrong order; Escape during a load; one open item in each of 1,000 and 4,000 notes, where the time grows with the number of notes and not with its square; the stored shortcut before and after a test run.
+
+## What is left to check by hand
+
+Every step has tests, but these checks need a person at the signed Debug build, with a disposable notes folder:
+
+- [ ] VoiceOver finds, chooses, and closes a tab, and reads and ticks an open item (step 14)
+- [ ] Quit and Change… with a note that can't be saved: make the notes folder read-only in Finder, edit a note, and try both buttons (step 5)
+- [ ] A conflict that survives a restart opens in a tab with its banner (step 2)
+- [ ] Notes on a network share or an exFAT volume are saved (step 4, the way without exchanging files)

@@ -28,6 +28,8 @@ settings:
     CURRENT_PROJECT_VERSION: 1
     DEVELOPMENT_TEAM: 8J2G689FCZ
     GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    # build.sh --test gives the test host another one, so it has preferences of its own.
+    INTERNOTE_BUNDLE_ID: com.panjas.internote
     LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     SWIFT_EMIT_LOC_STRINGS: YES
     SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
@@ -63,7 +65,7 @@ targets:
         INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © Heiko Panjas
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         INFOPLIST_KEY_NSPrincipalClass: NSApplication
-        PRODUCT_BUNDLE_IDENTIFIER: com.panjas.internote
+        PRODUCT_BUNDLE_IDENTIFIER: $(INTERNOTE_BUNDLE_ID)
         PRODUCT_NAME: Internote
         PROVISIONING_PROFILE_SPECIFIER: Internote macOS
 

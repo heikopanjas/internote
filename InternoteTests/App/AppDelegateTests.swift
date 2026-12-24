@@ -63,6 +63,11 @@ struct AppDelegateTests {
         #expect(NSApplication.shared.delegate == nil)
     }
 
+    /// The shortcut recorder stores the default shortcut in the standard preferences, which must not be the app's.
+    @Test func testHostHasPreferencesOfItsOwn() {
+        #expect(Bundle.main.bundleIdentifier == "com.panjas.internote.testhost")
+    }
+
     @Test func firstStartShowsOnlyTheWelcomeWindow() {
         let delegate = self.launch()
         defer { self.close(delegate) }

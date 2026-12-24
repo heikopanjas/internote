@@ -232,6 +232,30 @@ struct SidebarViewControllerTests {
         #expect(sidebar.expandedKeys.isEmpty == true)
     }
 
+    /// The shortest of three runs, so a busy machine matters less.
+    static func time(_ work: () -> Void) -> Duration {
+        return (0 ..< 3).map { _ in ContinuousClock().measure(work) }.min() ?? .zero
+    }
+
+    @Test func theTreeOfOpenItemsGrowsWithTheirNumber() {
+        let content = { (count: Int) in
+            var content = SidebarContent()
+            content.todos = (0 ..< count).map { index in
+                // Two items in each note.
+                let todo = NoteTodo(offset: index % 2, text: "x", state: .open)
+                return OpenTodo(path: "notes/some-note-\(index / 2).org", noteTitle: "\(index / 2)", todo: todo, diskVersion: "v1")
+            }
+            return content
+        }
+        let entry = SidebarNode.tree(content(6))[0].children[2]
+        #expect(entry.children.map(\.notePath) == ["notes/some-note-0.org", "notes/some-note-1.org", "notes/some-note-2.org"])
+        #expect(entry.children.map { $0.children.compactMap(\.notePath).count } == [2, 2, 2])
+        let few = content(1_000)
+        let many = content(8_000)
+        // Eight times the items take about eight times as long; comparing each with each would take 64 times.
+        #expect(Self.time { _ = SidebarNode.tree(many) } < Self.time { _ = SidebarNode.tree(few) } * 24)
+    }
+
     @Test func checkboxesTickOpenItems() throws {
         let sidebar = SidebarViewController()
         var toggled: [OpenTodo] = []

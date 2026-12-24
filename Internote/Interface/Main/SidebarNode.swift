@@ -93,12 +93,20 @@ internal final class SidebarNode: NSObject {
     }
 
     private static func entry(_ filter: NoteFilter, title: String, symbol: String, count: Int, content: SidebarContent) -> SidebarNode {
-        var children: [SidebarNode]
+        let children: [SidebarNode]
         if filter == .openTodos, let todos = content.todos {
-            children = []
-            for todo in todos where children.last?.notePath != todo.path {
-                let items = todos.filter { $0.path == todo.path }.map { SidebarNode(.todo($0)) }
-                children.append(SidebarNode(.note(path: todo.path, title: todo.noteTitle, in: filter), children: items))
+            // The index lists the items of a note together.
+            var notes: [[OpenTodo]] = []
+            for todo in todos {
+                if notes.last?.first?.path == todo.path {
+                    notes[notes.count - 1].append(todo)
+                }
+                else {
+                    notes.append([todo])
+                }
+            }
+            children = notes.map { items in
+                return SidebarNode(.note(path: items[0].path, title: items[0].noteTitle, in: filter), children: items.map { SidebarNode(.todo($0)) })
             }
         }
         else {

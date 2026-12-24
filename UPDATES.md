@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.12.10, picker, tests, and string catalog 18:18)
+
+- fixed: contexts that were still being read when their list closed could show up in a list of tags opened at the same place
+- escape closes the list of names while it is still being read
+- the sidebar's open items and the list of names take time in proportion to their number; with 4,000 notes with open items every reload took seconds in a debug build
+- the string catalog holds all 127 strings of the interface; scripts/sync-strings.sh fills it, and build.sh --test fails when it is out of date
+- the test host has a bundle id of its own, so tests can't touch the app's preferences; before, they stored the default shortcut there when none was set
+- last step of the code review fixes (findings 26, 28, 31, and 33); all 34 findings are fixed, and the plan lists four checks that need a person
+- version bump: 0.12.9 to 0.12.10 (patch - bug fixes)
+
 ### 2026-12-24 (v0.12.9, tabs and accessibility 18:15)
 
 - fixed: every note indexed, thousands during a scan, rebuilt all tabs and wrote the preferences; tabs keep their views now, and only what happens to a tab's own note refreshes them

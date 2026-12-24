@@ -244,6 +244,66 @@ struct MentionPickerTests {
         #expect(self.picker.rows.isEmpty == true)
     }
 
+    /// Lets a test answer each request for names when it wants to.
+    func holdSuggestions() -> () -> [CheckedContinuation<MentionSuggestions, Never>] {
+        var waiting: [CheckedContinuation<MentionSuggestions, Never>] = []
+        self.picker.suggestions = {
+            return await withCheckedContinuation { waiting.append($0) }
+        }
+        return { waiting }
+    }
+
+    @Test func namesOfAnEarlierListNeverShowInALaterOne() async throws {
+        let waiting = self.holdSuggestions()
+        let names = MentionSuggestions(contexts: ["Home"], tags: ["shopping"])
+        let start = NSRange(location: NSNotFound, length: 0)
+        self.textView.insertText("@", replacementRange: start)
+        let first = try #require(self.picker.loadTask)
+        #expect(await waitUntil { waiting().count == 1 })
+        // A tag at the same place, while the contexts are still being read.
+        self.textView.string = ""
+        self.picker.close()
+        self.textView.insertText("#", replacementRange: start)
+        let second = try #require(self.picker.loadTask)
+        #expect(await waitUntil { waiting().count == 2 })
+        waiting()[1].resume(returning: names)
+        await second.value
+        #expect(self.picker.rows == [.existing("shopping")])
+        waiting()[0].resume(returning: names)
+        await first.value
+        #expect(self.picker.rows == [.existing("shopping")])
+        self.picker.close()
+    }
+
+    @Test func escapeWorksWhileTheNamesAreRead() async throws {
+        let waiting = self.holdSuggestions()
+        self.textView.insertText("@", replacementRange: NSRange(location: NSNotFound, length: 0))
+        let load = try #require(self.picker.loadTask)
+        #expect(await waitUntil { waiting().count == 1 })
+        #expect(self.picker.handle(#selector(NSResponder.insertNewline(_:))) == false)
+        #expect(self.picker.handle(#selector(NSResponder.cancelOperation(_:))) == true)
+        #expect(self.picker.mention == nil)
+        #expect(self.picker.handle(#selector(NSResponder.cancelOperation(_:))) == false)
+        waiting()[0].resume(returning: MentionSuggestions(contexts: ["Home"]))
+        await load.value
+        #expect(self.picker.panel.isShown == false)
+        // What was typed stays ordinary text.
+        await self.type("Home ")
+        #expect(self.textView.string == "@Home ")
+    }
+
+    @Test func rowsKeepTheirOrderAndGrowWithTheNumberOfNames() {
+        let names = ["Alt", "Büro", "Neubau", "Bau", "bauen"]
+        #expect(MentionPicker.rows(for: "bau", in: names) == [.existing("Bau"), .existing("bauen"), .existing("Neubau")])
+        #expect(MentionPicker.rows(for: "", in: names) == names.map { .existing($0) })
+        let few = (0 ..< 1_000).map { "Name\($0)" }
+        let many = (0 ..< 8_000).map { "Name\($0)" }
+        let time = { (names: [String]) in
+            return SidebarViewControllerTests.time { _ = MentionPicker.rows(for: "7", in: names) }
+        }
+        #expect(time(many) < time(few) * 24)
+    }
+
     @Test func losingTheWindowOrScrollingAwayClosesTheList() async throws {
         await self.type("@")
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: self.window)

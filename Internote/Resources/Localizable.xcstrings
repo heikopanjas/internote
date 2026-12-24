@@ -1,7 +1,401 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "About Internote" : {
 
+    },
+    "Alignment:" : {
+
+    },
+    "All Notes" : {
+
+    },
+    "Baskerville" : {
+
+    },
+    "Bottom" : {
+
+    },
+    "Bring All to Front" : {
+
+    },
+    "Cancel" : {
+
+    },
+    "Capture Shortcut:" : {
+
+    },
+    "Change Folder Anyway" : {
+
+    },
+    "Change…" : {
+
+    },
+    "Character Spacing:" : {
+
+    },
+    "Charter" : {
+
+    },
+    "Choose" : {
+
+    },
+    "Choose Notes Folder…" : {
+
+    },
+    "Choose the folder for your notes. Internote reads and writes org files there." : {
+
+    },
+    "Close Tab" : {
+
+    },
+    "Close Window" : {
+
+    },
+    "Compact" : {
+
+    },
+    "Contexts" : {
+
+    },
+    "Copy" : {
+
+    },
+    "Create “%@%@”" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Create “%1$@%2$@”"
+          }
+        }
+      }
+    },
+    "Cut" : {
+
+    },
+    "Delete" : {
+
+    },
+    "Edit" : {
+
+    },
+    "Extra Large" : {
+
+    },
+    "Figures:" : {
+
+    },
+    "File" : {
+
+    },
+    "Find…" : {
+
+    },
+    "General" : {
+
+    },
+    "Georgia" : {
+
+    },
+    "Hide" : {
+
+    },
+    "Hide Internote" : {
+
+    },
+    "Hide Others" : {
+
+    },
+    "Hide Sidebar" : {
+
+    },
+    "Hide Source" : {
+
+    },
+    "Hoefler Text" : {
+
+    },
+    "Hyphenation" : {
+
+    },
+    "Inbox" : {
+
+    },
+    "Internote" : {
+
+    },
+    "Internote cannot find your notes folder anymore. Choose it again to continue." : {
+
+    },
+    "Internote cannot use this folder: %@" : {
+
+    },
+    "Internote couldn't change “%@”." : {
+
+    },
+    "Internote couldn't open “%@”. %@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Internote couldn't open “%1$@”. %2$@"
+          }
+        }
+      }
+    },
+    "Internote couldn't save %lld notes." : {
+
+    },
+    "Internote couldn't save this note." : {
+
+    },
+    "Internote couldn't save this note. %@" : {
+
+    },
+    "Internote couldn't save “%@”." : {
+
+    },
+    "Internote keeps every note as an org file in a folder you choose. Emacs, git, and backups can use the same folder." : {
+
+    },
+    "Internote keeps the unsaved text and brings it back the next time it opens this folder." : {
+
+    },
+    "Iowan Old Style" : {
+
+    },
+    "Its file no longer exists." : {
+
+    },
+    "Justified" : {
+
+    },
+    "Keep My Edits" : {
+
+    },
+    "Large" : {
+
+    },
+    "Left" : {
+
+    },
+    "Library" : {
+
+    },
+    "Ligatures" : {
+
+    },
+    "Line Spacing:" : {
+
+    },
+    "Lining" : {
+
+    },
+    "Loose" : {
+
+    },
+    "Medium" : {
+
+    },
+    "Minimize" : {
+
+    },
+    "New Note" : {
+
+    },
+    "New Tab" : {
+
+    },
+    "New York" : {
+
+    },
+    "No Note Selected" : {
+
+    },
+    "No folder chosen" : {
+
+    },
+    "Normal" : {
+
+    },
+    "Notes" : {
+
+    },
+    "Notes Folder:" : {
+
+    },
+    "OK" : {
+
+    },
+    "Old-Style" : {
+
+    },
+    "Open Notes" : {
+
+    },
+    "Open TODOs" : {
+
+    },
+    "Open in New Tab" : {
+
+    },
+    "Palatino" : {
+
+    },
+    "Paragraph Spacing:" : {
+
+    },
+    "Paste" : {
+
+    },
+    "Paste and Match Style" : {
+
+    },
+    "Preview" : {
+
+    },
+    "Put Back" : {
+
+    },
+    "Quit" : {
+
+    },
+    "Quit Anyway" : {
+
+    },
+    "Quit Internote" : {
+
+    },
+    "Reading Font:" : {
+
+    },
+    "Redo" : {
+
+    },
+    "Relaxed" : {
+
+    },
+    "Remove %@" : {
+
+    },
+    "Restore Defaults" : {
+
+    },
+    "SF Pro" : {
+
+    },
+    "Save" : {
+
+    },
+    "Search" : {
+
+    },
+    "Select All" : {
+
+    },
+    "Set in the note’s source" : {
+
+    },
+    "Settings…" : {
+
+    },
+    "Shortcuts in New Note:" : {
+
+    },
+    "Show All" : {
+
+    },
+    "Show Next Tab" : {
+
+    },
+    "Show Previous Tab" : {
+
+    },
+    "Show Sidebar" : {
+
+    },
+    "Show Source" : {
+
+    },
+    "Show or Hide the Sidebar" : {
+
+    },
+    "Small" : {
+
+    },
+    "Source" : {
+
+    },
+    "Source Font:" : {
+
+    },
+    "Tags" : {
+
+    },
+    "Text Size:" : {
+
+    },
+    "The file isn't UTF-8 text." : {
+
+    },
+    "The notes folder can no longer be found." : {
+
+    },
+    "The unsaved text can't be kept elsewhere either and will be lost." : {
+
+    },
+    "This note changed on disk while you were editing it." : {
+
+    },
+    "This note was saved without the latest changes." : {
+
+    },
+    "Tight" : {
+
+    },
+    "Title" : {
+
+    },
+    "Top" : {
+
+    },
+    "Try Again" : {
+
+    },
+    "Type a name for a new context" : {
+
+    },
+    "Type a name for a new tag" : {
+
+    },
+    "Typography" : {
+
+    },
+    "Undo" : {
+
+    },
+    "Use the File" : {
+
+    },
+    "View" : {
+
+    },
+    "Welcome to Internote" : {
+
+    },
+    "Wide" : {
+
+    },
+    "Window" : {
+
+    },
+    "Zoom" : {
+
+    },
+    "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close" : {
+
+    }
   },
   "version" : "1.0"
 }

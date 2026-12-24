@@ -55,6 +55,8 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     private var kind = Mention.Kind.context
     /// The names to choose from; nil until they are read.
     private var names: [String]?
+    /// Counts the lists that opened and closed, so names that arrive late are not shown in another one.
+    private var loadCount = 0
 
     internal init(textView: NSTextView) {
         self.textView = textView
@@ -114,6 +116,8 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         self.kind = mention.kind
         self.textAfter = Self.lengthAfterCaret(in: textView)
         self.names = nil
+        self.loadCount += 1
+        let number = self.loadCount
         NotificationCenter.default.addObserver(self, selector: #selector(self.windowDidResignKey(_:)), name: NSWindow.didResignKeyNotification, object: textView.window)
         if let clipView = textView.enclosingScrollView?.contentView {
             clipView.postsBoundsChangedNotifications = true
@@ -121,7 +125,8 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         }
         self.loadTask = Task {
             let names = await self.suggestions().names(mention.kind).map(Mention.normalized).filter(Mention.isName)
-            if self.mention?.range.location == mention.range.location {
+            // The list may have closed meanwhile, and another one opened, also at the same place.
+            if number == self.loadCount {
                 self.names = Mention.unique(names).sorted { Mention.key($0) < Mention.key($1) }
                 self.update()
             }
@@ -133,6 +138,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
             return
         }
         self.mention = nil
+        self.loadCount += 1
         self.rows = []
         NotificationCenter.default.removeObserver(self)
         self.panel.dismiss()
@@ -207,8 +213,16 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     internal static func rows(for typed: String, in names: [String]) -> [Row] {
         let typed = Mention.normalized(typed)
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
-        let starting = names.filter { typed.isEmpty == true || $0.range(of: typed, options: options.union(.anchored)) != nil }
-        let containing = names.filter { starting.contains($0) == false && $0.range(of: typed, options: options) != nil }
+        var starting: [String] = []
+        var containing: [String] = []
+        for name in names {
+            if typed.isEmpty == true || name.range(of: typed, options: options.union(.anchored)) != nil {
+                starting.append(name)
+            }
+            else if name.range(of: typed, options: options) != nil {
+                containing.append(name)
+            }
+        }
         let rows = (starting + containing).map(Row.existing)
         if typed.isEmpty == true, rows.isEmpty == true {
             return [.hint]
@@ -243,9 +257,11 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
 
     // MARK: - Choosing
 
-    /// Handles a command of the text view while the list shows. Returns whether the text view should ignore it.
+    /// Handles a command of the text view while the list shows, or Escape while its names are still being read. Returns whether the text
+    /// view should ignore it.
     internal func handle(_ command: Selector) -> Bool {
-        guard self.mention != nil, self.panel.isShown == true else {
+        let isLoading = self.names == nil && command == #selector(NSResponder.cancelOperation(_:))
+        guard self.mention != nil, self.panel.isShown == true || isLoading == true else {
             return false
         }
         switch command {

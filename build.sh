@@ -12,7 +12,8 @@ PACKAGES_DIR="${BUILD_DIR}/SourcePackages"
 # and without it Xcode's global build-location preference can move the products directory.
 SYMROOT_DIR="${BUILD_DIR}/Products"
 DEBUG_APP="${SYMROOT_DIR}/Debug/${APP_NAME}.app"
-# Tests build an ad-hoc signed copy with the same bundle ID. It goes elsewhere so it never replaces the signed Debug app.
+# Tests build an ad-hoc signed copy. It goes elsewhere so it never replaces the signed Debug app, and has a bundle ID of its own
+# so it never reads or writes the app's preferences.
 TEST_SYMROOT_DIR="${BUILD_DIR}/TestProducts"
 RESULT_BUNDLE="${BUILD_DIR}/TestResults.xcresult"
 ARCHIVE_PATH="${BUILD_DIR}/${APP_NAME}.xcarchive"
@@ -155,12 +156,15 @@ run_tests() {
     # Tests run ad-hoc signed, so they need neither the signing certificate nor the provisioning profile.
     xcodebuild_common -configuration Debug -destination "$DEBUG_DESTINATION" -resultBundlePath "$RESULT_BUNDLE" \
         SYMROOT="$TEST_SYMROOT_DIR" \
+        INTERNOTE_BUNDLE_ID=com.panjas.internote.testhost \
         CODE_SIGN_STYLE=Manual \
         CODE_SIGN_IDENTITY=- \
         DEVELOPMENT_TEAM= \
         PROVISIONING_PROFILE_SPECIFIER= \
         ENABLE_HARDENED_RUNTIME=NO \
         test -quiet
+    echo "==> Checking the String Catalog..."
+    "${ROOT}/Scripts/sync-strings.sh" --check
     echo "==> Linting..."
     xcrun swift-format lint --strict --recursive "${ROOT}/Internote" "${ROOT}/InternoteTests"
     echo "==> Checking coverage..."
