@@ -4,6 +4,19 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-24 (v0.7.1, light blue app icon 12:16)
+
+- the app icon is now interdict's own, the black calligraphic capital i, on light blue (#bedcf2) instead of eggshell white; it replaces the n from earlier today, which didn't look good
+- the background color alone tells the two apps apart
+- no further version bump: 0.7.1 isn't committed yet
+
+### 2026-12-24 (v0.7.1, app icon 12:11)
+
+- the app has an icon: interdict's eggshell white rounded square with a black calligraphic capital n instead of the i, so the two apps look like siblings
+- scripts/make-icon.swift, adapted from interdict's, renders every size into the new asset catalog; the n is as tall as interdict's i and just fits the width limit of 80 percent of the square
+- the icon uses a font bundled with macos; before public distribution, check its license or redraw the letter, as noted for interdict
+- version bump: 0.7.0 to 0.7.1 (patch - an icon, not an app phase)
+
 ### 2026-12-24 (v0.7.0, slopctl templates and section fences 12:05)
 
 - slopctl update added the github-workflow skill and its section in agents.md, updated the recent-updates skill to 1.1, and put fence lines around the template sections in agents.md, so slopctl can refresh each section on its own
