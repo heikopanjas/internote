@@ -252,7 +252,7 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 - Code comments: `///` doc comments on types and members whose purpose is not obvious from the name. Comment the reason behind non-obvious code, not what it does
 - API documentation: no public API. Doc comments in the source are enough
 - Plan: update `Docs/Internote — implementation plan.md` when a requirement changes, and log the change in `UPDATES.md`
-- README updates: no README yet. Add one when the build and setup steps need explaining to someone else
+- README updates: `README.md` is for people who use or build the app. Update it when a feature, a shortcut, a requirement, or an install or build step in it changes
 - Changelog: maintained in `UPDATES.md` (see the `recent-updates` skill)
 <!-- {/fragment} -->
 

@@ -4,6 +4,11 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-25 (v0.13.4, readme 14:45)
+
+- added a readme for people who use or build the app: features, installation, shortcuts, the file format, and how to build and test
+- version bump: none, documentation only
+
 ### 2026-12-25 (v0.13.4, first real update 14:30)
 
 - the first real update worked: an installed 0.13.2 found 0.13.3 through check for updates in the app menu, installed it, and opened again as 0.13.3 (7), signed and notarized; with this every part of ci and sparkle was tried once
