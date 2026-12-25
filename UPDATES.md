@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-25 (v0.13.4, first real update 14:30)
+
+- the first real update worked: an installed 0.13.2 found 0.13.3 through check for updates in the app menu, installed it, and opened again as 0.13.3 (7), signed and notarized; with this every part of ci and sparkle was tried once
+- 0.13.3 was the first release through a pull request from develop to main
+- fixed: the notes of a prerelease listed the changes since the wrong version, 0.13.2 after 0.13.3 was out, because the tag of a release is on a merge commit in main that develop doesn't contain
+- version bump: 0.13.3 to 0.13.4 (patch - release notes fix)
+
 ### 2026-12-25 (v0.13.3, names and tags of releases 14:05)
 
 - releases on github are named internote-v0.13.3 and prereleases internote-v0.13.3-develop-5 or internote-v0.13.3-feature-name-5, instead of internote 0.13.3 and internote 0.13.3-develop.5, as the user asked
