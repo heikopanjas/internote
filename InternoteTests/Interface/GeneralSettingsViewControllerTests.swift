@@ -66,6 +66,30 @@ struct GeneralSettingsViewControllerTests {
         #expect(self.test.preferences.captureHints == .hide)
     }
 
+    @Test func theCheckboxesChangeSparklesSettings() {
+        let general = self.test.makeGeneralSettings()
+        _ = general.view
+        #expect(general.automaticChecksCheckbox.state == .off)
+        #expect(general.automaticDownloadsCheckbox.isEnabled == false)
+        #expect(general.developmentNote.isHiddenOrHasHiddenAncestor == true)
+        general.automaticChecksCheckbox.performClick(nil)
+        #expect(self.test.updater.automaticallyChecksForUpdates == true)
+        #expect(general.automaticDownloadsCheckbox.isEnabled == true)
+        general.automaticDownloadsCheckbox.performClick(nil)
+        #expect(self.test.updater.automaticallyDownloadsUpdates == true)
+        #expect(general.automaticDownloadsCheckbox.state == .on)
+    }
+
+    @Test func developmentBuildsCannotTurnOnUpdates() {
+        self.test.updater.automaticallyChecksForUpdates = true
+        let general = self.test.makeGeneralSettings(updatesEnabled: false)
+        _ = general.view
+        #expect(general.automaticChecksCheckbox.state == .on)
+        #expect(general.automaticChecksCheckbox.isEnabled == false)
+        #expect(general.automaticDownloadsCheckbox.isEnabled == false)
+        #expect(general.developmentNote.isHiddenOrHasHiddenAncestor == false)
+    }
+
     @Test func changeNeedsTheWindow() {
         let general = self.test.makeGeneralSettings()
         _ = general.view

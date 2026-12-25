@@ -14,7 +14,7 @@ What v1 does:
 - **Organization** by any number of contexts and tags per note, typed in the text as `@Name` and `#name`, kept as org file tags, and shown above the text
 - **Simple TODO lists**, such as grocery lists, as org checkboxes that can be ticked in the app
 
-Out of scope for v1: org-agenda features (scheduling, deadlines, recurring tasks), sync, iOS, Markdown notes, attachments, and Sparkle updates.
+Out of scope for v1: org-agenda features (scheduling, deadlines, recurring tasks), sync, iOS, Markdown notes, and attachments. Sparkle updates came in with 0.13.0.
 
 The work is split in two parts:
 
@@ -160,6 +160,7 @@ Dependencies, in `project.yml`:
 | --- | --- | --- |
 | `heikopanjas/intertext` | branch `develop` until Intertext tags a release | Document engine, product `Intertext` |
 | `sindresorhus/KeyboardShortcuts` | exact 3.1.0, as in Interdict | Global capture hotkey and its recorder |
+| `sparkle-project/Sparkle` | exact 2.11.1 | Automatic updates |
 | `libsqlite3.tbd` | SDK | Index and FTS5 |
 
 Source folders:

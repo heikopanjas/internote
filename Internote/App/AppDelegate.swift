@@ -41,7 +41,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             terminator: environment.terminator)
         let settings = environment.preferences.typographySettings
         self.mainWindow = MainWindowController(settings: settings)
-        let general = GeneralSettingsViewController(notesFolder: self.notesFolder, chooser: environment.folderChooser, preferences: environment.preferences)
+        let general = GeneralSettingsViewController(
+            notesFolder: self.notesFolder, chooser: environment.folderChooser, preferences: environment.preferences, updater: environment.updater,
+            updatesEnabled: environment.updatesEnabled)
         let typography = TypographySettingsViewController(preferences: environment.preferences)
         let source = SourceSettingsViewController(preferences: environment.preferences)
         self.settingsWindow = SettingsWindowController(panes: [general, typography, source], application: environment.application)
@@ -188,7 +190,15 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     }
 
     internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(self.checkForUpdates(_:)) {
+            return self.environment.updater.canCheckForUpdates
+        }
         return self.isStarted
+    }
+
+    /// Checks for an update now. Sparkle shows the result and installs the update; quitting for it saves the notes like any other.
+    @objc internal func checkForUpdates(_ sender: Any?) -> Void {
+        self.environment.updater.checkForUpdates()
     }
 
     private func start(in folder: URL) -> Void {

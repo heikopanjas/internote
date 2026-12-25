@@ -4,6 +4,18 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-25 (v0.13.0, sparkle updates 12:56)
+
+- automatic updates with sparkle 2.11.1, pinned with exactversion; newer than interdict's 2.10.1 because 2.11.1 fixes memory safety problems
+- check for updates… is in the app menu, and the general settings have the checkboxes for automatic checks and downloads, which read and write sparkle's own settings; sparkle asks at the second launch whether it may check on its own
+- debug builds and the test host never check, so a development build doesn't replace itself
+- no notification for a found update as in interdict, since internote always has a dock icon
+- the feed is https://heikopanjas.github.io/internote/appcast.xml, signed with a new key pair for internote (keychain account com.panjas.internote); internote/info.plist requires a signed feed that names the app, and verified archives
+- a push to main writes the feed with scripts/make-appcast.sh, which refuses a feed or an update without a signature, and deploys it once the release exists and is the latest; the update is the release's own zip, so there is no second release for archives as in interdict
+- sparkle updates were out of scope for v1; the plan and the mission statement say so no longer
+- not yet tried: a real update from one published version to the next, which needs two releases
+- version bump: 0.12.12 to 0.13.0 (minor - new feature)
+
 ### 2026-12-25 (v0.12.12, ci on github actions 12:55)
 
 - build.yml tests every push and pull request to main, develop, and feature branches with ./build.sh --test; a push also builds the signed app and publishes it: a notarized release from main, a prerelease from develop (the newest five stay) and from feature branches (the newest one)

@@ -10,6 +10,12 @@
     "All Notes" : {
 
     },
+    "Automatically check for updates" : {
+
+    },
+    "Automatically download and install updates" : {
+
+    },
     "Baskerville" : {
 
     },
@@ -35,6 +41,9 @@
 
     },
     "Charter" : {
+
+    },
+    "Check for Updates…" : {
 
     },
     "Choose" : {
@@ -75,6 +84,9 @@
 
     },
     "Delete" : {
+
+    },
+    "Development builds do not check for updates." : {
 
     },
     "Edit" : {
@@ -376,6 +388,9 @@
 
     },
     "Undo" : {
+
+    },
+    "Updates:" : {
 
     },
     "Use the File" : {

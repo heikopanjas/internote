@@ -1,5 +1,6 @@
 # Tests every push and pull request. A push also builds the signed app and publishes it as a release: notarized and stable from
-# main, a prerelease from develop and feature branches. Pull requests never see the signing secrets.
+# main, a prerelease from develop and feature branches. A stable release also reaches the installed copies through the Sparkle
+# feed on GitHub Pages. Pull requests never see the signing secrets.
 name: Build
 
 on:
@@ -131,6 +132,25 @@ jobs:
           include-hidden-files: true
           overwrite: true
 
+      - name: Write The Sparkle Feed
+        if: github.ref == 'refs/heads/main'
+        env:
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          : "${SPARKLE_ED_PRIVATE_KEY:?Missing secret}"
+          Scripts/make-appcast.sh ".build/Internote-$(tr -d '[:space:]' < VERSION).zip" .build/CHANGES.md .build/feed/appcast.xml
+
+      - name: Upload The Sparkle Feed
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v7
+        with:
+          name: feed
+          path: .build/feed/appcast.xml
+          if-no-files-found: error
+          include-hidden-files: true
+          overwrite: true
+
       - name: Remove Signing Files
         if: always()
         run: |
@@ -145,4 +165,6 @@ jobs:
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/feature/'))
     permissions:
       contents: write
+      pages: write
+      id-token: write
     uses: ./.github/workflows/release.yml

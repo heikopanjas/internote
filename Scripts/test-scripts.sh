@@ -46,6 +46,7 @@ expect_coverage 2 "a line count that is no number" ',"coveredLines":"10","execut
 printf '{"targets":[]}' >"${WORK}/report.json"
 expect 2 "coverage gate without the app target" env PATH="${WORK}/bin:${PATH}" "${ROOT}/Scripts/coverage-gate.sh" "${WORK}/Results.xcresult"
 
+expect 2 "make-appcast.sh without arguments" "${ROOT}/Scripts/make-appcast.sh"
 expect 0 "the tests of the release publisher" python3 -B "${ROOT}/.github/scripts/test_release.py"
 
 exit "$FAILED"

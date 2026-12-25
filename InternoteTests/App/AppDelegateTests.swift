@@ -135,6 +135,17 @@ struct AppDelegateTests {
         await self.finish(started)
     }
 
+    @Test func checkingForUpdatesNeedsNoFolderAndFollowsSparkle() {
+        let item = NSMenuItem(title: "Check for Updates…", action: #selector(AppDelegate.checkForUpdates(_:)), keyEquivalent: "")
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        #expect(delegate.validateMenuItem(item) == true)
+        delegate.checkForUpdates(nil)
+        #expect(self.test.updater.checkCount == 1)
+        self.test.updater.canCheckForUpdates = false
+        #expect(delegate.validateMenuItem(item) == false)
+    }
+
     @Test func reopeningBeforeAFolderIsChosenShowsTheWelcomeWindow() {
         let delegate = self.launch()
         defer { self.close(delegate) }

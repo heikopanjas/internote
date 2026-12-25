@@ -42,6 +42,9 @@ packages:
   KeyboardShortcuts:
     url: https://github.com/sindresorhus/KeyboardShortcuts
     exactVersion: 3.1.0
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.1
 
 targets:
   Internote:
@@ -53,6 +56,7 @@ targets:
       - package: Intertext
         product: Intertext
       - package: KeyboardShortcuts
+      - package: Sparkle
       - sdk: libsqlite3.tbd
     settings:
       base:
@@ -61,6 +65,8 @@ targets:
         CODE_SIGN_STYLE: Manual
         ENABLE_HARDENED_RUNTIME: YES
         GENERATE_INFOPLIST_FILE: YES
+        # Xcode merges the generated keys into this file, which holds the Sparkle keys that have no build setting.
+        INFOPLIST_FILE: Internote/Info.plist
         INFOPLIST_KEY_CFBundleDisplayName: Internote
         INFOPLIST_KEY_NSHumanReadableCopyright: Copyright © Heiko Panjas
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity

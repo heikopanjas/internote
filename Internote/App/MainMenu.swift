@@ -19,6 +19,7 @@ internal enum MainMenu {
         let menu = NSMenu(title: String(localized: "Internote"))
         menu.addItem(
             Self.item(String(localized: "About Internote"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), key: ""))
+        menu.addItem(Self.item(String(localized: "Check for Updates…"), action: #selector(AppMenuActions.checkForUpdates(_:)), key: "", target: actions))
         menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Settings…"), action: #selector(AppMenuActions.showSettings(_:)), key: ",", target: actions))
         menu.addItem(.separator())

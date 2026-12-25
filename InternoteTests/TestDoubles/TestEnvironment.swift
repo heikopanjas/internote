@@ -14,6 +14,7 @@ final class TestEnvironment {
     let recycler = RecyclerSpy()
     let urlOpener = URLOpenerSpy()
     let alerts = AlertSpy()
+    let updater = UpdaterSpy()
     var screens = ScreenLocatorStub(visibleFrame: NSRect(x: 0, y: 0, width: 1200, height: 900))
     /// 2026-12-20 15:27:00 in the current time zone.
     static let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 15, minute: 27)) ?? Date()
@@ -48,7 +49,7 @@ final class TestEnvironment {
         return AppEnvironment(
             preferences: self.preferences, application: self.application, menuHost: self.menuHost, terminator: self.terminator,
             folderChooser: self.panel.chooser, library: self.library, shortcuts: self.shortcuts.registry, screens: self.screens, recycler: self.recycler, urlOpener: self.urlOpener,
-            alerts: self.alerts, now: { Self.now }, makeID: { Self.noteID })
+            alerts: self.alerts, updater: self.updater, updatesEnabled: true, now: { Self.now }, makeID: { Self.noteID })
     }
 
     var notesFolder: NotesFolder {
@@ -63,8 +64,9 @@ final class TestEnvironment {
         return folder
     }
 
-    func makeGeneralSettings() -> GeneralSettingsViewController {
-        return GeneralSettingsViewController(notesFolder: self.notesFolder, chooser: self.panel.chooser, preferences: self.preferences)
+    func makeGeneralSettings(updatesEnabled: Bool = true) -> GeneralSettingsViewController {
+        return GeneralSettingsViewController(
+            notesFolder: self.notesFolder, chooser: self.panel.chooser, preferences: self.preferences, updater: self.updater, updatesEnabled: updatesEnabled)
     }
 
     func makeWelcomeWindow() -> WelcomeWindowController {
