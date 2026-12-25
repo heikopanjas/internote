@@ -44,7 +44,7 @@ def channel(branch):
         return "-develop", 5
     if branch.startswith("feature/"):
         slug = re.sub("[^a-z0-9-]+", "-", branch[8:].lower())[:80].strip("-")
-        return f"-feature.{slug or 'branch'}", 1
+        return f"-feature-{slug or 'branch'}", 1
     raise ValueError(f"Unsupported release branch: {branch}")
 
 
@@ -95,12 +95,13 @@ def publish(root, repo, branch, sha, run, version):
     suffix, keep = channel(branch)
     archive = package(root, version, run)
     body = notes(branch, sha, (root / "CHANGES.md").read_text(encoding="utf-8"))
-    tag = f"v{version}{suffix}.{run}" if keep else f"v{version}"
+    tag = f"v{version}{suffix}-{run}" if keep else f"v{version}"
     pages = json.loads(gh("api", f"repos/{repo}/releases?per_page=100", "--paginate", "--slurp"))
     releases = {release["tag_name"]: release for page in pages for release in page}
     previous = []
     if keep:
-        pattern = re.compile(rf"v{VERSION}{re.escape(suffix)}\.([0-9]+)")
+        # Up to 0.13.2 the parts of a tag were separated by dots, as in v0.13.2-develop.3.
+        pattern = re.compile(rf"v{VERSION}{suffix.replace('-feature-', '-feature[.-]')}[.-]([0-9]+)")
         for name, release in releases.items():
             match = pattern.fullmatch(name)
             if match and managed(release, branch, True):
@@ -121,7 +122,7 @@ def publish(root, repo, branch, sha, run, version):
         print(f"{tag} is already published for {sha}")
     else:
         flags = ["--prerelease", "--latest=false"] if keep else stable_flags(version, releases)
-        print(gh("release", "create", tag, "--repo", repo, "--target", sha, "--title", f"{APP} {tag[1:]}",
+        print(gh("release", "create", tag, "--repo", repo, "--target", sha, "--title", f"internote-{tag}",
                  "--notes", body, *flags, archive))
         if keep:
             previous.append((run, tag))

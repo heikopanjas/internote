@@ -75,6 +75,15 @@ class ReleaseTests(unittest.TestCase):
         self.assertIn("- a change", self.releases[0]["body"])
         self.assertNotIn("not notarized", self.releases[0]["body"])
 
+    def test_names_of_releases(self):
+        for branch in ["main", "develop", "feature/Cache/size"]:
+            self.publish(branch, 3, version="0.13.2")
+        self.assertEqual([(command[2], command[command.index("--title") + 1]) for command in self.commands], [
+            ("v0.13.2", "internote-v0.13.2"),
+            ("v0.13.2-develop-3", "internote-v0.13.2-develop-3"),
+            ("v0.13.2-feature-cache-size-3", "internote-v0.13.2-feature-cache-size-3"),
+        ])
+
     def test_a_version_is_not_published_twice(self):
         self.publish("main")
         with self.assertRaisesRegex(RuntimeError, "Bump VERSION"):
@@ -92,7 +101,7 @@ class ReleaseTests(unittest.TestCase):
             self.publish("main")
 
     def test_a_longer_tag_and_an_annotated_one(self):
-        self.tags["v1.1.0-develop.9"] = OTHER
+        self.tags["v1.1.0-develop-9"] = OTHER
         self.publish("main")
         self.tags["v1.1.0"] = "annotated"
         self.publish("main")
@@ -107,7 +116,7 @@ class ReleaseTests(unittest.TestCase):
         self.publish("feature/Cache/size")
         for run in [43, 44, 44, 40]:
             self.publish("feature/cache-size", run)
-        self.assertEqual(set(self.tags), {"v1.1.0-feature.cache-size.42", "v1.1.0-feature.cache-size.44"})
+        self.assertEqual(set(self.tags), {"v1.1.0-feature-cache-size-42", "v1.1.0-feature-cache-size-44"})
         self.assertIn("--latest=false", self.commands[0])
         self.assertIn("not notarized", self.releases[0]["body"])
 
@@ -116,11 +125,22 @@ class ReleaseTests(unittest.TestCase):
         self.publish("develop", 8, version="1.0.1")
         for run in [9, 10, 12, 13, 11]:
             self.publish("develop", run)
-        self.assertEqual(set(self.tags), {"v1.1.0"} | {f"v1.1.0-develop.{run}" for run in range(9, 14)})
+        self.assertEqual(set(self.tags), {"v1.1.0"} | {f"v1.1.0-develop-{run}" for run in range(9, 14)})
+
+    def test_prereleases_with_dots_in_their_tags_are_retired_too(self):
+        for branch, old, new in [("develop", "v1.0.0-develop.{}", "v1.1.0-develop-{}"), ("feature/a-b", "v1.0.0-feature.a-b.{}", "v1.1.0-feature-a-b-{}")]:
+            keep = release.channel(branch)[1]
+            for run in range(1, keep + 1):
+                self.tags[old.format(run)] = SHA
+                self.releases.append(dict(tag_name=old.format(run), prerelease=True, draft=False, body=release.notes(branch, SHA, ""), assets=[]))
+            self.publish(branch, 9)
+            self.assertNotIn(old.format(1), self.tags)
+            self.assertIn(new.format(9), self.tags)
+        self.assertEqual(len(self.tags), 6)
 
     def test_releases_of_others_survive(self):
         for run in [1, 2, 3]:
-            tag = f"v1.1.0-feature.test.{run}"
+            tag = f"v1.1.0-feature-test-{run}"
             self.tags[tag] = SHA
             self.releases.append(dict(tag_name=tag, prerelease=True, draft=False, body=release.notes("feature/test", SHA, ""), assets=[]))
         self.releases[0]["body"] = None
@@ -139,11 +159,11 @@ class ReleaseTests(unittest.TestCase):
 
         with self.assertRaises(subprocess.CalledProcessError):
             self.publish("feature/cache", 43, gh=fail)
-        self.assertEqual(self.tags, {"v1.1.0-feature.cache.42": SHA})
+        self.assertEqual(self.tags, {"v1.1.0-feature-cache-42": SHA})
 
     def test_a_moved_tag_is_not_deleted(self):
         self.publish("feature/cache")
-        self.tags["v1.1.0-feature.cache.42"] = OTHER
+        self.tags["v1.1.0-feature-cache-42"] = OTHER
         with self.assertRaisesRegex(RuntimeError, "changed tag"):
             self.publish("feature/cache", 43)
         self.assertEqual(len(self.tags), 2)
