@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-25 (v0.13.2, no checkbox bug on macos 26 13:25)
+
+- correction of 0.13.1: the checkboxes of open items never had a wrong size on macos 26. the test set the small size before the view loaded, which then took the size from system settings: small on the development mac, medium on the runner. with medium set for the test host, the test failed the same way on macos 15
+- the row sets the size of its checkbox as before 0.13.1, and the test sets the small size after the view loaded
+- build.sh --test lints first: it takes a second, while a mistake showed only after minutes of tests on a runner, and not at all when a test failed
+- version bump: 0.13.1 to 0.13.2 (patch - reverted change and test fix)
+
 ### 2026-12-25 (v0.13.1, checkbox size and tests on ci runners 13:10)
 
 - fixed: five tests failed in the first run on github, where the screen is small and not retina, the processor is slower, and macos is 26: windows now go where the screen has room, the tab's badge is drawn at 2x, and the time of a keystroke is the fastest of five, with the same limit of 16 ms

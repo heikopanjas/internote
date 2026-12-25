@@ -1,4 +1,4 @@
-# The same gate as before a commit: ./build.sh --test runs the tests, the String Catalog check, the linter, and the coverage gate.
+# The same gate as before a commit: ./build.sh --test runs the linter, the tests, the String Catalog check, and the coverage gate.
 name: Quality
 
 on:

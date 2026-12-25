@@ -291,7 +291,9 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
             case .note(_, let title, _):
                 view = SidebarEntryView(title: title, symbol: "doc.text", count: nil)
             case .todo(let todo):
-                view = SidebarTodoView(todo: todo, target: self, action: #selector(self.toggle(_:)))
+                let row = SidebarTodoView(todo: todo, target: self, action: #selector(self.toggle(_:)))
+                row.checkbox.controlSize = self.outlineView.effectiveRowSizeStyle == .small ? .small : .regular
+                view = row
         }
         view.textField?.font = self.rowFont
         return view

@@ -260,8 +260,9 @@ struct SidebarViewControllerTests {
         let sidebar = SidebarViewController()
         var toggled: [OpenTodo] = []
         sidebar.onToggle = { toggled.append($0) }
-        sidebar.outlineView.rowSizeStyle = .small
         sidebar.show(Self.content)
+        // Loading the view chooses the size from System Settings, which differs between Macs.
+        sidebar.outlineView.rowSizeStyle = .small
         sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.openTodos)"))
         let row = try #require(sidebar.outlineView.view(atColumn: 0, row: try self.row(sidebar, "todo:a.org:20"), makeIfNecessary: true) as? SidebarTodoView)
         let entry = sidebar.outlineView.view(atColumn: 0, row: try self.row(sidebar, "entry:\(NoteFilter.all)"), makeIfNecessary: true) as? NSTableCellView
@@ -270,7 +271,6 @@ struct SidebarViewControllerTests {
         #expect(row.textField?.font?.pointSize == sidebar.rowFont.pointSize)
         #expect(row.checkbox.title == "")
         #expect(row.checkbox.accessibilityLabel() == "Brot")
-        #expect(row.rowSizeStyle == .small)
         #expect(row.checkbox.controlSize == .small)
         let bread = row.checkbox
         #expect(bread.state == .mixed)

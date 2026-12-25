@@ -48,7 +48,7 @@ Apple Silicon (arm64) only.
 
 Modes:
     (default)     Debug build -> ${DEBUG_APP}
-    --test        Tests (ad-hoc signed), Swift lint, and the 100% line coverage gate
+    --test        Swift lint, tests (ad-hoc signed), and the 100% line coverage gate
     --release     Release archive and Developer ID export -> ${EXPORT_PATH}/${APP_NAME}.app,
                   packaged as ${RELEASE_ZIP}
 
@@ -160,6 +160,9 @@ build_debug() {
 }
 
 run_tests() {
+    # First, since it takes a second and the tests take minutes on a CI runner.
+    echo "==> Linting..."
+    xcrun swift-format lint --strict --recursive "${ROOT}/Internote" "${ROOT}/InternoteTests"
     echo "==> Testing the scripts..."
     "${ROOT}/Scripts/test-scripts.sh"
     if [ "$CLEAN" = true ]; then
@@ -180,8 +183,6 @@ run_tests() {
         test -quiet
     echo "==> Checking the String Catalog..."
     "${ROOT}/Scripts/sync-strings.sh" --check
-    echo "==> Linting..."
-    xcrun swift-format lint --strict --recursive "${ROOT}/Internote" "${ROOT}/InternoteTests"
     echo "==> Checking coverage..."
     "${ROOT}/Scripts/coverage-gate.sh" "$RESULT_BUNDLE"
     echo "==> Tests, lint, and coverage passed."
