@@ -4,6 +4,21 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-25 (v0.13.3, names and tags of releases 14:05)
+
+- releases on github are named internote-v0.13.3 and prereleases internote-v0.13.3-develop-5 or internote-v0.13.3-feature-name-5, instead of internote 0.13.3 and internote 0.13.3-develop.5, as the user asked
+- the tags of prereleases have hyphens too, v0.13.3-develop-5 instead of v0.13.3-develop.5, so a name is internote- and the tag; stable tags stay v0.13.3, which the update feed needs
+- the two releases already published keep their names and tags; the publisher still recognizes tags with dots and retires them in their turn
+- version bump: 0.13.2 to 0.13.3 (patch - release naming)
+
+### 2026-12-25 (v0.13.2, first stable release 13:50)
+
+- 0.13.2 is the first stable release: signed and notarized on github, with the sparkle feed online at https://heikopanjas.github.io/internote/appcast.xml; the signatures of the feed and the archive, the notarization, and the download were checked after publishing
+- main exists from now on and holds only releases, which come from develop through a pull request
+- the ruleset protect main was off for the one push that created the branch, since a pull request needs an existing one, and is active again unchanged
+- a real update from one version to the next is still to be tried with the next release
+- version bump: none, documentation only
+
 ### 2026-12-25 (v0.13.2, no checkbox bug on macos 26 13:25)
 
 - correction of 0.13.1: the checkboxes of open items never had a wrong size on macos 26. the test set the small size before the view loaded, which then took the size from system settings: small on the development mac, medium on the runner. with medium set for the test host, the test failed the same way on macos 15
