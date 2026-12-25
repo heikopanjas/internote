@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-25 (v0.13.2, first stable release 13:50)
+
+- 0.13.2 is the first stable release: signed and notarized on github, with the sparkle feed online at https://heikopanjas.github.io/internote/appcast.xml; the signatures of the feed and the archive, the notarization, and the download were checked after publishing
+- main exists from now on and holds only releases, which come from develop through a pull request
+- the ruleset protect main was off for the one push that created the branch, since a pull request needs an existing one, and is active again unchanged
+- a real update from one version to the next is still to be tried with the next release
+- version bump: none, documentation only
+
 ### 2026-12-25 (v0.13.2, no checkbox bug on macos 26 13:25)
 
 - correction of 0.13.1: the checkboxes of open items never had a wrong size on macos 26. the test set the small size before the view loaded, which then took the size from system settings: small on the development mac, medium on the runner. with medium set for the test host, the test failed the same way on macos 15
