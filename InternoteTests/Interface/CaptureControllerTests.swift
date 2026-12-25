@@ -12,11 +12,11 @@ struct CaptureControllerTests {
     }
 
     @Test func showOpensThePanelCenteredOnThePointersScreen() {
-        let controller = self.make()
+        let controller = self.make(screen: NSScreen.testFrame)
         defer { controller.panel.orderOut(nil) }
         controller.show()
         #expect(controller.panel.isVisible == true)
-        #expect(controller.panel.frame == NSRect(x: 40, y: 130, width: 1120, height: 640))
+        #expect(controller.panel.frame == CaptureController.frame(in: NSScreen.testFrame))
         #expect(controller.panel.firstResponder === controller.titleView.textView)
         #expect(controller.textView.textLayoutManager != nil)
     }
@@ -24,12 +24,14 @@ struct CaptureControllerTests {
     @Test func withoutAScreenThePanelKeepsItsFrame() {
         let controller = self.make(screen: nil)
         defer { controller.panel.orderOut(nil) }
-        let frame = controller.panel.frame
+        let frame = CaptureController.frame(in: NSScreen.testFrame)
+        controller.panel.setFrame(frame, display: false)
         controller.show()
         #expect(controller.panel.frame == frame)
     }
 
-    @Test func smallScreensShrinkThePanel() {
+    @Test func thePanelIsCenteredAndShrinksOnSmallScreens() {
+        #expect(CaptureController.frame(in: NSRect(x: 0, y: 0, width: 1200, height: 900)) == NSRect(x: 40, y: 130, width: 1120, height: 640))
         #expect(CaptureController.frame(in: NSRect(x: 10, y: 20, width: 400, height: 200)) == NSRect(x: 10, y: 20, width: 400, height: 200))
     }
 

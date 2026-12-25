@@ -36,6 +36,13 @@ internal final class SidebarTodoButton: NSButton {
 internal final class SidebarTodoView: NSTableCellView {
     internal let checkbox: SidebarTodoButton
 
+    /// The outline view sets this to its row size in effect. A size the checkbox got earlier doesn't last on macOS 26.
+    override internal var rowSizeStyle: NSTableView.RowSizeStyle {
+        didSet {
+            self.checkbox.controlSize = self.rowSizeStyle == .small ? .small : .regular
+        }
+    }
+
     internal init(todo: OpenTodo, target: AnyObject, action: Selector) {
         self.checkbox = SidebarTodoButton(todo: todo, target: target, action: action)
         super.init(frame: .zero)

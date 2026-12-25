@@ -283,7 +283,7 @@ struct MainWindowControllerTests {
         let controller = self.make()
         var frames: [String] = []
         controller.onFrameChange = { frames.append($0) }
-        controller.window.setFrame(NSRect(x: 10, y: 20, width: 800, height: 500), display: false)
+        controller.window.setFrame(NSRect(origin: NSScreen.testFrame.offsetBy(dx: 10, dy: 20).origin, size: NSSize(width: 800, height: 500)), display: false)
         let other = self.make()
         // Descriptors leave the toolbar out and add it back, so a round trip between main windows keeps the frame.
         other.restoreFrame(controller.window.frameDescriptor)

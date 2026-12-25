@@ -340,7 +340,13 @@ struct NoteTabBarViewTests {
         #expect(active.layer?.borderWidth == 0.5)
         let badge = NoteTabBadgeView()
         badge.frame = NSRect(origin: .zero, size: NoteTabBadgeView.size)
-        let rep = try #require(badge.bitmapImageRepForCachingDisplay(in: badge.bounds))
+        // At 2x like a Retina display, also where there is none: the rim is half a point wide.
+        let size = NoteTabBadgeView.size
+        let rep = try #require(
+            NSBitmapImageRep(
+                bitmapDataPlanes: nil, pixelsWide: Int(size.width * 2), pixelsHigh: Int(size.height * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)?.retagging(with: .sRGB))
+        rep.size = size
         badge.cacheDisplay(in: badge.bounds, to: rep)
         // The rim at the edge's middle, between Rex's #D0D0D0 and #DADADA, and the body inside it.
         var pixel = [Int](repeating: 0, count: 4)

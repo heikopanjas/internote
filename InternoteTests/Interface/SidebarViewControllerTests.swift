@@ -270,6 +270,7 @@ struct SidebarViewControllerTests {
         #expect(row.textField?.font?.pointSize == sidebar.rowFont.pointSize)
         #expect(row.checkbox.title == "")
         #expect(row.checkbox.accessibilityLabel() == "Brot")
+        #expect(row.rowSizeStyle == .small)
         #expect(row.checkbox.controlSize == .small)
         let bread = row.checkbox
         #expect(bread.state == .mixed)

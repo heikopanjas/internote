@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-25 (v0.13.1, checkbox size and tests on ci runners 13:10)
+
+- fixed: five tests failed in the first run on github, where the screen is small and not retina, the processor is slower, and macos is 26: windows now go where the screen has room, the tab's badge is drawn at 2x, and the time of a keystroke is the fastest of five, with the same limit of 16 ms
+- fixed: on macos 26 the checkboxes of open items were too large in a sidebar with small icons; their row now sets the size when it gets its own from the outline view. the first run on github showed this, and only the next one can confirm the fix
+- version bump: 0.13.0 to 0.13.1 (patch - bug fix and test fixes)
+
 ### 2026-12-25 (v0.13.0, sparkle updates 12:56)
 
 - automatic updates with sparkle 2.11.1, pinned with exactversion; newer than interdict's 2.10.1 because 2.11.1 fixes memory safety problems
