@@ -422,7 +422,7 @@ struct AppDelegateTests {
         let folder = try self.test.chooseNotesFolder()
         try Data(Self.note.utf8).write(to: folder.appending(path: "a.org"))
         let url = NoteFiles.canonical(folder).appending(path: "a.org")
-        RecoveryStore(directory: self.test.recovery.url).write(RecoveryRecord(document: url, baseDigest: "old", text: Self.note + "mine\n"))
+        await RecoveryStore.leave(RecoveryRecord(document: url, baseDigest: "old", text: Self.note + "mine\n"), in: self.test.recovery.url)
         let delegate = self.launch()
         await delegate.libraryTask?.value
         let editor = try #require(delegate.mainWindow.editor)
@@ -474,7 +474,7 @@ struct AppDelegateTests {
             view.setSelectedRange(NSRange(location: 0, length: 0))
             for character in view === editor.textView ? "@Home" : "#kauf" {
                 view.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
-                await picker.loadTask?.value
+                await picker.waitForNames()
             }
             #expect(picker.mention != nil)
             // Autosave doesn't take a word away while it is typed.
@@ -815,7 +815,7 @@ struct AppDelegateTests {
         let folder = try self.test.chooseNotesFolder()
         try Data(Self.note.utf8).write(to: folder.appending(path: "a.org"))
         let url = NoteFiles.canonical(folder).appending(path: "a.org")
-        RecoveryStore(directory: self.test.recovery.url).write(RecoveryRecord(document: url, baseDigest: RecoveryJournal.digest(of: Self.note), text: Self.note + "x"))
+        await RecoveryStore.leave(RecoveryRecord(document: url, baseDigest: RecoveryJournal.digest(of: Self.note), text: Self.note + "x"), in: self.test.recovery.url)
         let path = folder.path(percentEncoded: false)
         try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: path)
         let delegate = self.launch()

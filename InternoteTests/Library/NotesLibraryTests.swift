@@ -1024,7 +1024,7 @@ struct NotesLibraryTests {
 
     @Test func aNoteWithoutAFileIsWrittenFromItsRecord() async throws {
         let url = self.notes.url("new.org")
-        RecoveryStore(directory: self.recovery.url).write(RecoveryRecord(document: url, baseDigest: nil, text: Self.withID))
+        await RecoveryStore.leave(RecoveryRecord(document: url, baseDigest: nil, text: Self.withID), in: self.recovery.url)
         let library = await self.relaunch()
         #expect(try self.notes.read("new.org") == Self.withID)
         #expect(library.openNotes.isEmpty == true)
@@ -1116,7 +1116,7 @@ struct NotesLibraryTests {
 
     @Test func recordsOfAnotherFolderAreLeftAlone() async throws {
         let elsewhere = URL(filePath: "/tmp/elsewhere/a.org")
-        RecoveryStore(directory: self.recovery.url).write(RecoveryRecord(document: elsewhere, baseDigest: nil, text: "x"))
+        await RecoveryStore.leave(RecoveryRecord(document: elsewhere, baseDigest: nil, text: "x"), in: self.recovery.url)
         let library = await self.relaunch()
         #expect(library.openNotes.isEmpty == true)
         #expect(self.recordExists(for: elsewhere) == true)

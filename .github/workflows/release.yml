@@ -1,0 +1,39 @@
+# Publishes the app that build.yml tested and built, without building or running it again.
+name: Release
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish Release
+    if: >-
+      github.event_name == 'push' && !github.event.deleted && github.ref_type == 'branch' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/heads/feature/'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-${{ github.ref }}
+      queue: max
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Download App
+        uses: actions/download-artifact@v8
+        with:
+          name: package
+          path: package
+
+      - name: Publish And Retire Older Prereleases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py

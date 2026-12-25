@@ -152,7 +152,7 @@ Carried over from Interdict:
 - `.swift-format`, `.editorconfig`, `VERSION`, `UPDATES.md`, and `AGENTS.md` plus `CLAUDE.md` managed by slopctl
 - `main.swift` plus an AppKit `AppDelegate` and a code-built `MainMenu`, no storyboards
 - Preferences in `UserDefaults` behind a `Preferences` type; `KeyboardShortcuts` persists the hotkey
-- Swift Testing in a unit-test bundle hosted by the app; a CI workflow like Interdict’s follows later, once there is something to present
+- Swift Testing in a unit-test bundle hosted by the app; CI on GitHub Actions since 0.12.12 (see `AGENTS.md`)
 
 Dependencies, in `project.yml`:
 

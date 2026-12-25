@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-25 (v0.12.12, ci on github actions 12:55)
+
+- build.yml tests every push and pull request to main, develop, and feature branches with ./build.sh --test; a push also builds the signed app and publishes it: a notarized release from main, a prerelease from develop (the newest five stay) and from feature branches (the newest one)
+- signing, workflow structure, and publisher come from interdict and the-pool; unlike interdict's, pull requests never see the signing secrets, and the app is built by build.sh --release instead of steps of its own
+- the app is built with the intertext commit that was tested, since the package is followed on a branch, and the release notes name it
+- build.sh takes the build number and the notarization keychain from the environment, packages the release as internote-x.y.z.zip, and prints apple's log when notarization is refused
+- fixed: the check of the string catalog depended on the build location in the user's xcode preferences and would have failed on every other mac
+- fixed: two tests failed now and then when the window of another test became key while they waited for the list of names
+- fixed: four tests started a library without waiting for the recovery record it should find, so one of them failed now and then
+- version bump: 0.12.11 to 0.12.12 (patch - build changes and test fixes)
+
 ### 2026-12-24 (v0.12.11, gaps found by a second review 18:48)
 
 - fixed: saving a note that is a symbolic link whose file is gone tried again without end, so its tab, quitting, and the next launch hung; this was new in 0.12.0

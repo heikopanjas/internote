@@ -1,0 +1,141 @@
+"""Publishes the tested app as a GitHub release and retires only this branch's older prereleases."""
+
+import json
+import os
+import plistlib
+import re
+import subprocess
+import zipfile
+from pathlib import Path
+from urllib.parse import quote
+
+
+APP = "Internote"
+VERSION = r"[0-9]+\.[0-9]+\.[0-9]+"
+# GitHub refuses release notes over 125,000 characters.
+NOTES_LIMIT = 100_000
+
+
+def gh(*args):
+    return subprocess.check_output(["gh", *args], text=True)
+
+
+def package(root, version, run):
+    """The one zip in `root`, once the app in it is the version and the build that was tested."""
+    if not re.fullmatch(VERSION, version):
+        raise ValueError(f"VERSION must contain a semantic version like 1.2.3, not {version!r}")
+    files = sorted(path.name for path in root.glob("*.zip"))
+    if files != [f"{APP}-{version}.zip"]:
+        raise ValueError(f"Expected only {APP}-{version}.zip, found {files}")
+    archive = root / files[0]
+    with zipfile.ZipFile(archive) as content:
+        info = plistlib.loads(content.read(f"{APP}.app/Contents/Info.plist"))
+    found = (info["CFBundleShortVersionString"], info["CFBundleVersion"])
+    if found != (version, str(run)):
+        raise ValueError(f"Expected version {version} build {run} in {archive.name}, found {found}")
+    return str(archive)
+
+
+def channel(branch):
+    """The tag suffix of a branch and how many of its releases to keep; 0 keeps all."""
+    if branch == "main":
+        return "", 0
+    if branch == "develop":
+        return "-develop", 5
+    if branch.startswith("feature/"):
+        slug = re.sub("[^a-z0-9-]+", "-", branch[8:].lower())[:80].strip("-")
+        return f"-feature.{slug or 'branch'}", 1
+    raise ValueError(f"Unsupported release branch: {branch}")
+
+
+def marker(branch):
+    # Two branch names can have the same slug, so the notes name the branch itself.
+    return f"<!-- internote branch={quote(branch, safe='')} -->"
+
+
+def notes(branch, sha, changes):
+    hint = "" if branch == "main" else (
+        "\nThis test build is signed but not notarized: macOS opens it only after you allow it in "
+        "System Settings > Privacy & Security.\n")
+    text = f"""{marker(branch)}
+Built from `{branch.replace('`', '%60')}` at `{sha}`. Needs macOS 15 or later on Apple Silicon.
+{hint}
+{changes.strip()}
+"""
+    return text if len(text) <= NOTES_LIMIT else text[:NOTES_LIMIT].rsplit("\n", 1)[0] + "\n- and more\n"
+
+
+def tag_commit(repo, tag):
+    refs = json.loads(gh("api", f"repos/{repo}/git/matching-refs/tags/{tag}"))
+    target = next((ref["object"] for ref in refs if ref["ref"] == f"refs/tags/{tag}"), None)
+    while target and target["type"] == "tag":
+        target = json.loads(gh("api", f"repos/{repo}/git/tags/{target['sha']}"))["object"]
+    return target["sha"] if target else None
+
+
+def number(version):
+    return tuple(map(int, version.split(".")))
+
+
+def stable_flags(version, releases):
+    """Latest stays on the highest version, also when an older build finishes last."""
+    for name, release in releases.items():
+        if not release["draft"] and not release["prerelease"] and re.fullmatch(rf"v{VERSION}", name):
+            if number(name[1:]) > number(version):
+                return ["--latest=false"]
+    return ["--latest"]
+
+
+def managed(release, branch, prerelease):
+    return (not release["draft"] and release["prerelease"] == prerelease
+            and (release["body"] or "").startswith(marker(branch)))
+
+
+def publish(root, repo, branch, sha, run, version):
+    suffix, keep = channel(branch)
+    archive = package(root, version, run)
+    body = notes(branch, sha, (root / "CHANGES.md").read_text(encoding="utf-8"))
+    tag = f"v{version}{suffix}.{run}" if keep else f"v{version}"
+    pages = json.loads(gh("api", f"repos/{repo}/releases?per_page=100", "--paginate", "--slurp"))
+    releases = {release["tag_name"]: release for page in pages for release in page}
+    previous = []
+    if keep:
+        pattern = re.compile(rf"v{VERSION}{re.escape(suffix)}\.([0-9]+)")
+        for name, release in releases.items():
+            match = pattern.fullmatch(name)
+            if match and managed(release, branch, True):
+                previous.append((int(match[1]), name))
+        previous.sort(reverse=True)
+        # A slow build or a rerun must never displace a newer one.
+        if len(previous) >= keep and previous[keep - 1][0] > run:
+            print(f"Skipping {tag}: {keep} newer releases of this branch exist")
+            return
+
+    existing = tag_commit(repo, tag)
+    if existing or tag in releases:
+        current = releases.get(tag)
+        if existing != sha or not current or not managed(current, branch, bool(keep)):
+            raise RuntimeError(f"Refusing to overwrite {tag}. Bump VERSION or check the release.")
+        if [asset["name"] for asset in current["assets"]] != [Path(archive).name]:
+            raise RuntimeError(f"{tag} exists without its app. Check the release.")
+        print(f"{tag} is already published for {sha}")
+    else:
+        flags = ["--prerelease", "--latest=false"] if keep else stable_flags(version, releases)
+        print(gh("release", "create", tag, "--repo", repo, "--target", sha, "--title", f"{APP} {tag[1:]}",
+                 "--notes", body, *flags, archive))
+        if keep:
+            previous.append((run, tag))
+            previous.sort(reverse=True)
+
+    # Only after publishing worked. The tag is checked again in case it moved.
+    for _, old in previous[keep:]:
+        commit = tag_commit(repo, old)
+        if not commit or f" at `{commit}`." not in releases[old]["body"]:
+            raise RuntimeError(f"Refusing to delete the missing or changed tag {old}")
+        print(f"Retiring {old}")
+        gh("release", "delete", old, "--repo", repo, "--yes", "--cleanup-tag")
+
+
+if __name__ == "__main__":
+    publish(Path("package"), os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF_NAME"],
+            os.environ["GITHUB_SHA"], int(os.environ["GITHUB_RUN_NUMBER"]), Path("VERSION").read_text().strip())

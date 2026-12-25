@@ -1,6 +1,6 @@
 # Project Instructions for AI Coding Agents
 
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 <!-- {preamble} -->
 
@@ -44,6 +44,7 @@ The full plan, with the note file format, the Intertext changes (Part A, phases 
 - **Document Engine:** Intertext, product `Intertext`, used through `LiveWorkspace` (`IntertextHost`). Branch `develop` until Intertext tags a release
 - **Storage:** one `.org` file per note in a user-chosen notes folder; a derived SQLite index (system `libsqlite3.tbd`, FTS5) behind a small Swift wrapper, no GRDB
 - **Dependencies:** [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) exact 3.1.0 for the global capture hotkey and its recorder, as in Interdict
+- **CI:** GitHub Actions on `macos-26` runners
 - **Project Generation:** XcodeGen, with `project.yml` as the source of truth, set up like Interdict's
 - **Build Tools:** Xcode, `xcodebuild`, and `build.sh`
 - **Package Manager:** Swift Package Manager, declared through XcodeGen
@@ -137,7 +138,6 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 - Build with XcodeGen. Change targets, schemes, packages, and build settings in `project.yml` only, never in Xcode or in `Internote.xcodeproj`, which is generated output and stays out of Git. Run `xcodegen generate` after every change to `project.yml`, to `VERSION`, or to the source file layout. `build.sh` (and later the CI workflows) regenerates the project before every `xcodebuild` call
 - All build output goes to `.build/`, as in Interdict
 - Intertext is a package dependency on branch `develop`. `Internote.xcodeproj` and its `Package.resolved` are generated and ignored, so the commit is not pinned in Git; to pick up a newer Intertext commit, delete `.build/SourcePackages` and the project's `Package.resolved`, then resolve again. Intertext must compile under Xcode's build system, not only `swift build` (fixed in Intertext 0.16.1)
-- No CI workflow yet: it is postponed until there is something to present. Until then `./build.sh --test` is the only gate
 - `.gitignore` excludes `.build/`, the generated `Internote.xcodeproj/`, `.DS_Store`, `.claude/settings.local.json`, and `*.provisionprofile`
 - Source folders live under `Internote/` (tests under `InternoteTests/`, mirroring it): `App/`, `Library/`, `Store/`, `Model/`, `Interface/Main/`, `Interface/Capture/`, `Interface/Settings/`, `Editor/`, `Text/`, `Services/`, as listed in the plan, plus `Interface/Welcome/` for the first-start window, `Interface/Header/` for the title above a note's text, `Interface/Mentions/` for the context and tag picker, `System/` for the thin protocol adapters over system APIs (as in Interdict), and `Resources/` for the String Catalog and the asset catalog
 - First start: `AppDelegate` resolves the notes folder (`NotesFolder.resolve()`) before opening any window. `.notChosen` and `.missing` show only `WelcomeWindowController`, which cannot be closed and offers Choose Notes Folder… and Quit; `.missing` explains that the folder can no longer be found. Until a folder is chosen, `AppDelegate.validateMenuItem` disables every menu item it targets (New Note, Find…, Notes, Settings…), and a Dock click brings the welcome window back
@@ -203,7 +203,13 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 
 - `build.sh` is Interdict's, adapted: Debug by default, `--test` for the ad-hoc signed tests plus lint and the coverage gate (`Scripts/coverage-gate.sh`), `--release` to archive and export with Developer ID signing through `exportOptions.plist`, and `--notarize` with the `Panjas-Notarize` keychain profile. `--test` first runs `Scripts/test-scripts.sh`, which checks the exit status of both scripts: an unknown option and a coverage report without usable counts exit with 2. It fails with instructions when the "Internote macOS" profile for `8J2G689FCZ.com.panjas.internote` is not installed
 - Test builds go to `.build/TestProducts`, so the ad-hoc signed test host never replaces the signed Debug app at `.build/Products/Debug`
+- CI (decided 2026-12-25): `build.yml` runs on pushes and pull requests to `main`, `develop`, and `feature/**`. It calls `quality.yml`, which runs `./build.sh --test`; then, on pushes only, builds the signed app with `./build.sh --release`, and calls `release.yml`, which publishes that zip without building again. Signing secrets are only in the `app` job, so pull requests never see them. Put build logic into `build.sh`, not into the workflows, so it runs the same way on a Mac
+- `quality.yml` hands its `Package.resolved` to the `app` job, because Intertext is followed on a branch: the released app has the Intertext commit that was tested, and the release notes name it
+- The build number (`CFBundleVersion`, `BUILD_NUMBER` for `build.sh`) is the run number of `build.yml`, which grows across branches. Never rename `build.yml`, which would start it again at 1. Local builds have 1
+- Releases (`.github/scripts/release.py`, adapted from the-pool, tested offline by `test_release.py` in `./build.sh --test`): `main` publishes `vX.Y.Z`, notarized; `develop` publishes the prerelease `vX.Y.Z-develop.N` and keeps five; `feature/**` publishes `vX.Y.Z-feature.<slug>.N` and keeps one. Prereleases are signed but not notarized. A version is published once, so every push to `main` needs a new `VERSION`
+- Secrets of the repository: `APPLE_CERTIFICATE_P12_BASE64`, `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPSTORE_CONNECT_KEY_ID`, `APPSTORE_CONNECT_ISSUER_ID`, and `APPSTORE_CONNECT_KEY_P8_BASE64` (all from `gh-notary-secrets.sh`), and `MACOS_PROVISIONING_PROFILE_BASE64` (from `gh-profile-secret.sh`)
 - No entitlements file and no `Info.plist` file: Xcode generates the Info.plist from `INFOPLIST_KEY_*` settings in `project.yml`
+- `build.sh` passes `OBJROOT` and `SYMROOT` for Debug and test builds, since without them the user's Xcode preferences decide where the build goes. An archive must not get `OBJROOT`, or linking the packages fails
 - The app icon is Interdict's on another background (decided 2026-12-24): a light blue (#BEDCF2) instead of an eggshell white rounded square with the same black calligraphic capital I in Apple Chancery, placed by the letter's outline. `Scripts/make-icon.swift`, adapted from Interdict's, renders every `AppIcon` size into `Internote/Resources/Assets.xcassets`; change the artwork there and rerun it (usage in its header), never edit the PNGs by hand
 - The provisioning profile must contain the Developer ID Application certificate that is in the login keychain (SHA-1 `F055D7EF…`, valid until 2030-08-30), the same one as Interdict's profile
 
@@ -214,7 +220,7 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 - Maintain conventional commit message standards
 - Keep change history transparent through commit messages
 - Never log note contents, titles, or search terms
-- The provisioning profile "Internote macOS" (UUID `9d8ac1e6-9a07-447f-acb7-8687bc5e3ca5`, App ID `8J2G689FCZ.com.panjas.internote`, allows keychain group `8J2G689FCZ.*`, expires 2044-12-15) is never committed; `.gitignore` excludes `*.provisionprofile`. Locally it is installed in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` as `9d8ac1e6-9a07-447f-acb7-8687bc5e3ca5.provisionprofile`. CI will install it from a secret, as in Interdict, once CI exists
+- The provisioning profile "Internote macOS" (UUID `9d8ac1e6-9a07-447f-acb7-8687bc5e3ca5`, App ID `8J2G689FCZ.com.panjas.internote`, allows keychain group `8J2G689FCZ.*`, expires 2044-12-15) is never committed; `.gitignore` excludes `*.provisionprofile`. Locally it is installed in `~/Library/Developer/Xcode/UserData/Provisioning Profiles/` as `9d8ac1e6-9a07-447f-acb7-8687bc5e3ca5.provisionprofile`. CI installs it from a secret
 - Recovery records live in `~/Library/Application Support/com.panjas.internote/Recovery/` and are deleted after a save
 
 ### Testing
@@ -227,6 +233,7 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 - Testing framework: Swift Testing. Load the `swift-testing-pro` skill before writing tests
 - Test doubles live in `InternoteTests/TestDoubles/`; `TestEnvironment` builds an `AppEnvironment` from them and a `TemporaryFolder` for real bookmark and file tests. Production code has no test-only branches apart from the test-host check in `main.swift`
 - Library tests use real temporary folders and real FSEvents with `LibraryConfiguration.testing(...)` (50 ms latency, 20 ms record interval, 60 s autosave unless a test shortens it) and poll with `waitUntil`. Tests that start a library shut it down at the end
+- A test that waits while a list of names is open uses `MentionPicker.waitForNames()`: tests run at the same time in one app, and the window of another one can become key during the wait, which closes the list
 - Tests never send mouse events to text views: `NSTextView.mouseDown` runs a tracking loop that waits for a mouse-up and spins forever in the test host. Key events are fine: `EditorKeyEventTests` sends real `keyDown` events to the editor in a window
 - A window created in code releases itself when closed (`isReleasedWhenClosed` defaults to `true`), and closing it in a test over-releases it and crashes the test host. Tests set `isReleasedWhenClosed = false` and only order windows out
 - Never mix `xcodebuild` runs with different build settings on `.build/TestProducts`: a quick compile without `CODE_SIGN_STYLE=Manual` rebuilt the app but not the test bundle, which then read a changed struct with its old layout and crashed in `AppDelegate.init`. Build tests only through `./build.sh --test` (or the same settings); after a mixed run, delete `.build/Intermediates/Internote.build` and `.build/TestProducts`

@@ -294,14 +294,14 @@ struct CaptureControllerTests {
             }
         }
         type("Milch @")
-        await controller.mentionPicker.loadTask?.value
+        await controller.mentionPicker.waitForNames()
         #expect(controller.mentionPicker.panel.isShown == true)
         // Escape closes the list first, then the panel.
         #expect(controller.textView(textView, doCommandBy: #selector(NSResponder.cancelOperation(_:))) == true)
         #expect(controller.mentionPicker.panel.isShown == false)
         #expect(controller.panel.isVisible == true)
         type("anna @")
-        await controller.mentionPicker.loadTask?.value
+        await controller.mentionPicker.waitForNames()
         undoManager.beginUndoGrouping()
         textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         undoManager.endUndoGrouping()
