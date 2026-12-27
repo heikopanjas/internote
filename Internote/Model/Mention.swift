@@ -128,7 +128,7 @@ internal struct Mention: Hashable, Sendable {
         return character.map { $0.isWhitespace == true || Self.openers.contains($0) == true } ?? true
     }
 
-    private static func isNameCharacter(_ character: Character) -> Bool {
+    internal static func isNameCharacter(_ character: Character) -> Bool {
         return character.isLetter == true || character.isNumber == true || character == "-" || character == "_"
     }
 }

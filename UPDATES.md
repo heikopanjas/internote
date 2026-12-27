@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.20.1, query language 19:01)
+
+- the language of structured queries is there, without an interface yet: contexts with @, tags with #, words, text in quotes, and, or, not, and parentheses
+- operators are in capitals, so and, or, and not in lowercase are ordinary words; a word finds everything that starts with it, as in the sidebar
+- errors say what is missing and where, and whether the query is wrong or only unfinished, so the popup won't complain in the middle of typing
+- sixth step of the features implementation plan
+- version bump: 0.20.0 to 0.20.1 (patch - nothing to use yet)
+
 ### 2026-12-27 (v0.20.0, formats from the keyboard 18:50)
 
 - a format menu turns bold, italic, underline, strikethrough, and code on and off for the selection, the word at the caret, or what is typed next, with command b, i, and u, and shift command x and c; code is shift command c instead of command e, as the user chose

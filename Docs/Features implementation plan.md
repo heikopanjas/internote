@@ -14,7 +14,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 4 | ⇧⌘B for the sidebar | §3 | Done, 0.20.0 |
 | 5 | Bold, italic, and more from the keyboard | §2 | Done, 0.20.0 |
 | **C** | **Structured query** | | |
-| 6 | Query language | §5 | Open |
+| 6 | Query language | §5 | Done, 0.20.1 |
 | 7 | Queries on the index | §5 | Open |
 | 8 | Query popup, ⇧⌘F | §3, §5 | Open |
 | **D** | **Folding and structuring** | | |
@@ -125,10 +125,11 @@ A wrapped line starts under the bullet, and nested lists move in by only two nar
 
 `@Home AND (#shopping OR milk) NOT "oat milk"`
 
-- [ ] `Query` in `Model/`: a tree of context, tag, word, phrase, AND, OR, and NOT
-- [ ] Parser: operators in capitals, words side by side mean AND, NOT binds before AND before OR, parentheses group
-- [ ] Names compare by `Mention.key(_:)`, so umlauts and hyphens work as in the sidebar
-- [ ] Errors say what is wrong and where, such as a missing parenthesis; an unfinished query is no error while it is typed
+- [x] `Query` in `Model/`: a tree of context, tag, word, phrase, AND, OR, and NOT
+- [x] Parser: operators in capitals, words side by side mean AND, NOT binds before AND before OR, parentheses group
+- [x] Names compare by `Mention.key(_:)`, so umlauts and hyphens work as in the sidebar
+- [x] A word finds every word that starts with it, as in the sidebar; text in quotes, German ones too, must match exactly
+- [x] Errors say what is wrong and where, such as a missing parenthesis; an unfinished query is no error while it is typed
 
 **Done when** tests cover precedence, nesting, quotes, operators as ordinary lowercase words, and every error.
 
@@ -136,7 +137,7 @@ A wrapped line starts under the bullet, and nested lists move in by only two nar
 
 FTS5 has these operators for words, but contexts and tags are in tables of their own. So each part becomes its own condition, combined in SQL.
 
-- [ ] Contexts and tags as in `NoteFilter+SQL`; words and phrases as `n.rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)`, all values bound
+- [ ] Contexts and tags as in `NoteFilter+SQL`; words, with a `*` for their beginning, and phrases as `n.rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)`, all values bound
 - [ ] `NoteIndexStore.notes(matching: Query)` with the Trash left out, the most relevant first when there are words, else the newest
 - [ ] A snippet with the match marked, as in search
 

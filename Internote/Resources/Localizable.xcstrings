@@ -16,6 +16,9 @@
     "0 means no limit. The same height in both is an exact one." : {
 
     },
+    "A name is missing after this sign." : {
+
+    },
     "AI Queries" : {
 
     },
@@ -450,6 +453,9 @@
     "Something else is in the place of its file." : {
 
     },
+    "Something to search for is missing here." : {
+
+    },
     "Source" : {
 
     },
@@ -492,6 +498,9 @@
     "Text Size:" : {
 
     },
+    "The closing quotation mark is missing." : {
+
+    },
     "The file isn't UTF-8 text." : {
 
     },
@@ -501,10 +510,19 @@
     "The unsaved text can't be kept elsewhere either and will be lost." : {
 
     },
+    "There are too many parentheses inside each other." : {
+
+    },
     "This note changed on disk while you were editing it." : {
 
     },
     "This note was saved without the latest changes." : {
+
+    },
+    "This parenthesis is never closed." : {
+
+    },
+    "This parenthesis was never opened." : {
 
     },
     "Tight" : {
