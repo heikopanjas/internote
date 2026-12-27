@@ -549,8 +549,9 @@ struct NoteEditorControllerTests {
         try await self.open(source)
         self.editor.textView.setSelectedRange(NSRange(location: self.shown.utf16.count / 2, length: 0))
         self.type("a")
-        // The fastest of a few, since other tests and programs run at the same time.
-        let durations = (0 ..< 5).map { _ in ContinuousClock().measure { self.type("b") } }
-        #expect(try #require(durations.min()) < .milliseconds(16))
+        // The fastest of many, since other tests and programs run at the same time, on a CI runner for longer than a few keystrokes take.
+        let durations = (0 ..< 50).map { _ in ContinuousClock().measure { self.type("b") } }
+        let fastest = try #require(durations.min())
+        #expect(fastest < .milliseconds(16))
     }
 }

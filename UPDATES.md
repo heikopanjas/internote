@@ -4,6 +4,11 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.26.2, steady timing of keystrokes 23:45)
+
+- the test for the time of a keystroke takes the fastest of 50 instead of five: on a github runner other tests slowed down all five once; the limit stays 16 ms, and typing takes 7.3 ms here, about as long as in 0.13.3 with 7
+- version bump: 0.26.1 to 0.26.2 (patch - test only)
+
 ### 2026-12-27 (v0.26.1, fast queries on macos 26 23:10)
 
 - structured queries took seconds with a few thousand notes on macos 26: its newer sqlite merges the ranking into the main statement and searches the whole index again for every note; the ranking is now a materialized common table expression, which is as fast in both versions
