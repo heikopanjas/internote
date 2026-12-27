@@ -61,6 +61,7 @@ internal enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Find…"), action: #selector(AppMenuActions.find(_:)), key: "f", target: actions))
         menu.addItem(Self.item(String(localized: "Structured Query…"), action: #selector(AppMenuActions.queryNotes(_:)), key: "f", modifiers: [.command, .shift], target: actions))
+        menu.addItem(Self.item(String(localized: "AI Query…"), action: #selector(AppMenuActions.queryAI(_:)), key: "i", modifiers: [.command, .shift], target: actions))
         return menu
     }
 

@@ -29,7 +29,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | **F** | **AI query** | | |
 | 16 | Request and streamed answer | §6 | Done, 0.25.1; a real answer to be checked in step 18 |
 | 17 | What is sent along | §6 | Done, 0.25.2; the popup that shows it is step 18 |
-| 18 | AI popup, ⇧⌘I | §3, §6 | Open |
+| 18 | AI popup, ⇧⌘I | §3, §6 | Done, 0.26.0; a real answer to be checked by the maintainer |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -56,7 +56,7 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 4 | 10 | Does changing a heading's level take its subtree along? | Decided: yes |
 | 5 | 12 | Are folded headings remembered? | Decided: while the note is open in its tab. Never in the file |
 | 6 | 13 | Does "shared key chain" mean only synced through iCloud, or also shared with Interdict? | Decided: synced only, with keys of Internote's own |
-| 7 | 18 | What can be done with an answer? | Read it, copy it, insert it at the caret, or save it as a new note |
+| 7 | 18 | What can be done with an answer? | Decided: read it, copy it, insert it at the caret, or save it as a new note |
 
 ---
 
@@ -260,16 +260,16 @@ Checked on 2026-12-27 against both real services with a fake key: both answered 
 - [x] The selection, or else the current note with its unsaved edits
 - [x] The notes of attached contexts and tags, without the Trash
 - [x] A limit by size, with the newest notes first; the popup can say how many notes go along and what was left out
-- [ ] Nothing is sent before the user sees that list (step 18)
+- [x] Nothing is sent before the user sees that list (step 18)
 
 **Done when** tests show exactly what a request contains for each kind of attachment.
 
 ### Step 18: AI popup, ⇧⌘I
 
-- [ ] The popup of step 8 with a message field and the attachments as chips that can be removed
-- [ ] Opens with ⇧⌘I, the title bar's `sparkles.rectangle.stack` button, and a menu item; without a key it leads to the AI tab
-- [ ] The answer appears as it arrives, styled like a note
-- [ ] The actions of decision 7; inserting is one step to undo
+- [x] The popup of step 8 with a message field and the attachments as chips that can be removed
+- [x] Opens with ⇧⌘I, the title bar's `sparkles.rectangle.stack` button, and a menu item; without a key it leads to the AI tab
+- [x] The answer appears as it arrives, styled like a note
+- [x] The actions of decision 7; inserting is one step to undo
 
 **Done when** a question about a selection can be asked, answered, and the answer saved as a note without the mouse.
 

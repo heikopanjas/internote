@@ -377,6 +377,26 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         storage.endEditing()
     }
 
+    /// Changes much of the text or its look while the first line on the screen stays where it is. `place` says where a location is after the
+    /// change.
+    ///
+    /// TextKit 2 only estimates the height of what it hasn't laid out. Styling the whole text throws all of its layout away, and with the
+    /// estimate the view gets lower, often by thousands of points, which would scroll it up, in a short note to its top.
+    internal func keepingScrollPosition(place: (Int) -> Int, during change: () -> Void) -> Void {
+        let start = self.visibleRect.minY
+        let point = NSPoint(x: 0, y: start - self.textContainerOrigin.y)
+        guard start > 0, let manager = self.textLayoutManager, let first = manager.textLayoutFragment(for: point) else {
+            change()
+            return
+        }
+        let line = manager.offset(from: manager.documentRange.location, to: first.rangeInElement.location)
+        let offset = start - first.layoutFragmentFrame.minY
+        change()
+        manager.ensureLayout(for: manager.documentRange)
+        self.sizeToFit()
+        self.scroll(NSPoint(x: self.visibleRect.minX, y: self.top(ofLineAt: place(line)) + offset))
+    }
+
     private func top(ofLineAt location: Int) -> CGFloat {
         var top: CGFloat = 0
         if let manager = self.textLayoutManager, let place = manager.location(manager.documentRange.location, offsetBy: location),

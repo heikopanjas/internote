@@ -164,6 +164,70 @@ struct NoteEditorControllerTests {
         #expect(self.session(url) == Self.header + "- [ ] Milch\n")
     }
 
+    /// AppKit leaves the caret where it was when a link is clicked: at the top of a note just opened.
+    @Test func clickingACheckboxBringsTheCaretToItsItem() async throws {
+        try await self.open(Self.header + "* Liste [0/3]\n- [ ] Milch\n- [ ] Brot\n- [ ]")
+        let view = self.editor.textView
+        #expect(view.selectedRange().location == 2)
+        for (item, ticked) in [("[ ] Brot", "[1/3]"), ("[ ] Milch", "[2/3]")] {
+            let box = (self.shown as NSString).range(of: item).location
+            #expect(self.editor.textView(view, clickedOnLink: NoteStyler.checkboxLink, at: box) == true)
+            #expect(view.selectedRange() == NSRange(location: box + 4, length: 0))
+            #expect(await waitUntil { self.shown.contains(ticked) })
+            #expect(view.selectedRange() == NSRange(location: box + 4, length: 0))
+        }
+        let last = (self.shown as NSString).length
+        #expect(self.editor.textView(view, clickedOnLink: NoteStyler.checkboxLink, at: last - 3) == true)
+        #expect(view.selectedRange() == NSRange(location: last, length: 0))
+        #expect(await waitUntil { self.shown.contains("[3/3]") })
+        #expect(view.selectedRange() == NSRange(location: last, length: 0))
+    }
+
+    /// Restyling the note throws its layout away, and TextKit 2 estimates it lower than it is, which would scroll it up.
+    @Test func clickingACheckboxKeepsTheScrollPosition() async throws {
+        let chapters = (0 ..< 40).map { "** Kapitel \($0) [/]\n- Punkt /eins/ *zwei*\n- [ ] Offen \($0)\n  - [[https://example.com/\($0)][Link]]\n\n" }
+        try await self.open(Self.header + chapters.joined())
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 800, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = self.editor.view
+        window.orderFront(nil)
+        defer { window.close() }
+        window.displayIfNeeded()
+        let view = self.editor.textView
+        let manager = try #require(view.textLayoutManager)
+        /// The first line on the screen, and how much of it is above the edge.
+        func top() throws -> [Int] {
+            window.displayIfNeeded()
+            let fragment = try #require(manager.textLayoutFragment(for: NSPoint(x: 0, y: view.visibleRect.minY - view.textContainerOrigin.y)))
+            let line = manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location)
+            return [(self.shown as NSString).substring(to: line).components(separatedBy: "\n").count, Int(view.visibleRect.minY - fragment.layoutFragmentFrame.minY)]
+        }
+        // As far down as the note goes, a page at a time.
+        for _ in 0 ..< 40 {
+            view.scroll(NSPoint(x: 0, y: view.visibleRect.minY + 300))
+            window.displayIfNeeded()
+        }
+        let before = try top()
+        #expect(before[0] > 100)
+        for item in ["Offen 39", "Offen 37"] {
+            let box = (self.shown as NSString).range(of: "[ ] " + item).location
+            #expect(self.editor.textView(view, clickedOnLink: NoteStyler.checkboxLink, at: box) == true)
+            #expect(await waitUntil { self.shown.contains("[X] " + item) })
+            #expect(try top() == before)
+        }
+    }
+
+    /// The counter above the caret and the checkbox below it change at once, as with a tick in the sidebar.
+    @Test func aTickElsewhereKeepsTheSelection() async throws {
+        let url = try await self.open(Self.header + "* Liste [/]\n- [ ] Milch\n- [ ] Brot\n- [ ] Eier\n")
+        let view = self.editor.textView
+        view.setSelectedRange((self.shown as NSString).range(of: "Brot"))
+        let offset = try #require(self.session(url).range(of: "[ ] Eier")).lowerBound
+        try await self.library.toggleTodo(in: url, at: self.session(url).utf8.distance(from: self.session(url).startIndex, to: offset))
+        #expect(await waitUntil { self.shown.contains("[1/3]") })
+        #expect((self.shown as NSString).substring(with: view.selectedRange()) == "Brot")
+    }
+
     /// A drawer the text shows, since it isn't on the first line or was just pasted, gets the ID; later edits still land where they are made.
     @Test(arguments: ["\n:PROPERTIES:\n:X: y\n:END:\nText\n", "Text\n"])
     func anIDInTheVisibleTextMovesNothingElse(source: String) async throws {
@@ -364,6 +428,17 @@ struct NoteEditorControllerTests {
         let grown = TextDifference.between("ab", and: "axb")
         #expect(grown.range == NSRange(location: 1, length: 0))
         #expect(grown.replacement == "x")
+    }
+
+    /// `|` is the place.
+    @Test(arguments: [
+        ("a|bc", "abxc", "a|bxc"), ("ab|c", "xabc", "xab|c"), ("[/]\na|b\n[ ]", "[1/2]\nab\n[X]", "[1/2]\na|b\n[X]"),
+        ("[/]\nab\n[ |]", "[1/2]\nab\n[X]", "[1/2]\nab\n[X|]"), ("a\nb|\nc", "x\ny", "x\ny|"), ("a12|3b", "axyb", "axy|b")
+    ])
+    func placesKeepTheirLines(old: String, new: String, expected: String) {
+        let place = (old as NSString).range(of: "|").location
+        let found = TextDifference.place(of: place, from: old.replacingOccurrences(of: "|", with: "") as NSString, to: new as NSString)
+        #expect(found == (expected as NSString).range(of: "|").location)
     }
 
     @Test func theTitleLinesUpWithTheColumnAndTheSourceIsAsWideAsTheWindow() async throws {

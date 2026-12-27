@@ -53,8 +53,7 @@ struct MainWindowControllerTests {
         #expect(controller.titleBar.sidebarButton.target === controller)
         #expect(controller.titleBar.sidebarButton.isBordered == false)
         #expect(controller.titleBar.queryButton.target === controller)
-        // AI queries come later.
-        #expect(controller.titleBar.aiQueryButton.action == nil)
+        #expect(controller.titleBar.aiQueryButton.target === controller)
         controller.window.contentView?.layoutSubtreeIfNeeded()
         let bar = controller.titleBar
         // A symbol's own margins move its button by a fraction of a point.
@@ -427,6 +426,30 @@ struct MainWindowControllerTests {
         controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         #expect(controller.query.isShown == false)
         _ = self.make().currentEvent()
+    }
+
+    /// A click on the other button closes the popup that shows, and opens the button's own.
+    @Test func onlyOnePopupShowsAtATime() throws {
+        let controller = self.make()
+        defer { controller.window.orderOut(nil) }
+        let button = controller.titleBar.aiQueryButton
+        let outlined = try #require(button.image?.tiffRepresentation)
+        controller.currentEvent = { self.click(at: 1) }
+        controller.clickedQueryButton(nil)
+        controller.currentEvent = { self.click(at: 2) }
+        controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        controller.clickedAIQueryButton(nil)
+        #expect(controller.query.isShown == false)
+        #expect(controller.aiQuery.isShown == true)
+        #expect(button.image?.tiffRepresentation != outlined)
+        controller.toggleQuery()
+        #expect(controller.query.isShown == true)
+        #expect(controller.aiQuery.isShown == false)
+        #expect(button.image?.tiffRepresentation == outlined)
+        controller.toggleAIQuery()
+        controller.toggleAIQuery()
+        #expect(controller.query.isShown == false)
+        #expect(controller.aiQuery.isShown == false)
     }
 
     @Test func theQueryPopupFollowsTheIndexAndOpensNotes() async throws {

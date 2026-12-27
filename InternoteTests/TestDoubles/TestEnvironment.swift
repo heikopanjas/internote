@@ -16,8 +16,8 @@ final class TestEnvironment {
     let alerts = AlertSpy()
     let updater = UpdaterSpy()
     let fontChooser = FontChooserStub()
-    let keychain = KeychainDouble()
-    let http = HTTPClientStub(.failure)
+    var keychain = KeychainDouble()
+    var http = HTTPClientStub(.failure)
     var screens = ScreenLocatorStub(visibleFrame: NSRect(x: 0, y: 0, width: 1200, height: 900))
     /// 2026-12-20 15:27:00 in the current time zone.
     static let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 15, minute: 27)) ?? Date()

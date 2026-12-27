@@ -333,6 +333,29 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
     }
 
+    /// Puts an AI answer into the text as one step to undo, and the caret after it. A few words go right behind the caret or the selection,
+    /// which stays; anything with lines or a structure of its own goes below that line.
+    internal func insert(answer: String) -> Void {
+        let text = self.textView.string as NSString
+        let caret = self.textView.selectedRange().upperBound
+        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
+        let content = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+        let isStructure = answer.contains(where: \.isNewline) == true || answer.prefixMatch(of: #/\*+ |[-+] |\d+[.)] |#|\|/#) != nil
+        var place = caret
+        var insertion = answer
+        if isStructure == true, content.isEmpty == false {
+            var end = 0
+            text.getParagraphStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: caret, length: 0))
+            place = end
+            insertion = "\n" + answer
+        }
+        self.textView.breakUndoCoalescing()
+        self.textView.insertText(insertion, replacementRange: NSRange(location: place, length: 0))
+        self.textView.breakUndoCoalescing()
+        self.textView.setSelectedRange(NSRange(location: place + (insertion as NSString).length, length: 0))
+        self.textView.scrollRangeToVisible(self.textView.selectedRange())
+    }
+
     /// Shows the note's title, contexts, and tags above the text, or hides them with the focus going to the text.
     private func updateHeader() -> Void {
         guard self.isShowingSource == false, let url = self.url, let document = self.library?.live.session.documents[url], let content = self.snapshot?.content else {
@@ -516,16 +539,27 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         let shown = self.shown(document.text.string)
         self.bodyStart = shown.bodyStart
-        let (range, replacement) = TextDifference.between(storage.mutableString, and: shown.text as NSString)
-        if range.length > 0 || replacement.isEmpty == false {
-            self.following {
-                if self.textView.shouldChangeText(in: range, replacementString: replacement) == true {
-                    storage.replaceCharacters(in: range, with: replacement)
-                    self.textView.didChangeText()
+        let selection = self.textView.selectedRange()
+        // A copy, since the storage's own string changes with it.
+        let old = NSString(string: storage.string)
+        let new = shown.text as NSString
+        let (range, replacement) = TextDifference.between(old, and: new)
+        let place = { (location: Int) in TextDifference.place(of: location, from: old, to: new) }
+        self.textView.keepingScrollPosition(place: place) {
+            if range.length > 0 || replacement.isEmpty == false {
+                self.following {
+                    if self.textView.shouldChangeText(in: range, replacementString: replacement) == true {
+                        storage.replaceCharacters(in: range, with: replacement)
+                        self.textView.didChangeText()
+                    }
                 }
             }
+            self.restyleAll()
         }
-        self.restyleAll()
+        let kept = NSRange(location: place(selection.location), length: place(selection.upperBound) - place(selection.location))
+        if self.textView.hasMarkedText() == false, self.textView.selectedRange() != kept {
+            self.textView.setSelectedRange(kept)
+        }
     }
 
     // MARK: - Editing
@@ -681,10 +715,16 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         return self.noteUndoManager
     }
 
-    /// A checkbox's link ticks it; every other link opens through the owner.
+    /// A checkbox's link ticks it and brings the caret to its item: AppKit leaves the caret alone when a link is clicked, so it would stay
+    /// where it was, in a note just opened at the top. Every other link opens through the owner.
     internal func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         let destination = NoteStyler.destination(of: link)
         if destination == NoteStyler.checkboxLink, let storage = textView.textStorage {
+            var box = NSRange()
+            storage.attribute(.link, at: charIndex, longestEffectiveRange: &box, in: NSRange(location: 0, length: storage.length))
+            // After the space behind the checkbox; an item always has one there, or its line ends.
+            let hasSpace = box.upperBound < storage.length && storage.mutableString.character(at: box.upperBound) == 0x20
+            textView.setSelectedRange(NSRange(location: box.upperBound + (hasSpace == true ? 1 : 0), length: 0))
             self.toggleCheckbox(at: self.bodyStart + SourceMap.utf8Length(of: storage.mutableString, in: NSRange(location: 0, length: charIndex)))
         }
         else {

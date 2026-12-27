@@ -18,6 +18,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal let titleBar: TitleBarView
     internal let split = NSSplitViewController()
     internal let query = QueryController()
+    internal let aiQuery = AIQueryController()
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
     internal var onToggle: (OpenTodo) -> Void = { _ in }
@@ -48,8 +49,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal var currentEvent: () -> NSEvent? = {
         return NSApp.currentEvent
     }
-    /// When the click happened that closed the query popup by making this window the key window.
-    private var closingClick: TimeInterval?
+    /// The popup that a click closed by making this window the key window, and when that was.
+    private var closedByClick: (popup: any WindowPopup, time: TimeInterval?)?
 
     internal init(reloadDelay: Duration = .milliseconds(100), settings: TypographySettings = .standard) {
         self.reloadDelay = reloadDelay
@@ -76,9 +77,16 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         ])
         self.titleBar.sidebarButton.target = self
         self.titleBar.sidebarButton.action = #selector(self.showOrHideSidebar(_:))
-        self.titleBar.queryButton.target = self
-        self.titleBar.queryButton.action = #selector(self.clickedQueryButton(_:))
-        self.titleBar.queryButton.sendAction(on: .leftMouseDown)
+        for (button, action) in [
+            (self.titleBar.queryButton, #selector(self.clickedQueryButton(_:))), (self.titleBar.aiQueryButton, #selector(self.clickedAIQueryButton(_:)))
+        ] {
+            button.target = self
+            button.action = action
+            button.sendAction(on: .leftMouseDown)
+        }
+        self.aiQuery.onVisibilityChange = { [weak self] isVisible in
+            self?.titleBar.isAIQueryVisible = isVisible
+        }
         self.query.onVisibilityChange = { [weak self] isVisible in
             self?.titleBar.isQueryVisible = isVisible
         }
@@ -149,17 +157,21 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
 
     internal func windowDidResize(_ notification: Notification) {
         self.placeWindowButtons()
-        self.query.panel.place()
+        self.shownPopup?.panel.place()
         self.onFrameChange(self.window.frameDescriptor)
     }
 
-    /// The query popup has the keyboard while it shows, so it is done when this window gets it.
+    /// A popup has the keyboard while it shows, so it is done when this window gets it.
     internal func windowDidBecomeKey(_ notification: Notification) {
         self.placeWindowButtons()
-        if self.query.isShown == true {
-            self.closingClick = self.currentEvent()?.timestamp
-            self.query.close()
+        if let popup = self.shownPopup {
+            self.closedByClick = (popup, self.currentEvent()?.timestamp)
+            popup.close()
         }
+    }
+
+    private var shownPopup: (any WindowPopup)? {
+        return [self.query, self.aiQuery].first { $0.isShown == true }
     }
 
     internal func windowDidResignKey(_ notification: Notification) {
@@ -230,21 +242,37 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
 
     /// Opens the popup for structured queries under its button, or closes it.
     internal func toggleQuery() -> Void {
-        if self.query.isShown == true {
-            self.query.close()
-        }
-        else {
+        self.toggle(self.query, under: self.titleBar.queryButton)
+    }
+
+    internal func toggleAIQuery() -> Void {
+        self.toggle(self.aiQuery, under: self.titleBar.aiQueryButton)
+    }
+
+    /// Only one popup shows at a time.
+    private func toggle(_ popup: any WindowPopup, under button: NSButton) -> Void {
+        let isShown = popup.isShown
+        self.shownPopup?.close()
+        if isShown == false {
             self.show()
-            self.query.show(over: self.window, under: self.titleBar.queryButton)
+            popup.show(over: self.window, under: button)
         }
     }
 
-    /// The title bar's button does the same. A click on it while the popup shows closes the popup before the button gets the click, which
-    /// would open it again.
     @objc internal func clickedQueryButton(_ sender: Any?) -> Void {
+        self.clicked(self.query, self.toggleQuery)
+    }
+
+    @objc internal func clickedAIQueryButton(_ sender: Any?) -> Void {
+        self.clicked(self.aiQuery, self.toggleAIQuery)
+    }
+
+    /// The title bar's buttons do the same. A click on one while its popup shows closes the popup before the button gets the click, which
+    /// would open it again.
+    private func clicked(_ popup: any WindowPopup, _ toggle: () -> Void) -> Void {
         let click = self.currentEvent()?.timestamp
-        if click == nil || click != self.closingClick {
-            self.toggleQuery()
+        if click == nil || click != self.closedByClick?.time || popup !== self.closedByClick?.popup {
+            toggle()
         }
     }
 
@@ -347,7 +375,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     }
 
     internal func windowWillClose(_ notification: Notification) {
-        self.query.close()
+        self.shownPopup?.close()
         self.onClose()
     }
 }

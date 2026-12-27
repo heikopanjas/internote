@@ -8,10 +8,19 @@ import AppKit
 /// commands. The list never takes the focus, so typing goes on in the text. It opens only when the sign itself is typed, so
 /// other words with a sign in the text stay as they are.
 ///
-/// In a query the name is part of the text: a chosen one is completed in place, a typed one just stays, and only names the notes have
-/// are offered.
+/// Elsewhere it only offers names the notes have, and a typed one just stays: in a query a chosen name is completed in place, and in an AI
+/// message it leaves the text for the message's attachments.
 @MainActor
 internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+    internal enum Use {
+        /// Gives a note contexts and tags, new ones too.
+        case marking
+        /// Writes names into a structured query.
+        case completing
+        /// Attaches the notes of a context or a tag to an AI message.
+        case attaching
+    }
+
     internal enum Row: Equatable {
         case existing(String)
         case create(String)
@@ -54,7 +63,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     private var textAfter = 0
 
     private weak var textView: NSTextView?
-    private let completesInPlace: Bool
+    private let use: Use
     /// What the list offers; stays after it closed.
     private var kind = Mention.Kind.context
     /// The names to choose from; nil until they are read.
@@ -62,9 +71,9 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     /// Counts the lists that opened and closed, so names that arrive late are not shown in another one.
     private var loadCount = 0
 
-    internal init(textView: NSTextView, completesInPlace: Bool = false) {
+    internal init(textView: NSTextView, use: Use = .marking) {
         self.textView = textView
-        self.completesInPlace = completesInPlace
+        self.use = use
         super.init()
         self.panel.tableView.dataSource = self
         self.panel.tableView.delegate = self
@@ -92,7 +101,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     /// Whether a sign at this place starts a name: outside org markup, or in a query outside quotes.
     private func canStart(at location: Int, of textView: NSTextView) -> Bool {
         let text = textView.string as NSString
-        return self.completesInPlace == true ? QueryToken.isInPhrase(at: location, of: text) == false : Mention.canStart(in: text, at: location)
+        return self.use == .completing ? QueryToken.isInPhrase(at: location, of: text) == false : Mention.canStart(in: text, at: location)
     }
 
     /// Keeps an open list with the mention at the caret, and finishes the mention when the caret left it. A composition, such as a dead
@@ -161,7 +170,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
             return
         }
         self.close()
-        guard self.completesInPlace == false else {
+        guard self.use == .marking else {
             return
         }
         self.finished = Mention.finished(mention)
@@ -256,7 +265,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
             return
         }
         let rows = Self.rows(for: mention.name, in: names)
-        self.rows = self.completesInPlace == true ? rows.filter { names.contains($0.name ?? "") } : rows
+        self.rows = self.use == .marking ? rows : rows.filter { names.contains($0.name ?? "") }
         self.panel.tableView.selectRowIndexes(self.rows.first?.name == nil ? IndexSet() : IndexSet(integer: 0), byExtendingSelection: false)
         self.place()
     }
@@ -324,7 +333,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
             return false
         }
         self.close()
-        if self.completesInPlace == true {
+        if self.use == .completing {
             self.complete(mention, with: name, in: textView)
         }
         else {
@@ -350,7 +359,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     internal func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         switch self.rows[row] {
             case .existing(let name):
-                return MentionCellView(text: Mention.displayName(name), symbol: self.kind == .context ? "at" : "number")
+                return MentionCellView(text: Mention.displayName(name), symbol: self.kind.symbolName)
             case .create(let name):
                 return MentionCellView(text: String(localized: "Create “\(String(self.kind.rawValue))\(Mention.displayName(name))”"), symbol: "plus")
             case .hint:

@@ -17,7 +17,7 @@ struct MentionBarViewTests {
         #expect(Set(bar.chips.map(\.frame.minY)).count == 1)
         let oneRow = bar.intrinsicContentSize.height
         #expect(oneRow == 47)
-        #expect(bar.chips.allSatisfy { $0.frame.height == MentionChipView.height })
+        #expect(bar.chips.allSatisfy { $0.frame.height == ChipView.height })
         bar.setFrameSize(NSSize(width: 300, height: 100))
         #expect(Set(bar.chips.map(\.frame.minY)).count > 1)
         #expect(bar.chips.allSatisfy { $0.frame.minX >= 20 && $0.frame.maxX <= 280 })
@@ -32,6 +32,7 @@ struct MentionBarViewTests {
         #expect(bar.isHidden == true)
         #expect(bar.subviews.isEmpty == true)
         #expect(MentionBarView(coder: NSCoder()) == nil)
+        #expect(ChipBarView(coder: NSCoder()) == nil)
     }
 
     @Test func onlyRemovableNamesHaveAButton() throws {
@@ -52,7 +53,7 @@ struct MentionBarViewTests {
         #expect(bar.chips[0].removeButton.image?.accessibilityDescription == "Remove non vegan")
         bar.chips[0].removeButton.performClick(nil)
         #expect(removed.last?.name == "non_vegan")
-        #expect(MentionChipView(coder: NSCoder()) == nil)
+        #expect(ChipView(coder: NSCoder()) == nil)
     }
 
     @Test func drawsAPanelWithChips() throws {

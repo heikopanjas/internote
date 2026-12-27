@@ -4,6 +4,19 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.26.0, ai popup 21:52)
+
+- shift command i, edit > ai query, or the title bar button opens a popup to ask claude or openai about the selected text or the open note, and about the notes of contexts and tags added with at and number signs
+- the popup shows what goes along and what was left out before anything can be sent; each attachment can be removed
+- the answer appears as it arrives, styled like a note, and can be stopped, copied, inserted at the caret, or saved as a new note, all from the keyboard
+- inserting never replaces the selection, so nothing gets lost, and is one step to undo
+- without an api key the popup leads to the ai settings
+- fixed on the way: without results the query popup was 6 points higher than its shape, which showed as an edge at the top and a field that was too low, and a long answer could reach below the screen; constraints stronger than a window's hold on its size made it higher, so those that may give way now have a low priority
+- fixed on the way: ticking a checkbox scrolled the note up, short ones to the top: restyling the whole note throws its layout away, and textkit 2 then estimates its height too low; now the first line on the screen stays in its place, also when a note changes from elsewhere
+- fixed on the way: after ticking a checkbox in the editor the caret stayed where it was before, in a note just opened at the top, since appkit doesn't move it when a link is clicked; now it goes to the clicked item. a tick that also changes a counter or a parent above the caret no longer moves the caret down to the ticked line
+- eighteenth and last step of the features implementation plan
+- version bump: 0.25.2 to 0.26.0 (minor - new feature)
+
 ### 2026-12-27 (v0.25.2, notes for ai queries 21:42)
 
 - the app can gather what goes along with an ai query, still without an interface: the selected text or the open note with its unsaved edits, and the notes of contexts and tags

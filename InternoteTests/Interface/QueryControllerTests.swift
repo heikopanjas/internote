@@ -79,6 +79,21 @@ struct QueryControllerTests {
         #expect(self.status.hasPrefix("Example: ") == true)
     }
 
+    /// Contents that need more height than the panel has would push its background out of the window.
+    @Test func thePanelIsAsHighAsItsContents() async throws {
+        self.open()
+        defer { self.controller.close() }
+        for text in ["", "milk", "nothing"] {
+            await self.query(text)
+            let panel = self.controller.panel
+            let height = PopupPanel.arrowSize.height + PopupPanel.fieldHeight + panel.contentHeight
+            panel.layoutIfNeeded()
+            #expect(panel.frame.height == height)
+            #expect(panel.contentView?.frame.height == height)
+            #expect(panel.content.frame.height == panel.contentHeight)
+        }
+    }
+
     @Test func manyNotesScrollAndTheCountSaysThatThereAreMore() async throws {
         for index in 0 ..< NoteIndexStore.searchLimit {
             try await self.store.upsert(NoteRecord.testing(path: "\(index)", body: "milk"))

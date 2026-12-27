@@ -68,6 +68,12 @@
     "AI Queries" : {
 
     },
+    "AI Query" : {
+
+    },
+    "AI Query…" : {
+
+    },
     "About" : {
 
     },
@@ -83,10 +89,16 @@
     "All Notes" : {
 
     },
+    "Answer" : {
+
+    },
     "App Icon" : {
 
     },
     "As Typed" : {
+
+    },
+    "Ask about this note, and add others with @ and #" : {
 
     },
     "Automatically check for updates" : {
@@ -173,6 +185,9 @@
     "Copy" : {
 
     },
+    "Copy  ⇧⌘C" : {
+
+    },
     "Create “%@%@”" : {
       "localizations" : {
         "en" : {
@@ -237,6 +252,9 @@
     "Full Width" : {
 
     },
+    "Gathering the notes…" : {
+
+    },
     "General" : {
 
     },
@@ -270,6 +288,9 @@
     "Inbox" : {
 
     },
+    "Insert  ⌘↩" : {
+
+    },
     "Internote" : {
 
     },
@@ -296,6 +317,9 @@
 
     },
     "Internote couldn't save %lld notes." : {
+
+    },
+    "Internote couldn't save the answer as a note." : {
 
     },
     "Internote couldn't save this note." : {
@@ -335,6 +359,19 @@
 
     },
     "Left" : {
+
+    },
+    "Left out: %@, and %lld more." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Left out: %1$@, and %2$lld more."
+          }
+        }
+      }
+    },
+    "Left out: %@." : {
 
     },
     "Library" : {
@@ -407,6 +444,9 @@
 
     },
     "New Note" : {
+
+    },
+    "New Note  ⇧⌘N" : {
 
     },
     "New Tab" : {
@@ -523,6 +563,9 @@
     "Select All" : {
 
     },
+    "Selection in “%@”" : {
+
+    },
     "Set in the note’s source" : {
 
     },
@@ -589,6 +632,9 @@
     "Square" : {
 
     },
+    "Stop  esc" : {
+
+    },
     "Stopped. The answer from %@ isn't complete." : {
 
     },
@@ -616,6 +662,9 @@
     "The answer from %@ became too long and stops here." : {
 
     },
+    "The answer is complete." : {
+
+    },
     "The closing quotation mark is missing." : {
 
     },
@@ -635,6 +684,9 @@
 
     },
     "There are too many parentheses inside each other." : {
+
+    },
+    "Thinking…" : {
 
     },
     "This is a token of a Claude subscription, which doesn't work here. Create an API key in the Claude Console." : {
@@ -710,7 +762,33 @@
     "Window" : {
 
     },
+    "Writing…" : {
+
+    },
     "Your %@ credit or spending limit is used up." : {
+
+    },
+    "Your message goes to %@, with %lld notes of %@ characters together." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your message goes to %1$@, with %2$lld notes of %3$@ characters together."
+          }
+        }
+      }
+    },
+    "Your message goes to %@, with 1 note of %@ characters." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your message goes to %1$@, with 1 note of %2$@ characters."
+          }
+        }
+      }
+    },
+    "Your message goes to %@, without any note." : {
 
     },
     "Your notes stay on this Mac until you ask an AI query. Then your message and the notes you attach go to the provider chosen here. This tab only asks for the list of models. The keys are in your keychain, which iCloud can sync to your other Macs." : {

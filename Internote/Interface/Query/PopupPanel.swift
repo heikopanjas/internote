@@ -15,6 +15,9 @@ internal final class PopupPanel: NSPanel {
     internal static let inset: CGFloat = 12
     internal static let cornerRadius: CGFloat = 10
     internal static let arrowSize = NSSize(width: 30, height: 12)
+    /// For the height of what may be cut when the panel is lower than it. Anything stronger than AppKit's hold on a window's size makes
+    /// the window higher instead, and then its shape no longer fits it.
+    internal static let flexiblePriority = NSLayoutConstraint.Priority.defaultLow
 
     internal let field = NSTextField()
     /// The field's own editor, so it can be followed while the user types.

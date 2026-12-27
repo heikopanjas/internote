@@ -275,6 +275,37 @@ struct EditorFoldTests {
         self.close()
     }
 
+    /// A few words go behind the caret, and anything with a structure below its line; always as one step to undo.
+    @Test(arguments: [
+        ("a^\n** A1", "zwei", "* A\na zwei^\n** A1", " "), ("a^\n** A1", "- x\n- y", "* A\na\n- x\n- y^\n** A1", ""), ("^a\n** A1", "* H", "* A\na\n* H^\n** A1", ""),
+        ("c\n^", "- x", "c\n- x^", "")
+    ])
+    func anAnswerGoesIntoTheNote(caret: String, answer: String, result: String, space: String) async throws {
+        try await self.open()
+        try self.place(caret)
+        let manager = self.base.editor.noteUndoManager
+        manager.groupsByEvent = false
+        manager.beginUndoGrouping()
+        self.base.editor.insert(answer: space + answer)
+        manager.endUndoGrouping()
+        #expect(self.state.contains(result) == true, "\(self.state)")
+        self.textView.undo(nil)
+        #expect(self.textView.string == Self.body)
+        self.close()
+    }
+
+    @Test func anAnswerKeepsTheSelectionAndOpensAFold() async throws {
+        try await self.open()
+        self.textView.setSelectedRange((Self.body as NSString).range(of: "a1"))
+        self.base.editor.insert(answer: "- x\n- y")
+        #expect(self.textView.string.contains("a1\n- x\n- y\n* B") == true)
+        try self.place("* C^\n")
+        try self.tab()
+        self.base.editor.insert(answer: "- z\n- z")
+        #expect(self.shown.hasSuffix("* C|- z|- z|c") == true)
+        self.close()
+    }
+
     @Test func theHeadingStaysWhereItIs() async throws {
         let part = (0 ..< 12).map { "line \($0)\n" }.joined()
         try await self.open((0 ..< 30).map { "* H\($0)\n\(part)" }.joined())

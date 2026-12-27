@@ -1,22 +1,21 @@
 import AppKit
 
-/// A context or a tag in the panel above a note's text: its symbol, its name, and a button that takes it out of the note.
+/// A small tag with a symbol, a name, and a button that takes it away: a context or a tag above a note's text, or what goes along with an AI
+/// query.
 @MainActor
-internal final class MentionChipView: NSView {
+internal final class ChipView: NSView {
     internal static let height: CGFloat = 23
 
-    internal let mention: ShownMention
     internal let label: NSTextField
     internal let removeButton = NSButton()
     internal var onRemove: () -> Void = {}
 
-    internal init(mention: ShownMention) {
-        self.mention = mention
-        let name = Mention.displayName(mention.mention.name)
+    internal init(chip: Chip) {
+        let name = chip.name
         self.label = NSTextField(labelWithString: name)
         super.init(frame: .zero)
         let icon = NSImageView()
-        icon.image = NSImage(systemSymbolName: mention.mention.kind == .context ? "at" : "number", accessibilityDescription: nil)
+        icon.image = NSImage(systemSymbolName: chip.symbol, accessibilityDescription: nil)
         icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .medium)
         icon.contentTintColor = .controlAccentColor
         self.label.font = NSFont.systemFont(ofSize: 12)
@@ -31,8 +30,8 @@ internal final class MentionChipView: NSView {
         self.removeButton.refusesFirstResponder = true
         self.removeButton.target = self
         self.removeButton.action = #selector(self.remove(_:))
-        self.removeButton.isHidden = mention.isRemovable == false
-        self.toolTip = mention.isRemovable == true ? nil : String(localized: "Set in the note’s source")
+        self.removeButton.isHidden = chip.isRemovable == false
+        self.toolTip = chip.toolTip
         let stack = NSStackView(views: [icon, self.label, self.removeButton])
         stack.spacing = 4
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 7, bottom: 0, right: 7)

@@ -10,6 +10,11 @@ internal struct Mention: Hashable, Sendable {
     internal enum Kind: Character, CaseIterable, Sendable {
         case context = "@"
         case tag = "#"
+
+        /// The SF Symbol that stands for it.
+        internal var symbolName: String {
+            return self == .context ? "at" : "number"
+        }
     }
 
     /// A mention in the text, being typed or just finished: the sign and what follows it, in UTF-16 units of the whole text.

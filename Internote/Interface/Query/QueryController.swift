@@ -5,7 +5,7 @@ import AppKit
 /// The arrows select a note, Return opens it, and ⌘Return opens it in a new tab. `@` and `#` offer the names the notes have. A query that
 /// is only unfinished finds the notes of its finished part and gets no complaint, unless Return has nothing to open.
 @MainActor
-internal final class QueryController: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate {
+internal final class QueryController: NSObject, NSTextFieldDelegate, NSTableViewDataSource, NSTableViewDelegate, WindowPopup {
     internal static let maximumRows = 8
     internal static let statusHeight: CGFloat = 30
     internal static let listPadding: CGFloat = 6
@@ -21,10 +21,7 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, NSTableView
     /// Called when the popup opened or closed.
     internal var onVisibilityChange: (Bool) -> Void = { _ in }
     /// Reads a text to VoiceOver users: the focus stays in the field, so the list's selection isn't read by itself.
-    internal var announce: (String) -> Void = { text in
-        NSAccessibility.post(
-            element: NSApplication.shared, notification: .announcementRequested, userInfo: [.announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
-    }
+    internal var announce: @MainActor (String) -> Void = NSAccessibility.announce
     /// Whether the current event is a click with ⌘ held.
     internal var isCommandClick: () -> Bool = {
         return SidebarViewController.isCommandClick(NSApp.currentEvent)
@@ -59,7 +56,7 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, NSTableView
     override internal init() {
         self.panel = PopupPanel(
             title: String(localized: "Structured Query"), symbol: "rectangle.stack", contentHeight: Self.statusHeight)
-        self.mentionPicker = MentionPicker(textView: self.panel.editor, completesInPlace: true)
+        self.mentionPicker = MentionPicker(textView: self.panel.editor, use: .completing)
         super.init()
         self.panel.field.delegate = self
         self.panel.onClose = { [weak self] in
@@ -104,6 +101,9 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, NSTableView
             view.translatesAutoresizingMaskIntoConstraints = false
             content.addSubview(view)
         }
+        // Without notes there is no room for the list, not even for its padding.
+        let listBottom = self.list.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -Self.statusHeight)
+        listBottom.priority = PopupPanel.flexiblePriority
         NSLayoutConstraint.activate([
             separator.topAnchor.constraint(equalTo: content.topAnchor),
             separator.leadingAnchor.constraint(equalTo: content.leadingAnchor),
@@ -111,7 +111,7 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, NSTableView
             self.list.topAnchor.constraint(equalTo: content.topAnchor, constant: Self.listPadding),
             self.list.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.listPadding),
             self.list.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.listPadding),
-            self.list.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -Self.statusHeight),
+            listBottom,
             self.statusLabel.centerYAnchor.constraint(equalTo: content.bottomAnchor, constant: -Self.statusHeight / 2),
             self.statusLabel.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 16),
             self.statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: self.keysLabel.leadingAnchor, constant: -12),

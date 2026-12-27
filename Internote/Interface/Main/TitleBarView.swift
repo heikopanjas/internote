@@ -27,7 +27,6 @@ internal final class TitleBarView: NSView {
 
     internal let sidebarButton = TitleBarView.button(label: String(localized: "Show or Hide the Sidebar"))
     internal let queryButton = TitleBarView.button(label: String(localized: "Structured Queries"))
-    /// Has no action yet.
     internal let aiQueryButton = TitleBarView.button(label: String(localized: "AI Queries"))
     internal let tabBar: NoteTabBarView
     /// Whether the sidebar shows; its button is filled then.
@@ -39,7 +38,13 @@ internal final class TitleBarView: NSView {
     /// Whether the popup for structured queries shows; its button is filled then.
     internal var isQueryVisible = false {
         didSet {
-            self.updateQueryButton()
+            self.updateQueryButtons()
+        }
+    }
+    /// Whether the popup for AI queries shows; its button is filled then.
+    internal var isAIQueryVisible = false {
+        didSet {
+            self.updateQueryButtons()
         }
     }
     /// Moves the window with the mouse; a seam so tests never start the system's drag loop.
@@ -56,8 +61,7 @@ internal final class TitleBarView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: Self.height + Self.separatorHeight))
         self.wantsLayer = true
         self.updateSidebarButton()
-        self.updateQueryButton()
-        self.aiQueryButton.image = NSImage(systemSymbolName: "sparkles.rectangle.stack", accessibilityDescription: nil)
+        self.updateQueryButtons()
         let separator = TitleBarSeparatorView()
         let buttons = [self.sidebarButton, self.queryButton, self.aiQueryButton]
         for view in buttons + [tabBar, separator] {
@@ -107,9 +111,10 @@ internal final class TitleBarView: NSView {
         self.sidebarButton.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
     }
 
-    private func updateQueryButton() -> Void {
-        let name = self.isQueryVisible == true ? "rectangle.stack.fill" : "rectangle.stack"
-        self.queryButton.image = NSImage(systemSymbolName: name, accessibilityDescription: nil)
+    private func updateQueryButtons() -> Void {
+        for (button, name, isFilled) in [(self.queryButton, "rectangle.stack", self.isQueryVisible), (self.aiQueryButton, "sparkles.rectangle.stack", self.isAIQueryVisible)] {
+            button.image = NSImage(systemSymbolName: isFilled == true ? "\(name).fill" : name, accessibilityDescription: nil)
+        }
     }
 
     override internal var wantsUpdateLayer: Bool {
