@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.16.0, plan for the next features 17:54)
+
+- docs/features implementation plan.md turns the open items of the note features & ideas into 18 steps in six parts: reading, formatting and shortcuts, structured query, folding and structuring, ai settings, and ai query
+- reading comes first because it improves every note, and the ai parts last because they need the popup of the structured query and keys in the keychain
+- seven open decisions have a default each, so no step has to wait; folding starts with a prototype, since it is the riskiest part
+- version bump: none, documentation only
+
 ### 2026-12-27 (v0.16.0, own sheet for custom spacings 17:32)
 
 - custom for the line, paragraph, and character spacing opens one sheet of internote's own instead of the spacing panel of macos: the user found it cramped and unclear which value belongs to what, and its layout can't be changed

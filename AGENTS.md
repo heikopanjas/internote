@@ -128,6 +128,7 @@ When initializing a session or analyzing the workspace, refer to instruction fil
 ### Development Guidelines
 
 - Implement from `Docs/Internote — implementation plan.md`, phase by phase, using its definition of done. Where the plan says nothing, Interdict's `AGENTS.md` decides
+- New features follow `Docs/Features implementation plan.md` (since 2026-12-27), step by step in its order: settle a step's decision first, and update its status when it is done. Its items come from the maintainer's note "Features & Ideas"
 - The fixes for the code review of 2026-12-24 follow `Docs/Code review implementation plan.md`, which are all done since 0.12.10. The findings are explained in `Docs/Code review fix plan.md`
 - Before starting, read Intertext's `AGENTS.md`, `README.md`, and `Docs/intertext_software_design.md`, then Interdict's `AGENTS.md`, `project.yml`, `build.sh`, and `Interdict/Text/`. Before the editor phase (B6), read Intertext's `Docs/editor_foundation_handoff.md`
 - Part A (Intertext phases L, M, N) happens in the Intertext repository under its own `AGENTS.md`, definition of done, and versioning. Intertext stays headless and Foundation-only, and nothing in it mentions Internote. App phases B3 and B5 need L and M, B6 needs N; B1 and B2 can run in parallel with Part A

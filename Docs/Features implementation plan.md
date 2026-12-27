@@ -1,0 +1,260 @@
+# Features implementation plan
+
+This plan turns the open items of the note "Features & Ideas" (context `@Internote`) into steps that can be done one at a time. Section numbers such as §7.1 are the note's. The order was agreed on 2026-12-27.
+
+## Steps
+
+| Step | Subject | Note | Status |
+| --- | --- | --- | --- |
+| **A** | **Reading** | | |
+| 1 | Line length | §7.1 | Open |
+| 2 | Hanging indents and clear list levels | §7.1 | Open |
+| 3 | Heading spacing | §7.1 | Open |
+| **B** | **Formatting and shortcuts** | | |
+| 4 | ⇧⌘B for the sidebar | §3 | Open |
+| 5 | Bold, italic, and more from the keyboard | §2 | Open |
+| **C** | **Structured query** | | |
+| 6 | Query language | §5 | Open |
+| 7 | Queries on the index | §5 | Open |
+| 8 | Query popup, ⇧⌘F | §3, §5 | Open |
+| **D** | **Folding and structuring** | | |
+| 9 | Outline of a note, and moving up and down | §4 | Open |
+| 10 | Changing the level | §4 | Open |
+| 11 | Folding prototype | §4 | Open |
+| 12 | Folding | §4 | Open |
+| **E** | **AI settings** | | |
+| 13 | API keys in the keychain | §1 | Open |
+| 14 | Providers and models | §1 | Open |
+| 15 | AI tab | §1 | Open |
+| **F** | **AI query** | | |
+| 16 | Request and streamed answer | §6 | Open |
+| 17 | What is sent along | §6 | Open |
+| 18 | AI popup, ⇧⌘I | §3, §6 | Open |
+
+Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
+
+## Every step
+
+- [ ] Settle the step's open decision first, if it has one
+- [ ] Write the tests with the code; load the skills `AGENTS.md` names
+- [ ] `./build.sh --test` passes: lint, String Catalog, 100% line coverage, a keystroke in a 100 KiB note under 16 ms
+- [ ] Look at the result as a rendered image or in the Debug build, in light and dark mode
+- [ ] Update `AGENTS.md`, `UPDATES.md`, `README.md` where a feature or shortcut changes, the status above, and `VERSION` (MINOR for a feature, PATCH for a fix)
+- [ ] The maintainer tries the Debug build, then asks for the commit
+
+Two rules hold throughout: files change only through edits of the user, and what is only drawn never reaches a file.
+
+## Decisions
+
+Each has a default, which applies unless the maintainer says otherwise before the step starts.
+
+| # | Before step | Question | Default |
+| --- | --- | --- | --- |
+| 1 | 1 | Can the line length be changed? | Yes, one menu in Settings › Typography: Narrow, Normal, Wide, Full Width |
+| 2 | 5 | Which other formats get a shortcut? | Underline ⌘U, strikethrough ⇧⌘X, code ⌘E |
+| 3 | 10 | ⌥← and ⌥→ move the caret by a word on every Mac. Should they change the level instead on headings and list items? | Yes, as the note asks; ⌃← and ⌃→ are often taken by macOS for spaces. The alternative is ⌃⌘ with all four arrows |
+| 4 | 10 | Does changing a heading's level take its subtree along? | Yes |
+| 5 | 12 | Are folded headings remembered? | While the note is open in its tab. Never in the file |
+| 6 | 13 | Does "shared key chain" mean only synced through iCloud, or also shared with Interdict? | Synced only, with keys of Internote's own |
+| 7 | 18 | What can be done with an answer? | Read it, copy it, insert it at the caret, or save it as a new note |
+
+---
+
+## A. Reading
+
+### Step 1: Line length
+
+Text runs the full width of the window. It gets a column of about 70 characters, centered.
+
+- [ ] `LineLength` in `Text/` with its characters per line: Narrow 60, Normal 70, Wide 85, Full Width; stored by `Preferences`, a menu in the Typography pane
+- [ ] Column width from the font in use: the average width of lowercase text × characters, so it follows font, size, and character spacing
+- [ ] `MarkupTextView` centers the column through `textContainerInset` whenever its width changes, never below today's margins
+- [ ] `NoteHeaderView` takes its inset from the text, so title and chips stay above the column
+- [ ] Editor and capture panel use it; the source view keeps the full width
+
+**Done when** the column keeps its width and center while the window is resized, the title lines up with the text at every size, a narrow window looks as today, and the scroll position stays while resizing.
+
+### Step 2: Hanging indents and clear list levels
+
+A wrapped line starts under the bullet, and nested lists move in by only two narrow spaces.
+
+- [ ] `NoteStyler.styleParagraphs` sets `headIndent` to the drawn width of the item's start: indentation, bullet or checkbox or number, and the space after it
+- [ ] Measure what is drawn, not the source: hidden bullets have no width, checkboxes that of their symbol
+- [ ] Each level moves in by a fixed step (24 points at the medium size) through the width of the leading spaces (`.kern`), so the caret can still stand there
+- [ ] Hard-wrapped lines of an item line up with its text
+- [ ] Bullets, numbers, checkboxes in all sizes, and As Typed
+
+**Done when** wrapped lines line up with the item's text on three levels in every bullet and checkbox style, `10.` lines up like `9.` does with its own text, and typing spaces before an item still nests it.
+
+### Step 3: Heading spacing
+
+- [ ] First check what is there: whether TextKit adds the space above a heading at the top of a note, and what a blank line plus the heading's margin adds up to
+- [ ] One rhythm: spaces as multiples of the line height in use, larger above a heading than below it
+- [ ] A blank line before a heading counts toward its space instead of adding to it
+- [ ] No extra space above the first line of a note
+- [ ] Update the theme table in `Internote — implementation plan.md`
+
+**Done when** notes with and without blank lines around headings look alike, and the space above a heading is visibly larger than below at every text size and paragraph spacing.
+
+## B. Formatting and shortcuts
+
+### Step 4: ⇧⌘B for the sidebar
+
+- [ ] `MainMenu`: Show Sidebar gets ⇧⌘B; ⌘B is free
+- [ ] README and the shortcut's tests
+
+**Done when** ⇧⌘B opens and closes the sidebar and ⌘B does nothing yet. Can be committed together with step 5.
+
+### Step 5: Bold, italic, and more from the keyboard
+
+- [ ] A Format menu with Bold ⌘B, Italic ⌘I, and the formats of decision 2, sent up the responder chain; the item is checked while the caret is in that format
+- [ ] `EmphasisEdit`, pure functions like `HiddenText`: the replacement that adds or removes a format for a range
+- [ ] Without a selection it applies to the word at the caret; between words it opens a pair to type in
+- [ ] Org allows markers only at word boundaries: spaces at a selection's ends stay outside, and part of a word grows to the whole word
+- [ ] A selection over several paragraphs or list items marks each on its own, without bullets, checkboxes, and stars
+- [ ] Overlapping formats, a second press to remove one, and a selection that is only partly formatted
+- [ ] Editor, capture panel, and source view; one step to undo
+
+**Done when** every format can be put on and taken off again with the exact bytes from before, and Emacs shows the same formatting.
+
+## C. Structured query
+
+### Step 6: Query language
+
+`@Home AND (#shopping OR milk) NOT "oat milk"`
+
+- [ ] `Query` in `Model/`: a tree of context, tag, word, phrase, AND, OR, and NOT
+- [ ] Parser: operators in capitals, words side by side mean AND, NOT binds before AND before OR, parentheses group
+- [ ] Names compare by `Mention.key(_:)`, so umlauts and hyphens work as in the sidebar
+- [ ] Errors say what is wrong and where, such as a missing parenthesis; an unfinished query is no error while it is typed
+
+**Done when** tests cover precedence, nesting, quotes, operators as ordinary lowercase words, and every error.
+
+### Step 7: Queries on the index
+
+FTS5 has these operators for words, but contexts and tags are in tables of their own. So each part becomes its own condition, combined in SQL.
+
+- [ ] Contexts and tags as in `NoteFilter+SQL`; words and phrases as `n.rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)`, all values bound
+- [ ] `NoteIndexStore.notes(matching: Query)` with the Trash left out, the most relevant first when there are words, else the newest
+- [ ] A snippet with the match marked, as in search
+
+**Done when** results equal a plain search of the same notes in a test with every operator, and a query over 5,000 notes takes less than 50 ms.
+
+### Step 8: Query popup, ⇧⌘F
+
+- [ ] A popup over the main window for queries now and AI later: a field on top, content below, Escape and a second ⇧⌘F close it
+- [ ] The title bar's `rectangle.stack` button and a menu item open it too
+- [ ] Results as typed, with title, contexts, and snippet; arrows select, Return opens, ⌘Return opens a new tab
+- [ ] `@` and `#` offer names from the picker's list and complete them in place; today's picker takes a name out of the text, so it needs a second way to finish
+- [ ] The error or the number of results below the field; the last query is there when the popup opens again
+
+**Done when** a query can be written, corrected, and its note opened without the mouse, and VoiceOver reads the results.
+
+## D. Folding and structuring
+
+### Step 9: Outline of a note, and moving up and down
+
+Intertext has no commands for this. They start as pure functions in the app and can move there once another frontend needs them.
+
+- [ ] `Outline`: for a line, its heading or list item with everything below it, and the ones before and after on the same level
+- [ ] ⌥↑ and ⌥↓ swap it with its neighbor, as one replacement to undo; the caret stays in it
+- [ ] At the first and last place nothing happens; numbered lists count anew
+- [ ] Elsewhere ⌥↑ and ⌥↓ move by paragraph as before
+- [ ] The last item of a file without a final newline
+
+**Done when** a subtree with text, lists, and code blocks moves up and down again to the exact bytes from before.
+
+### Step 10: Changing the level
+
+- [ ] ⌥← and ⌥→ (decision 3) take a star away or add one, with the subtree (decision 4); a heading stops at the first level
+- [ ] A list item moves in or out by the width of its parent's marker, with its children
+- [ ] Outside headings and list items the keys work as always
+
+**Done when** Emacs reads the same structure after every change, and no change turns a heading into text.
+
+### Step 11: Folding prototype
+
+The riskiest step, so it is tried before it is built. TextKit 2 can leave paragraphs out (`textContentManager(_:shouldEnumerate:options:)`), and `MarkupTextView` is already the delegate.
+
+- [ ] A throwaway program: hide paragraphs, then check the caret, selection across a fold, scrolling, clicks, undo, and dead keys
+- [ ] Time folding a 100 KiB note
+- [ ] Write the result here and decide: this way, another, or not at all
+
+**Done when** there is an answer, not a feature.
+
+### Step 12: Folding
+
+- [ ] Tab on a heading opens and closes its next level, ⇧Tab the whole subtree; elsewhere ⇧Tab still goes to the title, as today
+- [ ] A folded heading shows that it is, and a click there opens it
+- [ ] Whatever lands inside a fold opens it: a search result, a link, undo, a change from Emacs, moving the caret there
+- [ ] Copying and deleting a folded heading take its subtree along
+- [ ] Moving and changing the level (steps 9 and 10) keep the folds
+
+**Done when** a long note can be folded, edited, and unfolded with its file unchanged but for the edits.
+
+## E. AI settings
+
+Interdict has most of this. Its types are copied and adapted, as with typography.
+
+### Step 13: API keys in the keychain
+
+- [ ] `Internote.entitlements` with `keychain-access-groups`; the provisioning profile allows `8J2G689FCZ.*`
+- [ ] `build.sh --test` builds without entitlements, or macOS won't start the ad-hoc signed test host
+- [ ] `KeychainStore`, `KeychainConfiguration`, and the `SecItemAPI` seam from Interdict, with `kSecAttrSynchronizable`, so keys sync through iCloud
+- [ ] A signed Debug build and a CI build start and can read and write a key
+
+**Done when** a key saved on one Mac arrives on another, and no test touches the real keychain. The second Mac needs the maintainer.
+
+### Step 14: Providers and models
+
+- [ ] `HTTPClient`, the Claude and OpenAI requests, `ModelCatalog`, and `EffortSupport` from Interdict
+- [ ] Look up the current models and effort levels before copying tables; don't rely on memory
+- [ ] Log provider, model, duration, and tokens, never contents or titles
+
+**Done when** both model lists load with a real key, and errors such as a wrong key or no network have a clear message.
+
+### Step 15: AI tab
+
+- [ ] An AI tab between Source and About, `APIKeyRow` for each provider, stored on Return
+- [ ] The provider in use, with a model and an effort menu; the models load when there is a key
+- [ ] A line on what is sent, and that it is sent only when asked for
+
+**Done when** both providers can be set up, changed, and removed, and the tab says what is missing.
+
+## F. AI query
+
+### Step 16: Request and streamed answer
+
+- [ ] `AIQuery` holds message, attachments, provider, model, and effort, fixed when it is sent
+- [ ] Instructions for the answer: org format, in the language of the message, without a file header
+- [ ] Stream the answer, and let it be stopped; a stream that ends early is an error, and what arrived stays
+
+**Done when** recorded streams of both providers are read correctly in tests, cut-off ones included.
+
+### Step 17: What is sent along
+
+- [ ] The selection, or else the current note with its unsaved edits
+- [ ] The notes of attached contexts and tags, without the Trash
+- [ ] A limit by size, with the newest notes first; the popup says how many notes go along and what was left out
+- [ ] Nothing is sent before the user sees that list
+
+**Done when** tests show exactly what a request contains for each kind of attachment.
+
+### Step 18: AI popup, ⇧⌘I
+
+- [ ] The popup of step 8 with a message field and the attachments as chips that can be removed
+- [ ] Opens with ⇧⌘I, the title bar's `sparkles.rectangle.stack` button, and a menu item; without a key it leads to the AI tab
+- [ ] The answer appears as it arrives, styled like a note
+- [ ] The actions of decision 7; inserting is one step to undo
+
+**Done when** a question about a selection can be asked, answered, and the answer saved as a note without the mouse.
+
+---
+
+## Later
+
+Not scheduled yet. These are the other parts of §7; the first two would add the most.
+
+- **§7.3** Quieter tags and counters in headings, tables with aligned columns, quotes, code blocks; footnotes, images, and math
+- **§7.2** Quotes and dashes by language, drawn only; the language found per note; line breaks, OpenType features, optical sizes
+- **§7.4** Typography presets, paper tones, PDF export and printing
