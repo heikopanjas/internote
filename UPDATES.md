@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.24.1, api keys in the keychain 20:57)
+
+- the app can keep an api key for claude and one for openai in the keychain, still without an interface; the code is interdict's, adapted
+- icloud syncs the keys to the user's other macs, and they are internote's own, not shared with interdict
+- the app has its first entitlement, the keychain access group, which the provisioning profile already allows; tests build without it and never touch the real keychain
+- thirteenth step of the features implementation plan
+- version bump: 0.24.0 to 0.24.1 (patch - nothing to use yet)
+
 ### 2026-12-27 (v0.24.0, folding 20:47)
 
 - tab on a heading opens or folds its next level, and shift tab everything below it; a badge shows that a heading is folded, and a click on it opens it

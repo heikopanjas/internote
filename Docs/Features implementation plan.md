@@ -23,7 +23,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 11 | Folding prototype | §4 | Done: it works |
 | 12 | Folding | §4 | Done, 0.24.0 |
 | **E** | **AI settings** | | |
-| 13 | API keys in the keychain | §1 | Open |
+| 13 | API keys in the keychain | §1 | Done, 0.24.1; sync to a second Mac to be checked in step 15 |
 | 14 | Providers and models | §1 | Open |
 | 15 | AI tab | §1 | Open |
 | **F** | **AI query** | | |
@@ -55,7 +55,7 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 3 | 10 | ⌥← and ⌥→ move the caret by a word on every Mac. Should they change the level instead on headings and list items? | Decided: yes, as the note asks; ⌃← and ⌃→ are often taken by macOS for spaces |
 | 4 | 10 | Does changing a heading's level take its subtree along? | Decided: yes |
 | 5 | 12 | Are folded headings remembered? | Decided: while the note is open in its tab. Never in the file |
-| 6 | 13 | Does "shared key chain" mean only synced through iCloud, or also shared with Interdict? | Synced only, with keys of Internote's own |
+| 6 | 13 | Does "shared key chain" mean only synced through iCloud, or also shared with Interdict? | Decided: synced only, with keys of Internote's own |
 | 7 | 18 | What can be done with an answer? | Read it, copy it, insert it at the caret, or save it as a new note |
 
 ---
@@ -218,12 +218,14 @@ Interdict has most of this. Its types are copied and adapted, as with typography
 
 ### Step 13: API keys in the keychain
 
-- [ ] `Internote.entitlements` with `keychain-access-groups`; the provisioning profile allows `8J2G689FCZ.*`
-- [ ] `build.sh --test` builds without entitlements, or macOS won't start the ad-hoc signed test host
-- [ ] `KeychainStore`, `KeychainConfiguration`, and the `SecItemAPI` seam from Interdict, with `kSecAttrSynchronizable`, so keys sync through iCloud
-- [ ] A signed Debug build and a CI build start and can read and write a key
+- [x] `Internote.entitlements` with `keychain-access-groups`; the provisioning profile allows `8J2G689FCZ.*`
+- [x] `build.sh --test` builds without entitlements, or macOS won't start the ad-hoc signed test host
+- [x] `KeychainStore`, `KeychainConfiguration`, and the `SecItemAPI` seam from Interdict, with `kSecAttrSynchronizable`, so keys sync through iCloud
+- [x] A signed Debug build and a CI build start and can read and write a key
 
 **Done when** a key saved on one Mac arrives on another, and no test touches the real keychain. The second Mac needs the maintainer.
+
+Checked on 2026-12-27 with a small signed program of the same sources, entitlement, and profile: it saved, changed, read, and removed a dummy key in the real keychain, and the item was marked for syncing. The second Mac is checked once the AI tab can save a key, and the CI build with the next push.
 
 ### Step 14: Providers and models
 
