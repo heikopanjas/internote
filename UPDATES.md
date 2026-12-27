@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.24.2, ai providers and models 21:05)
+
+- the app can list the models of claude and openai with the efforts each accepts, still without an interface; adapted from interdict and checked against both providers' current documentation
+- the standard models are gpt-6.2 sol and, as the user chose, claude sonnet 5.6: unlike opus 5.6 it has no required data retention of 30 days, which matters for private notes
+- an effort is only sent when one was chosen, and an openai model whose page wasn't read yet offers none, since a wrong effort fails every request
+- errors have a clear message, such as for a rejected key, spent credit, too many requests, or no connection; logs and messages never have a key or any text in them
+- fourteenth step of the features implementation plan
+- version bump: 0.24.1 to 0.24.2 (patch - nothing to use yet)
+
 ### 2026-12-27 (v0.24.1, api keys in the keychain 20:57)
 
 - the app can keep an api key for claude and one for openai in the keychain, still without an interface; the code is interdict's, adapted

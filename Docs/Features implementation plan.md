@@ -24,7 +24,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 12 | Folding | §4 | Done, 0.24.0 |
 | **E** | **AI settings** | | |
 | 13 | API keys in the keychain | §1 | Done, 0.24.1; sync to a second Mac to be checked in step 15 |
-| 14 | Providers and models | §1 | Open |
+| 14 | Providers and models | §1 | Done, 0.24.2; with a real key to be checked in step 15 |
 | 15 | AI tab | §1 | Open |
 | **F** | **AI query** | | |
 | 16 | Request and streamed answer | §6 | Open |
@@ -229,11 +229,13 @@ Checked on 2026-12-27 with a small signed program of the same sources, entitleme
 
 ### Step 14: Providers and models
 
-- [ ] `HTTPClient`, the Claude and OpenAI requests, `ModelCatalog`, and `EffortSupport` from Interdict
-- [ ] Look up the current models and effort levels before copying tables; don't rely on memory
-- [ ] Log provider, model, duration, and tokens, never contents or titles
+- [x] `HTTPClient`, the Claude and OpenAI model lists (their messages come with step 16), `ModelCatalog`, and `EffortSupport` from Interdict
+- [x] Look up the current models and effort levels before copying tables; don't rely on memory
+- [x] Log provider, model, duration, and tokens (the last with step 16), never contents or titles
 
 **Done when** both model lists load with a real key, and errors such as a wrong key or no network have a clear message.
+
+Checked on 2026-12-27 against both real services with a fake key: both answered with 401, which is reported as a rejected key. The lists themselves need a real key, which the AI tab stores. Interdict should learn OpenAI's newer codes for spent credit too.
 
 ### Step 15: AI tab
 

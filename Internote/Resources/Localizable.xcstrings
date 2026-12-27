@@ -7,7 +7,35 @@
     "%@ %%" : {
 
     },
+    "%@ couldn't handle the request." : {
+
+    },
+    "%@ doesn't allow this. The API key may lack a permission, or the service isn't available where you are." : {
+
+    },
+    "%@ gets too many requests. Try again in %lld seconds." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ gets too many requests. Try again in %2$lld seconds."
+          }
+        }
+      }
+    },
+    "%@ gets too many requests. Try again in a moment." : {
+
+    },
+    "%@ is unavailable at the moment." : {
+
+    },
     "%@ pt" : {
+
+    },
+    "%@ rejected the API key." : {
+
+    },
+    "%@ sent an answer Internote couldn't read." : {
 
     },
     "%lld characters" : {
@@ -32,6 +60,9 @@
 
     },
     "About Internote" : {
+
+    },
+    "Add your %@ API key in Settings." : {
 
     },
     "Alignment:" : {
@@ -167,6 +198,9 @@
     "Example: @Home and (#shopping or milk) not \"oat milk\"" : {
 
     },
+    "Extra High" : {
+
+    },
     "Extra Large" : {
 
     },
@@ -209,6 +243,9 @@
     "Hide Source" : {
 
     },
+    "High" : {
+
+    },
     "Hoefler Text" : {
 
     },
@@ -240,6 +277,9 @@
         }
       }
     },
+    "Internote couldn't reach %@. Check your internet connection." : {
+
+    },
     "Internote couldn't save %lld notes." : {
 
     },
@@ -250,6 +290,9 @@
 
     },
     "Internote couldn't save “%@”." : {
+
+    },
+    "Internote couldn't use the keychain for the %@ API key." : {
 
     },
     "Internote keeps every note as an org file in a folder you choose. Emacs, git, and backups can use the same folder." : {
@@ -309,6 +352,12 @@
     "Loose" : {
 
     },
+    "Low" : {
+
+    },
+    "Maximum" : {
+
+    },
     "Maximum Line Height" : {
 
     },
@@ -346,6 +395,9 @@
 
     },
     "No notes" : {
+
+    },
+    "None" : {
 
     },
     "Normal" : {
@@ -534,6 +586,9 @@
     "There are too many parentheses inside each other." : {
 
     },
+    "This is a token of a Claude subscription, which doesn't work here. Create an API key in the Claude Console." : {
+
+    },
     "This note changed on disk while you were editing it." : {
 
     },
@@ -599,6 +654,9 @@
 
     },
     "Window" : {
+
+    },
+    "Your %@ credit or spending limit is used up." : {
 
     },
     "Zoom" : {
