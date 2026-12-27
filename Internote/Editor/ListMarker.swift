@@ -1,12 +1,15 @@
 import AppKit
 import IntertextCore
 
-/// What the text shows in place of a list item's bullet or checkbox: the value of `NoteStyler.listMarkerAttribute` on the
+/// What the text shows in place of a list item's bullet, checkbox, or spaces: the value of `NoteStyler.listMarkerAttribute` on the
 /// character it replaces. The text itself keeps the org source.
 internal enum ListMarker: Hashable {
     case bullet(String)
     /// A checkbox: its shape's system symbol, the mark in it, and its size as a factor of the text's.
     case checkbox(shape: String, mark: String?, scale: CGFloat)
+    /// An empty place of this width for a space, so what follows lines up. A space would be stretched in justified text, and TextKit
+    /// ignores tab stops in lines it hyphenates.
+    case space(width: CGFloat)
 
     /// How large a mark is in a shape the system has no symbol for with that mark.
     private static let markScale: CGFloat = 0.55
@@ -23,12 +26,35 @@ internal enum ListMarker: Hashable {
         }
     }
 
+    /// A range of a styled text as it is drawn, with its markers in place of their characters; nil without any. It is as long
+    /// as the range.
+    @MainActor
+    internal static func shown(in text: NSAttributedString, range: NSRange) -> NSAttributedString? {
+        var shown: NSMutableAttributedString?
+        text.enumerateAttribute(NoteStyler.listMarkerAttribute, in: range) { value, markerRange, _ in
+            if let marker = value as? ListMarker {
+                let string = shown ?? NSMutableAttributedString(attributedString: text.attributedSubstring(from: range))
+                for location in markerRange.location - range.location ..< markerRange.upperBound - range.location {
+                    let drawn = marker.string(attributes: string.attributes(at: location, effectiveRange: nil))
+                    string.replaceCharacters(in: NSRange(location: location, length: 1), with: drawn)
+                }
+                shown = string
+            }
+        }
+        return shown
+    }
+
     /// The marker as one character with the look of the text it stands in.
     @MainActor
     internal func string(attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
         switch self {
             case .bullet(let character):
                 return NSAttributedString(string: character, attributes: attributes)
+            case .space(let width):
+                let attachment = NSTextAttachment()
+                attachment.image = Self.empty
+                attachment.bounds = NSRect(x: 0, y: 0, width: width, height: 0)
+                return Self.string(attachment, attributes: attributes)
             case .checkbox(let shape, let mark, let scale):
                 let font = (attributes[.font] as? NSFont) ?? NSFont.systemFont(ofSize: NSFont.systemFontSize)
                 let attachment = NSTextAttachment()
@@ -37,10 +63,17 @@ internal enum ListMarker: Hashable {
                     // Centered on the capital letters beside it.
                     attachment.bounds = NSRect(x: 0, y: (font.capHeight - image.size.height) / 2, width: image.size.width, height: image.size.height)
                 }
-                let string = NSMutableAttributedString(attachment: attachment)
-                string.addAttributes(attributes, range: NSRange(location: 0, length: string.length))
-                return string
+                return Self.string(attachment, attributes: attributes)
         }
+    }
+
+    /// Without a picture, an attachment may show a sign for a missing file.
+    @MainActor private static let empty = NSImage(size: NSSize(width: 1, height: 1))
+
+    private static func string(_ attachment: NSTextAttachment, attributes: [NSAttributedString.Key: Any]) -> NSAttributedString {
+        let string = NSMutableAttributedString(attachment: attachment)
+        string.addAttributes(attributes, range: NSRange(location: 0, length: string.length))
+        return string
     }
 
     /// A checkbox in the accent color. Not every system has every shape with every mark, such as `checkmark.app`, which macOS 15

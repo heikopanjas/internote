@@ -186,7 +186,7 @@ struct MarkupTextViewTests {
         let storage = try #require(self.textView.textContentStorage)
         #expect(self.textView.textContentStorage(storage, textParagraphWith: NSRange(location: 0, length: 5)) == nil)
         let paragraph = try #require(self.textView.textContentStorage(storage, textParagraphWith: NSRange(location: 5, length: 11)))
-        #expect(paragraph.attributedString.string == "- \u{FFFC}X] Brot\n")
+        #expect(paragraph.attributedString.string == "- \u{FFFC}X]\u{FFFC}Brot\n")
         #expect(paragraph.attributedString.attribute(.link, at: 2, effectiveRange: nil) as? String == NoteStyler.checkboxLink)
         #expect(self.textView.string == source)
         #expect(self.guardian.fallbackCount == 0)

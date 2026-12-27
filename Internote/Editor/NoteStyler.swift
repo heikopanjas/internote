@@ -38,6 +38,9 @@ internal struct NoteStyler {
     internal let checkboxSize: CheckboxSize
     /// The heights and the space of lines the theme has no rules for.
     internal let lines: CustomLineSpacing
+    /// How far each level of a list moves in, as a fraction of the text size.
+    private static let levelIndent = 1.6
+    private let indents = ListIndents()
     /// The width of the column of text; nil for the full width.
     internal let columnWidth: CGFloat?
     /// The note's `#+LANGUAGE:`, for hyphenation.
@@ -139,17 +142,24 @@ internal struct NoteStyler {
             keywordAttributes[.kern] = style.tracking == 0 ? nil : style.tracking
             text.addAttributes(keywordAttributes, range: NSIntersectionRange(NSRange(location: firstLine.location + level + 1, length: keyword.utf16.count), firstLine))
         }
-        self.styleListMarkers(of: block, checkbox: checkbox, in: firstLine, text: text)
+        var depth = 0
+        var isFirstBlock = false
+        for case .listItem(_, _, let isFirst, _) in block.containers {
+            depth += 1
+            isFirstBlock = isFirst
+        }
+        if depth > 0 {
+            self.styleListMarkers(depth: depth, checkbox: checkbox, in: firstLine, text: text)
+        }
+        if depth > 0, block.kind == .paragraph {
+            self.indentItem(depth: depth, isFirstBlock: isFirstBlock, in: lines, text: text, size: block.textStyle.fontSize)
+        }
     }
 
     /// Draws the bullet and the checkbox of a list item's first line in the chosen style. A drawn checkbox stands alone, without the bullet
     /// before it; a number stays. The checkbox is a link in every style.
-    private func styleListMarkers(of block: PresentationBlock, checkbox: CheckboxState?, in line: NSRange, text: NSMutableAttributedString) {
-        var depth = 0
-        for case .listItem in block.containers {
-            depth += 1
-        }
-        guard depth > 0, let match = text.mutableString.substring(with: line).firstMatch(of: /^([ \t]*)([-+*]|\d+[.)])([ \t]+)(\[[ xX-]\])?/) else {
+    private func styleListMarkers(depth: Int, checkbox: CheckboxState?, in line: NSRange, text: NSMutableAttributedString) {
+        guard let match = text.mutableString.substring(with: line).firstMatch(of: /^([ \t]*)([-+*]|\d+[.)])([ \t]+)(\[[ xX-]\])?/) else {
             return
         }
         let bullet = line.location + match.1.utf16.count
@@ -175,6 +185,113 @@ internal struct NoteStyler {
         else {
             text.addAttributes([.link: Self.checkboxLink, .foregroundColor: NSColor.controlAccentColor], range: box)
         }
+    }
+
+    /// Lines up the lines of a paragraph in a list item with the item's text, wrapped ones and those the source breaks, and moves each level
+    /// in by the same step. The source keeps its spaces, and each is drawn as wide as that needs.
+    private func indentItem(depth: Int, isFirstBlock: Bool, in lines: NSRange, text: NSMutableAttributedString, size: Double) {
+        let string = text.mutableString
+        var indent: CGFloat?
+        // By location: after the last line of a text without a final newline comes the same line again.
+        var location = lines.location
+        while location < lines.upperBound {
+            let line = string.paragraphRange(for: NSRange(location: location, length: 0))
+            if location == lines.location, isFirstBlock == true, let start = Self.itemStart(of: line, in: string) {
+                self.fixSpaces(in: start.marker, of: text)
+                let level = self.levelIndent(start.spaces, in: text, depth: depth, size: size)
+                let gap = self.width(ofSpaces: start.gap, in: text)
+                let width = level + self.indents.width(ofMarker: start.marker, in: text, depth: depth) + gap
+                self.lineUp(line, indent: width, spaces: [(start.spaces, level), (start.gap, gap)], in: text)
+                indent = width
+            }
+            else {
+                indent = indent ?? self.indentOfItem(above: line, in: text, depth: depth, size: size)
+                if let width = indent {
+                    self.lineUp(line, indent: width, spaces: [(Self.spaces(at: line, in: string), width)], in: text)
+                }
+            }
+            location = line.upperBound
+        }
+    }
+
+    /// The indent of the item a later paragraph of it belongs to: the nearest item above that starts further left.
+    private func indentOfItem(above line: NSRange, in text: NSMutableAttributedString, depth: Int, size: Double) -> CGFloat? {
+        let string = text.mutableString
+        let spaces = Self.spaces(at: line, in: string).length
+        var item: ItemStart?
+        var location = line.location
+        while item == nil, location > 0 {
+            let above = string.paragraphRange(for: NSRange(location: location - 1, length: 0))
+            item = Self.itemStart(of: above, in: string).flatMap { $0.spaces.length < spaces ? $0 : nil }
+            location = above.location
+        }
+        return item.map { item in
+            return self.levelIndent(item.spaces, in: text, depth: depth, size: size) + self.indents.width(ofMarker: item.marker, in: text, depth: depth)
+                + self.width(ofSpaces: item.gap, in: text)
+        }
+    }
+
+    /// Where a list of this depth starts: a step for each level, or more when the source's spaces need it.
+    private func levelIndent(_ spaces: NSRange, in text: NSMutableAttributedString, depth: Int, size: Double) -> CGFloat {
+        return max(CGFloat(Self.levelIndent * size) * CGFloat(depth - 1), self.width(ofSpaces: spaces, in: text))
+    }
+
+    private func width(ofSpaces spaces: NSRange, in text: NSMutableAttributedString) -> CGFloat {
+        guard spaces.length > 0, let font = text.attribute(.font, at: spaces.location, effectiveRange: nil) as? NSFont else {
+            return 0
+        }
+        return self.indents.width(ofSpaceIn: font) * CGFloat(spaces.length)
+    }
+
+    /// Indents a line's wrapped lines, and draws spaces with a width of their own together.
+    private func lineUp(_ line: NSRange, indent: CGFloat, spaces: [(range: NSRange, width: CGFloat)], in text: NSMutableAttributedString) {
+        let style = NSMutableParagraphStyle()
+        if let current = text.attribute(.paragraphStyle, at: line.location, effectiveRange: nil) as? NSParagraphStyle {
+            style.setParagraphStyle(current)
+        }
+        style.headIndent = indent
+        text.addAttribute(.paragraphStyle, value: style, range: line)
+        for (range, width) in spaces where range.length > 0 {
+            text.addAttributes([Self.listMarkerAttribute: ListMarker.space(width: width / CGFloat(range.length)), .kern: 0], range: range)
+        }
+    }
+
+    /// Keeps the spaces that show in a marker, such as in `1. [ ]`, from being stretched in justified text.
+    private func fixSpaces(in marker: NSRange, of text: NSMutableAttributedString) {
+        for location in marker.location ..< marker.upperBound where [0x20, 0x09].contains(text.mutableString.character(at: location)) == true {
+            let space = NSRange(location: location, length: 1)
+            if text.attribute(Self.hiddenMarkerAttribute, at: location, effectiveRange: nil) == nil {
+                text.addAttributes([Self.listMarkerAttribute: ListMarker.space(width: self.width(ofSpaces: space, in: text)), .kern: 0], range: space)
+            }
+        }
+    }
+
+    /// The parts of an item's first line before its text.
+    private struct ItemStart {
+        /// The spaces before the marker.
+        let spaces: NSRange
+        /// The bullet or number, with the checkbox.
+        let marker: NSRange
+        /// The spaces after it.
+        let gap: NSRange
+    }
+
+    private static func itemStart(of line: NSRange, in string: NSString) -> ItemStart? {
+        guard let match = string.substring(with: line).prefixMatch(of: /([ \t]*)((?:[-+*]|\d+[.)])(?:[ \t]+\[[ xX-]\])?)([ \t]+|$)/) else {
+            return nil
+        }
+        let spaces = NSRange(location: line.location, length: match.1.utf16.count)
+        let marker = NSRange(location: spaces.upperBound, length: match.2.utf16.count)
+        return ItemStart(spaces: spaces, marker: marker, gap: NSRange(location: marker.upperBound, length: match.3.utf16.count))
+    }
+
+    /// The white space a line starts with.
+    private static func spaces(at line: NSRange, in string: NSString) -> NSRange {
+        var end = line.location
+        while end < line.upperBound, [0x20, 0x09].contains(string.character(at: end)) == true {
+            end += 1
+        }
+        return NSRange(location: line.location, length: end - line.location)
     }
 
     // MARK: - Hidden markup
@@ -302,7 +419,7 @@ internal struct NoteStyler {
     }
 
     /// The block's paragraph style on each of its lines: the space before on the first, the space after on the last. Lines
-    /// show their own indentation, so there is no indent.
+    /// show their own indentation, so there is no indent but that of list items, which comes later.
     private func styleParagraphs(of block: PresentationBlock, in lines: NSRange, text: NSMutableAttributedString) {
         var location = lines.location
         while location < lines.upperBound {

@@ -8,7 +8,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | --- | --- | --- | --- |
 | **A** | **Reading** | | |
 | 1 | Line length | §7.1 | Done, 0.17.0 |
-| 2 | Hanging indents and clear list levels | §7.1 | Open |
+| 2 | Hanging indents and clear list levels | §7.1 | Done, 0.18.0 |
 | 3 | Heading spacing | §7.1 | Open |
 | **B** | **Formatting and shortcuts** | | |
 | 4 | ⇧⌘B for the sidebar | §3 | Open |
@@ -78,11 +78,11 @@ Text runs the full width of the window. It gets a column of about 90 characters,
 
 A wrapped line starts under the bullet, and nested lists move in by only two narrow spaces.
 
-- [ ] `NoteStyler.styleParagraphs` sets `headIndent` to the drawn width of the item's start: indentation, bullet or checkbox or number, and the space after it
-- [ ] Measure what is drawn, not the source: hidden bullets have no width, checkboxes that of their symbol
-- [ ] Each level moves in by a fixed step (24 points at the medium size) through the width of the leading spaces (`.kern`), so the caret can still stand there
-- [ ] Hard-wrapped lines of an item line up with its text
-- [ ] Bullets, numbers, checkboxes in all sizes, and As Typed
+- [x] `NoteStyler.styleParagraphs` sets `headIndent` to the drawn width of the item's start: indentation, bullet or checkbox or number, and the space after it
+- [x] Measure what is drawn, not the source: hidden bullets have no width, checkboxes that of their symbol
+- [x] Each level moves in by a fixed step (24 points at the medium size). The spaces of the source are drawn as empty attachments of the right width, so the caret can still stand there; spaces with `.kern` were stretched in justified text, and TextKit ignores tab stops in lines it hyphenates
+- [x] Hard-wrapped lines of an item line up with its text
+- [x] Bullets, numbers, checkboxes in all sizes, and As Typed
 
 **Done when** wrapped lines line up with the item's text on three levels in every bullet and checkbox style, `10.` lines up like `9.` does with its own text, and typing spaces before an item still nests it.
 
@@ -258,3 +258,7 @@ Not scheduled yet. These are the other parts of §7; the first two would add the
 - **§7.3** Quieter tags and counters in headings, tables with aligned columns, quotes, code blocks; footnotes, images, and math
 - **§7.2** Quotes and dashes by language, drawn only; the language found per note; line breaks, OpenType features, optical sizes
 - **§7.4** Typography presets, paper tones, PDF export and printing
+
+Found on the way:
+
+- **Typing in one very long list is slow**, 0.12 s for a keystroke in an unbroken list of 100 KiB (debug build, 2026-12-27). Intertext replaces a list as a whole. Lists up to about 10 KiB, and notes with many lists, are fine

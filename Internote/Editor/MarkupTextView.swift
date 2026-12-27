@@ -77,17 +77,7 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// Shows the drawn bullets and checkboxes in place of their characters; the text storage keeps the source.
     internal func textContentStorage(_ textContentStorage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
-        let text = self.hiddenText.text
-        var shown: NSMutableAttributedString?
-        text.enumerateAttribute(NoteStyler.listMarkerAttribute, in: range) { value, markerRange, _ in
-            if let marker = value as? ListMarker {
-                let paragraph = shown ?? NSMutableAttributedString(attributedString: text.attributedSubstring(from: range))
-                let character = NSRange(location: markerRange.location - range.location, length: 1)
-                paragraph.replaceCharacters(in: character, with: marker.string(attributes: paragraph.attributes(at: character.location, effectiveRange: nil)))
-                shown = paragraph
-            }
-        }
-        return shown.map(NSTextParagraph.init(attributedString:))
+        return ListMarker.shown(in: self.hiddenText.text, range: range).map(NSTextParagraph.init(attributedString:))
     }
 
     // MARK: - The caret

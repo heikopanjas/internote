@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.18.0, hanging indents in lists 18:15)
+
+- wrapped lines of a list item start below its text instead of below its bullet, and so do lines the file breaks and later paragraphs of the item; lists were hard to scan before
+- each level moves in by the same clear step instead of by the width of its spaces, about a third of that
+- the files keep their spaces; they are drawn as empty places of an exact width, because justified text stretches spaces and textkit ignores tab stops in hyphenated lines
+- typing in a single unbroken list of 100 kib takes 0.12 s, which it did before too, since intertext replaces a list as a whole; noted in the plan for later
+- second step of the features implementation plan
+- version bump: 0.17.0 to 0.18.0 (minor - new feature)
+
 ### 2026-12-27 (v0.17.0, wider lines and a custom length 18:07)
 
 - narrow, normal, and wide have about 75, 90, and 110 characters instead of 60, 70, and 85, since the user found all three too narrow
