@@ -5,13 +5,16 @@ import AppKit
 internal enum SettingsLayout {
     internal static let margin: CGFloat = 24
     /// Every pane has this width, so the window keeps a landscape shape across tabs.
-    internal static let paneWidth: CGFloat = 640
+    internal static let paneWidth: CGFloat = 860
     internal static let controlColumnWidth: CGFloat = 400
+    /// The previews of the Typography and Source panes, beside the controls, and the space around their text.
+    internal static let previewSize = NSSize(width: 460, height: 500)
+    internal static let previewInset = NSSize(width: 20, height: 20)
     /// Extra space above the first row of a group.
     internal static let groupSpacing: CGFloat = 14
 
-    /// Wraps the content in a view of the pane width with the standard margins.
-    internal static func container(for content: NSView) -> NSView {
+    /// Wraps the content in a view of the pane width with the standard margins, at the leading edge or in the middle.
+    internal static func container(for content: NSView, isCentered: Bool = false) -> NSView {
         let container = NSView()
         content.translatesAutoresizingMaskIntoConstraints = false
         container.addSubview(content)
@@ -19,7 +22,9 @@ internal enum SettingsLayout {
             container.widthAnchor.constraint(equalToConstant: Self.paneWidth),
             content.topAnchor.constraint(equalTo: container.topAnchor, constant: Self.margin),
             content.bottomAnchor.constraint(equalTo: container.bottomAnchor, constant: -Self.margin),
-            content.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Self.margin),
+            isCentered == true
+                ? content.centerXAnchor.constraint(equalTo: container.centerXAnchor)
+                : content.leadingAnchor.constraint(equalTo: container.leadingAnchor, constant: Self.margin),
             content.trailingAnchor.constraint(lessThanOrEqualTo: container.trailingAnchor, constant: -Self.margin)
         ])
         return container
@@ -33,6 +38,8 @@ internal enum SettingsLayout {
         grid.rowSpacing = 8
         grid.columnSpacing = 12
         grid.rowAlignment = .firstBaseline
+        // A taller preview beside the grid must not pull its rows apart.
+        grid.setContentHuggingPriority(.required, for: .vertical)
         return grid
     }
 

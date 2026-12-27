@@ -125,7 +125,7 @@ struct EditorTitleTests {
         let same = { () -> Bool in
             let text = NSAttributedString(attributedString: self.editor.textView.attributedString())
             self.editor.apply(.standard)
-            return text.isEqual(to: self.editor.textView.attributedString())
+            return text.looksLike(self.editor.textView.attributedString())
         }
         try await self.type("Einkauf")
         #expect(same() == true)

@@ -292,7 +292,8 @@ Changed on 2026-12-20: the first version rendered the presentation and routed in
 
 - [x] An `NSTextView` subclass on TextKit 2 holds the note’s source from the body on; the header (property drawer and `#+` lines at the top) stays hidden
 - [x] AppKit does all editing; every change of characters goes to Intertext as the same source replacement, and the returned `DocumentChange`s feed `DocumentAnalyzer.update(_:to:through:)`, which restyles only the replaced blocks
-- [x] Styling comes from the `PresentationSnapshot` and “Typography”: blocks and runs get their styles, markup stays visible but dimmed
+- [x] Styling comes from the `PresentationSnapshot` and “Typography”: blocks and runs get their styles; emphasis markers, heading stars, and link brackets with their target are hidden, at the caret too, and only the source view shows them (changed 2026-12-27)
+- [x] Bullets and checkboxes are drawn in the style chosen in Settings › Typography; the file keeps its characters (added 2026-12-27)
 - [x] Undo and redo are the text view’s, with one undo manager per open note
 - [x] Checkboxes: the `[ ]` text is a link; a click calls `toggleCheckbox`; checked items use `secondaryLabelColor`
 - [x] Headings: a `TODO` keyword in the accent color, `DONE` in `secondaryLabelColor`; tags stay as dimmed source text
@@ -314,6 +315,8 @@ Copied into `Text/` from `Interdict/Text/`:
 - `TypographySettingsViewController` becomes the Typography settings pane, without the translation weight row, with a sample note as its preview; a change rebuilds the theme and reanalyzes open notes
 - The typography keys of Interdict’s `Preferences`
 
+Internote adds two choices of its own (2026-12-27): the bullet of lists (•, ◦, ▪, ‣, –, one by level, or as typed) and the look of checkboxes (seal, bubble, circle, square, diamond, app icon, or as typed), with three sizes.
+
 ### Theme rules
 
 `NotesTheme.make(from: TypographySettings) -> Theme` builds these rules. `s` is `TextSize.scale`, `p` is `ParagraphSpacingLevel.factor`; all lengths are points. The sizes reuse Interdict’s: 20 for input, 17 for translations, 15 for explanations.
@@ -324,7 +327,8 @@ Copied into `Text/` from `Interdict/Text/`:
 | `.paragraph` | — | after 6p, chosen alignment, chosen hyphenation |
 | `.heading(level: 1)` | 20s, semibold | before 20p, after 6p |
 | `.heading(level: 2)` | 17s, semibold | before 16p, after 4p |
-| `.heading(level: 3)` to `6` | 15s, semibold | before 12p, after 4p |
+| `.heading(level: 3)`, `4` | 15s, semibold; level 4 italic | before 12p, after 4p |
+| `.heading(level: 5)`, `6` | 13s, semibold; level 6 italic | before 12p, after 4p |
 | `.list(depth: n)` | — | indent 24 × n, after 4p |
 | `.strong` | semibold | — |
 | `.codeBlock` | `System Mono`, 13s, line height 1.2, tracking 0, lining figures, no ligatures | before 6p, after 6p, natural alignment, no hyphenation |

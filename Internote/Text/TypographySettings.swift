@@ -254,4 +254,7 @@ internal struct TypographySettings: Equatable, Sendable {
     internal var hyphenation = true
     /// Standard ligatures, such as fi and fl, in reading text.
     internal var ligatures = true
+    internal var bullets = BulletStyle.bullet
+    internal var checkboxes = CheckboxStyle.square
+    internal var checkboxSize = CheckboxSize.medium
 }

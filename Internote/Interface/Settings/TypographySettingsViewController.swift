@@ -16,15 +16,17 @@ extension LineSpacing: TypographyChoice {}
 extension ParagraphSpacingLevel: TypographyChoice {}
 extension CharacterSpacing: TypographyChoice {}
 extension ReadingAlignment: TypographyChoice {}
+extension BulletStyle: TypographyChoice {}
+extension CheckboxStyle: TypographyChoice {}
+extension CheckboxSize: TypographyChoice {}
 
 /// The Typography tab: every font and spacing choice of notes, with a live preview of a sample note. Every change is saved right
 /// away and restyles the open notes.
 @MainActor
 internal final class TypographySettingsViewController: NSViewController, SettingsPane {
     internal static let popUpWidth: CGFloat = 170
-    internal static let previewSize = NSSize(width: 250, height: 380)
-    /// The note the preview shows: a heading with its counter and tag, a paragraph with figures and an italic word, and a
-    /// checklist.
+    /// The note the preview shows: a heading with its counter and tag, a paragraph with figures and an italic word, a checklist, and
+    /// a list with a nested one under a smaller heading.
     internal static let sampleNote = """
         * Wochenendeinkauf [1/3] :einkauf:
         Für Samstag, den 20. Dezember 2026, die /frische/ Liste mit 3 Dingen.
@@ -32,6 +34,12 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         - [ ] Milch
         - [X] Brot
         - [ ] Kartoffeln, 2 kg
+
+        ** Nicht vergessen
+        - Pfandflaschen
+          - die aus dem Keller
+          - die vom Balkon
+        - Einkaufstasche
 
         """
 
@@ -42,11 +50,14 @@ internal final class TypographySettingsViewController: NSViewController, Setting
     internal let paragraphSpacingPopUp = NSPopUpButton()
     internal let characterSpacingPopUp = NSPopUpButton()
     internal let alignmentPopUp = NSPopUpButton()
+    internal let bulletsPopUp = NSPopUpButton()
+    internal let checkboxesPopUp = NSPopUpButton()
+    internal let checkboxSizePopUp = NSPopUpButton()
     internal let hyphenationCheckbox = NSButton(
         checkboxWithTitle: String(localized: "Hyphenation"), target: nil, action: nil)
     internal let ligaturesCheckbox = NSButton(checkboxWithTitle: String(localized: "Ligatures"), target: nil, action: nil)
     internal let restoreDefaultsButton = NSButton(title: String(localized: "Restore Defaults"), target: nil, action: nil)
-    internal let previewView = NSTextView(usingTextLayoutManager: true)
+    internal let previewView = MarkupTextView(frame: .zero)
     /// Called after a change, so open notes take the new typography.
     internal var onChange: () -> Void = {}
 
@@ -77,6 +88,12 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         Self.fill(self.paragraphSpacingPopUp, with: ParagraphSpacingLevel.self)
         Self.fill(self.characterSpacingPopUp, with: CharacterSpacing.self)
         Self.fill(self.alignmentPopUp, with: ReadingAlignment.self)
+        Self.fill(self.bulletsPopUp, with: BulletStyle.self)
+        Self.fill(self.checkboxesPopUp, with: CheckboxStyle.self)
+        Self.fill(self.checkboxSizePopUp, with: CheckboxSize.self)
+        for (item, style) in zip(self.checkboxesPopUp.itemArray, CheckboxStyle.allCases) {
+            item.image = style.symbolName.flatMap { ListMarker.image(shape: $0, mark: ListMarker.mark(.checked), size: NSFont.systemFontSize) }
+        }
         // Each typeface shows its name in itself.
         for (item, font) in zip(self.readingFontPopUp.itemArray, ReadingFont.allCases) {
             let sample = NotesFontProvider.shared.font(family: font.themeFamily, size: NSFont.systemFontSize)
@@ -102,6 +119,9 @@ internal final class TypographySettingsViewController: NSViewController, Setting
             [SettingsLayout.label(String(localized: "Paragraph Spacing:")), self.paragraphSpacingPopUp],
             [SettingsLayout.label(String(localized: "Character Spacing:")), self.characterSpacingPopUp],
             [SettingsLayout.label(String(localized: "Alignment:")), self.alignmentPopUp],
+            [SettingsLayout.label(String(localized: "List Bullets:")), self.bulletsPopUp],
+            [SettingsLayout.label(String(localized: "Checkboxes:")), self.checkboxesPopUp],
+            [SettingsLayout.label(String(localized: "Checkbox Size:")), self.checkboxSizePopUp],
             [NSGridCell.emptyContentView, self.hyphenationCheckbox],
             [NSGridCell.emptyContentView, self.ligaturesCheckbox],
             [NSGridCell.emptyContentView, self.restoreDefaultsButton]
@@ -112,7 +132,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         for row in 0 ..< grid.numberOfRows {
             grid.cell(atColumnIndex: 0, rowIndex: row).contentView?.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
-        for groupStart in [3, 6, 9] {
+        for groupStart in [3, 6, 7, 10, 12] {
             SettingsLayout.startGroup(at: groupStart, in: grid)
         }
 
@@ -124,11 +144,11 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         previewScroll.backgroundColor = .textBackgroundColor
         self.previewView.autoresizingMask = [.width]
         self.previewView.isEditable = false
-        self.previewView.textContainerInset = NSSize(width: 8, height: 8)
+        self.previewView.textContainerInset = SettingsLayout.previewInset
         previewScroll.setAccessibilityLabel(String(localized: "Preview"))
         NSLayoutConstraint.activate([
-            previewScroll.widthAnchor.constraint(equalToConstant: Self.previewSize.width),
-            previewScroll.heightAnchor.constraint(equalToConstant: Self.previewSize.height)
+            previewScroll.widthAnchor.constraint(equalToConstant: SettingsLayout.previewSize.width),
+            previewScroll.heightAnchor.constraint(equalToConstant: SettingsLayout.previewSize.height)
         ])
 
         let columns = NSStackView(views: [grid, previewScroll])
@@ -142,7 +162,8 @@ internal final class TypographySettingsViewController: NSViewController, Setting
     internal var popUps: [NSPopUpButton] {
         return [
             self.readingFontPopUp, self.textSizePopUp, self.figuresPopUp, self.lineSpacingPopUp,
-            self.paragraphSpacingPopUp, self.characterSpacingPopUp, self.alignmentPopUp
+            self.paragraphSpacingPopUp, self.characterSpacingPopUp, self.alignmentPopUp,
+            self.bulletsPopUp, self.checkboxesPopUp, self.checkboxSizePopUp
         ]
     }
 
@@ -158,6 +179,11 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         Self.select(settings.paragraphSpacing, in: self.paragraphSpacingPopUp)
         Self.select(settings.characterSpacing, in: self.characterSpacingPopUp)
         Self.select(settings.alignment, in: self.alignmentPopUp)
+        Self.select(settings.bullets, in: self.bulletsPopUp)
+        Self.select(settings.checkboxes, in: self.checkboxesPopUp)
+        Self.select(settings.checkboxSize, in: self.checkboxSizePopUp)
+        // Checkboxes as typed are as large as the text.
+        self.checkboxSizePopUp.isEnabled = settings.checkboxes != .asTyped
         self.hyphenationCheckbox.state = (settings.hyphenation == true) ? .on : .off
         self.ligaturesCheckbox.state = (settings.ligatures == true) ? .on : .off
         self.restoreDefaultsButton.isEnabled = settings != .standard
@@ -175,6 +201,9 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         settings.paragraphSpacing = Self.choice(in: self.paragraphSpacingPopUp, saved: saved.paragraphSpacing)
         settings.characterSpacing = Self.choice(in: self.characterSpacingPopUp, saved: saved.characterSpacing)
         settings.alignment = Self.choice(in: self.alignmentPopUp, saved: saved.alignment)
+        settings.bullets = Self.choice(in: self.bulletsPopUp, saved: saved.bullets)
+        settings.checkboxes = Self.choice(in: self.checkboxesPopUp, saved: saved.checkboxes)
+        settings.checkboxSize = Self.choice(in: self.checkboxSizePopUp, saved: saved.checkboxSize)
         settings.hyphenation = self.hyphenationCheckbox.state == .on
         settings.ligatures = self.ligaturesCheckbox.state == .on
         self.save(settings)
@@ -186,7 +215,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
 
     /// The sample note as the editor shows it with these settings.
     internal static func preview(_ settings: TypographySettings) -> NSAttributedString {
-        return NoteStyler(theme: NotesTheme.make(from: settings), language: "de").styled(Self.sampleNote)
+        return NoteStyler(settings: settings, language: "de").styled(Self.sampleNote)
     }
 
     private func save(_ settings: TypographySettings) -> Void {

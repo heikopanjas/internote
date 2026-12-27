@@ -10,10 +10,11 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 
 - **Quick capture.** A floating panel opens over the app you are in, full-screen apps included, and gives the focus back when you save. You can change the shortcut in the settings.
 - **Contexts and tags.** Type `@Home` or `#shopping` in a note. The name leaves the text and becomes an org file tag. A note can have as many as you like.
+- **No markup in the way.** Headings, *emphasis*, and links look like what they are, without org's stars, slashes, and brackets. Show the source to see them.
 - **Checklists.** Org checkboxes can be ticked in the note or straight from the sidebar, which lists the open items of all notes.
 - **Full-text search.** Results appear while you type.
 - **Tabs.** Each note keeps its own caret, scroll position, and undo history.
-- **Typography.** Choose the font, size, and spacing for your notes, and a separate monospaced font for the source view.
+- **Typography.** Choose the font, size, and spacing for your notes, the look of bullets and checkboxes, and a separate monospaced font for the source view.
 - **Safe with other editors.** If another app changes a note while you edit it, Internote asks which version to keep. Text you hadn't saved comes back after a crash.
 
 ## Install

@@ -62,7 +62,8 @@ struct NoteEditorControllerTests {
         #expect(self.editor.placeholder.isHidden == true)
         #expect(self.editor.textView.isEditable == true)
         #expect(self.editor.url == url)
-        #expect(self.editor.textView.selectedRange() == NSRange(location: 0, length: 0))
+        // After the heading's hidden stars.
+        #expect(self.editor.textView.selectedRange() == NSRange(location: 2, length: 0))
         await self.editor.show(nil).value
         #expect(self.shown == "")
         #expect(self.editor.placeholder.isHidden == false)
@@ -328,36 +329,26 @@ struct NoteEditorControllerTests {
         #expect(self.editor.isShowingSource == false)
     }
 
-    @Test func markersShowOnTheCaretsParagraphOnly() async throws {
-        try await self.open("Eins /zwei/\n\nDrei /vier/\n")
+    @Test func markersStayHiddenAtTheCaretAndShowInTheSource() async throws {
+        let url = try await self.open("Eins /zwei/\n\nDrei /vier/\n")
         func isVisible(_ marker: String) -> Bool {
             let location = (self.shown as NSString).range(of: marker).location
             return self.editor.textView.attributedString().attribute(.foregroundColor, at: location, effectiveRange: nil) as? NSColor != .clear
         }
-        #expect(isVisible("/zwei") == true)
-        #expect(isVisible("/vier") == false)
-        try self.caret(after: "Drei ")
+        try self.caret(after: "zw")
         #expect(isVisible("/zwei") == false)
-        #expect(isVisible("/vier") == true)
-        // At the very end of the text, the last line counts, not the first.
-        self.editor.textView.setSelectedRange(NSRange(location: (self.shown as NSString).length - 1, length: 0))
-        #expect(isVisible("/vier") == true)
-        self.editor.textView.setSelectedRange(NSRange(location: (self.shown as NSString).length, length: 0))
-        #expect(isVisible("/zwei") == false)
-        try self.caret(after: "Drei ")
-        // Typing restyles the line and keeps its markers shown.
         self.type("x")
-        #expect(isVisible("/vier") == true)
-        #expect(self.editor.revealedRange == (self.shown as NSString).paragraphRange(for: self.editor.textView.selectedRange()))
+        #expect(isVisible("/zwxei") == false)
+        #expect(self.session(url).hasSuffix("Eins /zwxei/\n\nDrei /vier/\n") == true)
         // A composition goes through the restyling too.
+        try self.caret(after: "vier/")
         self.editor.textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: Self.none)
         self.editor.textView.setMarkedText("´´", selectedRange: NSRange(location: 2, length: 0), replacementRange: Self.none)
         self.type("é")
-        #expect(self.shown.contains("Drei xé") == true)
-        // The source shows every marker as it is.
+        #expect(self.session(url).hasSuffix("Drei /vieré/\n") == true)
+        #expect(isVisible("/vier") == false)
         self.editor.toggleSource()
-        self.editor.revealMarkers()
-        #expect(isVisible("/zwei") == true)
+        #expect(isVisible("/zwxei") == true)
     }
 
     @Test func differencesKeepSurrogatePairsWhole() {

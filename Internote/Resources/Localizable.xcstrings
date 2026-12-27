@@ -10,6 +10,12 @@
     "All Notes" : {
 
     },
+    "App Icon" : {
+
+    },
+    "As Typed" : {
+
+    },
     "Automatically check for updates" : {
 
     },
@@ -23,6 +29,9 @@
 
     },
     "Bring All to Front" : {
+
+    },
+    "Bubble" : {
 
     },
     "Cancel" : {
@@ -46,6 +55,12 @@
     "Check for Updates…" : {
 
     },
+    "Checkbox Size:" : {
+
+    },
+    "Checkboxes:" : {
+
+    },
     "Choose" : {
 
     },
@@ -53,6 +68,9 @@
 
     },
     "Choose the folder for your notes. Internote reads and writes org files there." : {
+
+    },
+    "Circle" : {
 
     },
     "Close Tab" : {
@@ -87,6 +105,9 @@
 
     },
     "Development builds do not check for updates." : {
+
+    },
+    "Diamond" : {
 
     },
     "Edit" : {
@@ -204,6 +225,9 @@
     "Lining" : {
 
     },
+    "List Bullets:" : {
+
+    },
     "Loose" : {
 
     },
@@ -300,6 +324,9 @@
     "Save" : {
 
     },
+    "Seal" : {
+
+    },
     "Search" : {
 
     },
@@ -343,6 +370,9 @@
 
     },
     "Source Font:" : {
+
+    },
+    "Square" : {
 
     },
     "Tags" : {
@@ -411,7 +441,25 @@
     "Zoom" : {
 
     },
+    "– Dash" : {
+
+    },
+    "• Bullet" : {
+
+    },
+    "• ◦ ▪ By Level" : {
+
+    },
+    "‣ Triangle" : {
+
+    },
     "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close" : {
+
+    },
+    "▪ Square" : {
+
+    },
+    "◦ Circle" : {
 
     }
   },

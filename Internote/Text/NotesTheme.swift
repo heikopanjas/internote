@@ -26,10 +26,11 @@ internal enum NotesTheme {
                 selector: .heading(level: 2), textStyle: TextStyleOverrides(fontSize: 17 * s, fontWeight: .semibold),
                 blockStyle: BlockStyleOverrides(marginBefore: 16 * p, marginAfter: 4 * p))
         ]
-        for level in 3 ... 6 {
+        // The stars are hidden, so each level looks different.
+        for (level, size, italic) in [(3, 15.0, false), (4, 15.0, true), (5, 13.0, false), (6, 13.0, true)] {
             rules.append(
                 StyleRule(
-                    selector: .heading(level: level), textStyle: TextStyleOverrides(fontSize: 15 * s, fontWeight: .semibold),
+                    selector: .heading(level: level), textStyle: TextStyleOverrides(fontSize: size * s, fontWeight: .semibold, italic: italic),
                     blockStyle: BlockStyleOverrides(marginBefore: 12 * p, marginAfter: 4 * p)))
         }
         for depth in 1 ... Self.maximumListDepth {

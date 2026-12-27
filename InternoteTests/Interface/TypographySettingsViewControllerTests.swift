@@ -7,7 +7,7 @@ import Testing
 struct TypographySettingsViewControllerTests {
     static let changed = TypographySettings(
         readingFont: .charter, textSize: .large, figures: .oldStyle, lineSpacing: .loose, paragraphSpacing: .compact, characterSpacing: .tight,
-        alignment: .justified, hyphenation: false, ligatures: false)
+        alignment: .justified, hyphenation: false, ligatures: false, bullets: .byLevel, checkboxes: .circle, checkboxSize: .large)
 
     let preferences = Preferences(store: KeyValueStoreDouble())
 
@@ -25,7 +25,7 @@ struct TypographySettingsViewControllerTests {
 
     @Test func controlsShowTheStandardSettings() {
         let controller = self.makeController()
-        #expect(controller.popUps.map(\.titleOfSelectedItem) == ["New York", "Medium", "Lining", "Normal", "Normal", "Normal", "Left"])
+        #expect(controller.popUps.map(\.titleOfSelectedItem) == ["New York", "Medium", "Lining", "Normal", "Normal", "Normal", "Left", "• Bullet", "Square", "Medium"])
         #expect(controller.hyphenationCheckbox.state == .on)
         #expect(controller.restoreDefaultsButton.isEnabled == false)
         let georgia = controller.readingFontPopUp.item(withTitle: "Georgia")?.attributedTitle
@@ -46,7 +46,7 @@ struct TypographySettingsViewControllerTests {
         #expect(saved.ligatures == false)
         #expect(changes == 1)
         #expect(controller.restoreDefaultsButton.isEnabled == true)
-        let heading = controller.previewView.attributedString().attribute(.font, at: 0, effectiveRange: nil) as? NSFont
+        let heading = controller.previewView.attributedString().attribute(.font, at: 2, effectiveRange: nil) as? NSFont
         #expect(heading?.familyName == "Charter")
     }
 
@@ -60,6 +60,14 @@ struct TypographySettingsViewControllerTests {
         #expect(self.preferences.typographySettings == Self.changed)
         controller.restoreDefaults(nil)
         #expect(self.preferences.typographySettings == .standard)
+    }
+
+    @Test func checkboxesAsTypedHaveNoSize() {
+        let controller = self.makeController()
+        #expect(controller.checkboxSizePopUp.isEnabled == true)
+        controller.checkboxesPopUp.selectItem(withTitle: "As Typed")
+        controller.settingChanged(controller.checkboxesPopUp)
+        #expect(controller.checkboxSizePopUp.isEnabled == false)
     }
 
     @Test func previewShowsTheSampleNote() {

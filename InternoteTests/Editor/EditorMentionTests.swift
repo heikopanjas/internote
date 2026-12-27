@@ -115,7 +115,7 @@ struct EditorMentionTests {
     }
 
     @Test(arguments: [
-        ("[[file:a.org][siehe|]]\n", " @anna und", "[[file:a.org][siehe @anna und]]\n"), ("[[file:a.org|]]\n", " #b c", "[[file:a.org #b c]]\n"),
+        ("[[file:a.org][sie|he]]\n", " @anna und", "[[file:a.org][sie @anna undhe]]\n"), ("[[file:a|.org]]\n", " #b c", "[[file:a #b c.org]]\n"),
         ("Text |\n", "[[file:a.org][siehe @anna und", "Text [[file:a.org][siehe @anna und\n")
     ])
     func namesInALinkStayInIt(start: String, typed: String, end: String) async throws {

@@ -14,7 +14,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     private static let rowPadding: CGFloat = 10
 
     internal let panel = CapturePanel()
-    internal let textView = NSTextView(usingTextLayoutManager: true)
+    internal let textView = MarkupTextView(frame: .zero)
     /// Offers contexts and tags after `@` and `#`; off while the source shows.
     internal let mentionPicker: MentionPicker
     /// The draft's title, contexts, and tags above the text.
@@ -59,12 +59,10 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     private var isReopened = false
     private var styler: NoteStyler
     private var sourceSettings = SourceSettings(fontFamily: SourceSettings.systemMono)
-    /// The paragraph whose hidden emphasis markers show, where the caret is.
-    private var revealedRange: NSRange?
 
     internal init(screens: any ScreenLocating, settings: TypographySettings = .standard) {
         self.screens = screens
-        self.styler = NoteStyler(theme: NotesTheme.make(from: settings))
+        self.styler = NoteStyler(settings: settings)
         self.mentionPicker = MentionPicker(textView: self.textView)
         self.header = NoteHeaderView(inset: 13, body: self.textView)
         super.init()
@@ -245,7 +243,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// Follows the Typography settings.
     internal func apply(_ settings: TypographySettings) -> Void {
-        self.styler = NoteStyler(theme: NotesTheme.make(from: settings))
+        self.styler = NoteStyler(settings: settings)
         self.titleView.apply(settings)
         self.restyle()
         self.updateTypingAttributes()
@@ -268,7 +266,6 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         }
         else {
             self.styler.style(storage)
-            self.revealedRange = NoteStyler.revealMarkers(in: storage, selection: self.textView.selectedRange(), revealed: nil)
         }
         if storage.length == 0 {
             self.updateTypingAttributes()
@@ -288,9 +285,6 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     }
 
     internal func textViewDidChangeSelection(_ notification: Notification) {
-        if let storage = self.textView.textStorage, self.panel.isShowingSource == false {
-            self.revealedRange = NoteStyler.revealMarkers(in: storage, selection: self.textView.selectedRange(), revealed: self.revealedRange)
-        }
         self.mentionPicker.follow()
     }
 
@@ -336,8 +330,6 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.textView.isAutomaticQuoteSubstitutionEnabled = false
         self.textView.isAutomaticDashSubstitutionEnabled = false
         self.textView.textContainerInset = NSSize(width: 8, height: 8)
-        // Links and checkboxes bring their own look from the styler, as in the editor.
-        self.textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         self.textView.isVerticallyResizable = true
         self.textView.autoresizingMask = [.width]
         self.textView.delegate = self

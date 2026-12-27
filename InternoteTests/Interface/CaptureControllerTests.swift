@@ -357,21 +357,21 @@ struct CaptureControllerTests {
         let controller = self.make()
         let settings = TypographySettings(readingFont: .charter, textSize: .large, lineSpacing: .loose, characterSpacing: .tight)
         let text = "Einkauf @Home\n\n* Liste\n- [ ] Milch\n- [X] Brot\n"
-        #expect(controller.textView.typingAttributes[.font] as? NSFont == NoteStyler(theme: NotesTheme.make(from: .standard)).paragraphAttributes[.font] as? NSFont)
+        #expect(controller.textView.typingAttributes[.font] as? NSFont == NoteStyler(settings: .standard).paragraphAttributes[.font] as? NSFont)
         self.type(text, in: controller)
         controller.apply(settings)
-        #expect(controller.textView.textStorage?.isEqual(to: NoteStyler(theme: NotesTheme.make(from: settings)).styled(text)) == true)
+        #expect(controller.textView.textStorage?.looksLike(NoteStyler(settings: settings).styled(text)) == true)
         #expect(controller.textView.typingAttributes[.font] as? NSFont == self.attribute(.font, at: 0, in: controller))
     }
 
-    @Test func markersShowOnTheCaretsLineOnly() {
+    @Test func markersStayHiddenAtTheCaret() {
         let controller = self.make()
         self.type("/eins/\n\nzwei", in: controller)
-        #expect(self.attribute(.foregroundColor, at: 0, in: controller) == NSColor.clear)
         controller.textView.setSelectedRange(NSRange(location: 2, length: 0))
-        #expect(self.attribute(.foregroundColor, at: 0, in: controller) == NSColor.secondaryLabelColor)
-        controller.textView.setSelectedRange(NSRange(location: 9, length: 0))
         #expect(self.attribute(.foregroundColor, at: 0, in: controller) == NSColor.clear)
+        controller.textView.setSelectedRange(NSRange(location: 6, length: 0))
+        self.type("e", in: controller)
+        #expect(controller.textView.string == "/einse/\n\nzwei")
     }
 
     @Test func commandPeriodSwitchesToTheSourceAndASaveBack() async {

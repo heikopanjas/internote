@@ -1,0 +1,276 @@
+import AppKit
+
+/// A text view for styled org source that hides its markup (`NoteStyler`): the text is the source, and the user moves, types, and
+/// deletes as if only what shows were there. The editor, the capture panel, and the Typography preview use it.
+///
+/// Only what the user does is adjusted. Changes the app makes through the text storage, undo, and redo change the source exactly as
+/// they say. A text without hidden markup, such as a note's source, behaves as in any text view.
+@MainActor
+internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageDelegate {
+    /// Plain text, under its name and the older one AppKit copies it with.
+    private static let textTypes: [NSPasteboard.PasteboardType] = [.string, NSPasteboard.PasteboardType("NSStringPboardType")]
+
+    /// The change a command asks for, while it is only measured.
+    private var measured: (range: NSRange, replacement: String)?
+    private var isMeasuring = false
+    /// Where the caret is right after the user typed a character that then became hidden markup, such as the second `/` of `/usr/`. What
+    /// is typed next stays there, since it may show that the characters were no markup, as in `/usr/local`.
+    private var typedMarkupEnd: Int?
+
+    override internal init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        self.textContentStorage?.delegate = self
+        // Links and checkboxes bring their own look from the styler; the text view only adds the pointing hand.
+        self.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+    }
+
+    override internal init(frame frameRect: NSRect, textContainer container: NSTextContainer?) {
+        super.init(frame: frameRect, textContainer: container)
+    }
+
+    internal required init?(coder: NSCoder) {
+        return nil
+    }
+
+    private var hiddenText: HiddenText {
+        return HiddenText(text: self.textStorage ?? NSTextStorage())
+    }
+
+    // MARK: - List markers
+
+    /// Shows the drawn bullets and checkboxes in place of their characters; the text storage keeps the source.
+    internal func textContentStorage(_ textContentStorage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
+        let text = self.hiddenText.text
+        var shown: NSMutableAttributedString?
+        text.enumerateAttribute(NoteStyler.listMarkerAttribute, in: range) { value, markerRange, _ in
+            if let marker = value as? ListMarker {
+                let paragraph = shown ?? NSMutableAttributedString(attributedString: text.attributedSubstring(from: range))
+                let character = NSRange(location: markerRange.location - range.location, length: 1)
+                paragraph.replaceCharacters(in: character, with: marker.string(attributes: paragraph.attributes(at: character.location, effectiveRange: nil)))
+                shown = paragraph
+            }
+        }
+        return shown.map(NSTextParagraph.init(attributedString:))
+    }
+
+    // MARK: - The caret
+
+    /// Every caret goes through here, also a click's. In hidden markup it moves to the place where it shows.
+    override internal func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
+        self.typedMarkupEnd = nil
+        guard ranges.count == 1, let range = ranges.first?.rangeValue, range.length == 0, self.hasMarkedText() == false else {
+            super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+            return
+        }
+        let caret = NSRange(location: self.hiddenText.caret(at: range.location), length: 0)
+        super.setSelectedRanges([NSValue(range: caret)], affinity: affinity, stillSelecting: stillSelecting)
+    }
+
+    /// The text around the caret may have become markup, or stopped being it.
+    override internal func didChangeText() {
+        super.didChangeText()
+        let selection = self.selectedRange()
+        if selection.length == 0, self.hasMarkedText() == false, self.hiddenText.caret(at: selection.location) != selection.location {
+            self.setSelectedRange(selection)
+        }
+    }
+
+    // MARK: - Commands
+
+    override internal func doCommand(by selector: Selector) {
+        switch selector {
+            case #selector(self.moveLeft(_:)), #selector(self.moveBackward(_:)):
+                self.move(by: selector) { $0.character(before: $1).location }
+            case #selector(self.moveRight(_:)), #selector(self.moveForward(_:)):
+                self.move(by: selector) { $0.character(after: $1).upperBound }
+            case #selector(self.moveLeftAndModifySelection(_:)), #selector(self.moveBackwardAndModifySelection(_:)),
+                #selector(self.moveRightAndModifySelection(_:)), #selector(self.moveForwardAndModifySelection(_:)):
+                self.extendSelection(by: selector)
+            case #selector(self.deleteBackward(_:)) where self.selectedRange().length == 0:
+                self.deleteBackwardAtCaret(by: selector)
+            case #selector(self.deleteForward(_:)) where self.selectedRange().length == 0:
+                self.deleteCharacter(by: selector) { $0.character(after: $1) }
+            default:
+                if NSStringFromSelector(selector).hasPrefix("delete") == true {
+                    self.change {
+                        super.doCommand(by: selector)
+                    }
+                }
+                else {
+                    super.doCommand(by: selector)
+                }
+        }
+    }
+
+    /// Moves the caret from hidden markup past the next character that shows; anywhere else AppKit moves it.
+    private func move(by selector: Selector, to target: (HiddenText, Int) -> Int) -> Void {
+        let selection = self.selectedRange()
+        let text = self.hiddenText
+        guard selection.length == 0, text.run(at: selection.location).length > 0 else {
+            super.doCommand(by: selector)
+            return
+        }
+        self.setSelectedRange(NSRange(location: target(text, selection.location), length: 0))
+        self.scrollRangeToVisible(self.selectedRange())
+    }
+
+    /// Extends the selection until one more or one less character of it shows.
+    private func extendSelection(by selector: Selector) -> Void {
+        let text = self.hiddenText
+        let visible = text.visibleLength(of: self.selectedRange())
+        var previous: NSRange
+        repeat {
+            previous = self.selectedRange()
+            super.doCommand(by: selector)
+        } while self.selectedRange() != previous && text.visibleLength(of: self.selectedRange()) == visible
+    }
+
+    /// Backspace: at a heading's start it removes the stars, after a checkbox or a bullet all of that, and else the character that
+    /// shows before the caret.
+    private func deleteBackwardAtCaret(by selector: Selector) -> Void {
+        let caret = self.selectedRange().location
+        let text = self.hiddenText
+        let stars = text.pieces(in: text.run(at: caret)).first { $0.markup.kind == .heading }?.range
+        if let markup = stars ?? text.listMarkup(before: caret) {
+            self.apply(HiddenText.Edit(range: markup, replacement: "", caret: markup.location))
+        }
+        else {
+            self.deleteCharacter(by: selector) { $0.character(before: $1) }
+        }
+    }
+
+    /// Deletes a character next to the caret, with the markup it leaves empty. Without markup there, AppKit does it.
+    private func deleteCharacter(by selector: Selector, _ character: (HiddenText, Int) -> NSRange) -> Void {
+        let text = self.hiddenText
+        let caret = self.selectedRange().location
+        let range = character(text, caret)
+        let edit = text.edit(range, with: "")
+        if text.run(at: caret).length == 0, edit.range == range {
+            super.doCommand(by: selector)
+        }
+        else if range.length > 0 {
+            self.apply(edit)
+        }
+    }
+
+    // MARK: - Changes
+
+    override internal func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
+        guard self.isMeasuring == false else {
+            self.measured = replacementString.map { (affectedCharRange, $0) }
+            return false
+        }
+        return super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+    }
+
+    /// Runs a command without letting it change the text, and makes the change it asks for so that markup stays whole. A command that
+    /// needs no adjusting runs again.
+    private func change(_ command: () -> Void) -> Void {
+        self.isMeasuring = true
+        self.measured = nil
+        command()
+        self.isMeasuring = false
+        guard let change = self.measured else {
+            return
+        }
+        let text = self.hiddenText
+        let edit = text.visibleLength(of: change.range) > 0 ? text.edit(change.range, with: change.replacement) : self.editOfMarkup(change, in: text)
+        if edit.changes(change.range, with: change.replacement) == true {
+            self.apply(edit)
+        }
+        else {
+            command()
+        }
+    }
+
+    /// The change for a range in which nothing shows, such as from a heading's start back to the start of its line: a heading's stars go,
+    /// and other markup stays.
+    private func editOfMarkup(_ change: (range: NSRange, replacement: String), in text: HiddenText) -> HiddenText.Edit {
+        let stars = text.pieces(in: change.range).first { $0.markup.kind == .heading }?.range
+        let range = stars ?? NSRange(location: change.range.upperBound, length: 0)
+        return HiddenText.Edit(range: range, replacement: change.replacement, caret: range.location + (change.replacement as NSString).length)
+    }
+
+    private func apply(_ edit: HiddenText.Edit) -> Void {
+        guard edit.range.length > 0 || edit.replacement.isEmpty == false else {
+            return
+        }
+        self.breakUndoCoalescing()
+        if self.shouldChangeText(in: edit.range, replacementString: edit.replacement) == true {
+            self.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
+            self.didChangeText()
+            self.setSelectedRange(NSRange(location: edit.caret, length: 0))
+            self.scrollRangeToVisible(self.selectedRange())
+        }
+        self.breakUndoCoalescing()
+    }
+
+    override internal func insertText(_ string: Any, replacementRange: NSRange) {
+        let isAtCaret = replacementRange.location == NSNotFound
+        let range = isAtCaret == true ? self.selectedRange() : replacementRange
+        let typed = (string as? NSAttributedString)?.string ?? "\(string)"
+        guard self.hasMarkedText() == false else {
+            super.insertText(string, replacementRange: replacementRange)
+            return
+        }
+        let text = self.hiddenText
+        if range.length > 0 {
+            let edit = text.edit(range, with: typed)
+            if edit.changes(range, with: typed) == true {
+                self.apply(edit)
+                return
+            }
+        }
+        let location = isAtCaret == true && range.length == 0 && self.typedMarkupEnd != range.location ? text.insertion(of: typed, at: range.location) : range.location
+        super.insertText(string, replacementRange: location == range.location ? replacementRange : NSRange(location: location, length: 0))
+        if location != range.location {
+            // The caret follows only an insertion at its own place.
+            self.setSelectedRange(NSRange(location: location + (typed as NSString).length, length: 0))
+        }
+        let caret = self.selectedRange()
+        if caret.length == 0, text.isHidden(at: caret.location - 1) == true, HiddenText.isMarker(typed) == true {
+            self.typedMarkupEnd = caret.location
+        }
+    }
+
+    /// A composition, such as a dead key's, starts where its letter will go.
+    override internal func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        var place = replacementRange
+        let selection = self.selectedRange()
+        if self.hasMarkedText() == false, replacementRange.location == NSNotFound {
+            let text = self.hiddenText
+            if selection.length > 0, text.edit(selection, with: "x").changes(selection, with: "x") == true {
+                self.apply(text.edit(selection, with: ""))
+            }
+            else if selection.length == 0, self.typedMarkupEnd != selection.location {
+                let location = text.insertion(of: "x", at: selection.location)
+                place = location == selection.location ? place : NSRange(location: location, length: 0)
+            }
+        }
+        super.setMarkedText(string, selectedRange: selectedRange, replacementRange: place)
+    }
+
+    /// Cutting comes here too, after it copied the selection.
+    override internal func delete(_ sender: Any?) {
+        self.change {
+            super.delete(sender)
+        }
+    }
+
+    /// Pasting comes here, with or without formatting.
+    override internal func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        var isRead = false
+        self.change {
+            isRead = super.readSelection(from: pboard, type: type)
+        }
+        return isRead
+    }
+
+    /// Copies the source of what is selected, with the markup of everything that is selected whole.
+    override internal func writeSelection(to pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        guard Self.textTypes.contains(type) == true, self.selectedRanges.count == 1 else {
+            return super.writeSelection(to: pboard, type: type)
+        }
+        return pboard.setString(self.hiddenText.source(of: self.selectedRange()), forType: type)
+    }
+}

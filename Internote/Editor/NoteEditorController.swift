@@ -64,8 +64,6 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     private var styler: NoteStyler
     /// Set while the editor changes the text itself to follow the source, so the change isn't sent back.
     private var isFollowingSource = false
-    /// The paragraph whose hidden emphasis markers show, where the caret is.
-    internal private(set) var revealedRange: NSRange?
     private let transclusions: @Sendable (TransclusionBlock) -> [Block]
 
     /// `transclusions` gives the content a transclusion shows; none by default.
@@ -75,7 +73,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.mentionPicker = MentionPicker(textView: self.textView)
         self.header = NoteHeaderView(inset: 29, body: self.textView)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: transclusions)
-        self.styler = NoteStyler(theme: theme)
+        self.styler = NoteStyler(settings: settings)
         super.init(nibName: nil, bundle: nil)
         self.titleView.apply(settings)
         self.titleView.sharedUndoManager = { [weak self] in
@@ -113,8 +111,6 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.textView.isAutomaticTextReplacementEnabled = false
         self.textView.isAutomaticSpellingCorrectionEnabled = false
         self.textView.textContainerInset = NSSize(width: 24, height: 20)
-        // Links and checkboxes bring their own look from the styler; the text view only adds the pointing hand.
-        self.textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
         self.textView.isVerticallyResizable = true
         self.textView.autoresizingMask = [.width]
         let scrollView = NSScrollView()
@@ -298,7 +294,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal func apply(_ settings: TypographySettings) -> Void {
         let theme = NotesTheme.make(from: settings)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: self.transclusions)
-        self.styler = NoteStyler(theme: theme)
+        self.styler = NoteStyler(settings: settings)
         self.titleView.apply(settings)
         self.restyleAll()
     }
@@ -463,22 +459,12 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.restyled(storage)
     }
 
-    /// After styling: the markers on the caret's line show again, and a composition keeps its underline.
+    /// After styling: the header follows, and a composition keeps its underline.
     private func restyled(_ storage: NSTextStorage) -> Void {
-        self.revealedRange = nil
-        self.revealMarkers()
         self.updateHeader()
         if self.textView.hasMarkedText() == true, let marked = self.textView.markedTextAttributes {
             storage.addAttributes(marked, range: NSIntersectionRange(self.textView.markedRange(), NSRange(location: 0, length: storage.length)))
         }
-    }
-
-    /// Shows the hidden emphasis markers where the selection is; the source hides none.
-    internal func revealMarkers() -> Void {
-        guard let storage = self.textView.textStorage, self.isShowingSource == false else {
-            return
-        }
-        self.revealedRange = NoteStyler.revealMarkers(in: storage, selection: self.textView.selectedRange(), revealed: self.revealedRange)
     }
 
     /// Shows a source the text doesn't follow yet, such as one Emacs or a ticked checkbox changed: the part of the text that
@@ -653,7 +639,6 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     }
 
     internal func textViewDidChangeSelection(_ notification: Notification) {
-        self.revealMarkers()
         self.mentionPicker.follow()
     }
 

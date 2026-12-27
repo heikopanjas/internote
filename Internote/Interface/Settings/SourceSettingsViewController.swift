@@ -105,11 +105,11 @@ internal final class SourceSettingsViewController: NSViewController, SettingsPan
         previewScroll.backgroundColor = .textBackgroundColor
         self.previewView.autoresizingMask = [.width]
         self.previewView.isEditable = false
-        self.previewView.textContainerInset = NSSize(width: 8, height: 8)
+        self.previewView.textContainerInset = SettingsLayout.previewInset
         previewScroll.setAccessibilityLabel(String(localized: "Preview"))
         NSLayoutConstraint.activate([
-            previewScroll.widthAnchor.constraint(equalToConstant: TypographySettingsViewController.previewSize.width),
-            previewScroll.heightAnchor.constraint(equalToConstant: TypographySettingsViewController.previewSize.height)
+            previewScroll.widthAnchor.constraint(equalToConstant: SettingsLayout.previewSize.width),
+            previewScroll.heightAnchor.constraint(equalToConstant: SettingsLayout.previewSize.height)
         ])
         let columns = NSStackView(views: [grid, previewScroll])
         columns.alignment = .top

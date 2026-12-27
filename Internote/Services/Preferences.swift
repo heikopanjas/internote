@@ -15,6 +15,9 @@ internal final class Preferences {
         case textAlignment
         case hyphenation
         case ligatures
+        case bulletStyle
+        case checkboxStyle
+        case checkboxSize
         case openNotes
         case activeNote
         case mainWindowFrame
@@ -56,6 +59,9 @@ internal final class Preferences {
             settings.alignment = self.value(for: .textAlignment, fallback: standard.alignment)
             settings.hyphenation = (self.store.object(forKey: Key.hyphenation.rawValue) as? Bool) ?? standard.hyphenation
             settings.ligatures = (self.store.object(forKey: Key.ligatures.rawValue) as? Bool) ?? standard.ligatures
+            settings.bullets = self.value(for: .bulletStyle, fallback: standard.bullets)
+            settings.checkboxes = self.value(for: .checkboxStyle, fallback: standard.checkboxes)
+            settings.checkboxSize = self.value(for: .checkboxSize, fallback: standard.checkboxSize)
             return settings
         }
         set {
@@ -68,6 +74,9 @@ internal final class Preferences {
             self.store.set(newValue.alignment.rawValue, forKey: Key.textAlignment.rawValue)
             self.store.set(newValue.hyphenation, forKey: Key.hyphenation.rawValue)
             self.store.set(newValue.ligatures, forKey: Key.ligatures.rawValue)
+            self.store.set(newValue.bullets.rawValue, forKey: Key.bulletStyle.rawValue)
+            self.store.set(newValue.checkboxes.rawValue, forKey: Key.checkboxStyle.rawValue)
+            self.store.set(newValue.checkboxSize.rawValue, forKey: Key.checkboxSize.rawValue)
         }
     }
 

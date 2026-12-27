@@ -4,6 +4,32 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.14.0, six checkbox shapes in three sizes 15:53)
+
+- checkboxes come in six shapes of sf symbols, seal, bubble, circle, square, diamond, and app icon, besides as typed, and in three sizes, small, medium, and large, both in the typography settings, as the user asked; ticked ones are outlined like checkmark.square now, not filled
+- macos 15 has no checkmark.app, and no minus in a seal, a bubble, or an app icon for partly ticked items, so internote draws the mark into the empty shape where the symbol is missing, and uses the symbol where a system has it
+- version bump: none, 0.14.0 is not committed yet
+
+### 2026-12-27 (v0.14.0, no bullets before checkboxes 15:36)
+
+- a drawn checkbox stands without the bullet before it, as the user asked: the checkbox already marks the item; numbers stay, and checkboxes shown as typed keep their bullet
+- the bullet goes with its checkbox, so backspace at the start of the text removes both and no bullet shows up in its place
+- spaces typed before the checkbox nest the item, and text typed there goes to the start of the item's text, since org takes nothing but white space before a list item
+- version bump: none, 0.14.0 is not committed yet
+
+### 2026-12-27 (v0.14.0, no markup in the normal view 15:29)
+
+- the normal view shows no org markup anymore, at the caret neither: emphasis markers, the stars of headings, and the brackets and targets of links are hidden; before, the markers of the caret's line showed again and shifted the text, and stars and brackets always showed, which distracted the user
+- show source shows everything, and the files don't change; a heading without text keeps its stars until it has some
+- the caret, typing, deleting, and copying work on what shows, and markup goes only when nothing it marks is left, so no half of a pair stays behind
+- letters typed at the end of emphasis go inside it, since org takes no emphasis inside words; right after the closing marker was typed they don't, or a path such as /usr/local could not be typed
+- links without a description show their target and can be clicked, and every link has its address as a tooltip
+- bullets and checkboxes are drawn in a style chosen in the typography settings: seven bullets, one by level and one as typed among them, and squares, circles, or the characters for checkboxes, as the user suggested
+- heading levels 3 to 6 differ in size and italics, since only the stars told them apart
+- the settings window is 860 instead of 640 points wide and its previews 460 by 500 instead of 250 by 380, because the preview looked too dense
+- clicks on a drawn checkbox and beside hidden markup were tried with real mouse events in a separate program, and the settings panes and sample notes were checked as rendered images, in light and dark mode; the check by hand in the signed app is still open
+- version bump: 0.13.4 to 0.14.0 (minor - new feature)
+
 ### 2026-12-25 (v0.13.4, readme 14:45)
 
 - added a readme for people who use or build the app: features, installation, shortcuts, the file format, and how to build and test

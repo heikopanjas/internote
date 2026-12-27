@@ -99,7 +99,7 @@ internal final class NoteTitleView: NSView, NSTextViewDelegate {
 
     /// Follows the Typography settings: a first-level heading's font, a bit larger.
     internal func apply(_ settings: TypographySettings) -> Void {
-        let heading = NoteStyler(theme: NotesTheme.make(from: settings)).styled("* x").attribute(.font, at: 2, effectiveRange: nil) as? NSFont
+        let heading = NoteStyler(settings: settings).styled("* x").attribute(.font, at: 2, effectiveRange: nil) as? NSFont
         let font = heading.flatMap { NSFont(descriptor: $0.fontDescriptor, size: $0.pointSize * Self.scale) }
         self.attributes[.font] = font
         self.placeholder.font = font
@@ -145,7 +145,9 @@ internal final class NoteTitleView: NSView, NSTextViewDelegate {
 
     /// Handles a command of the text that leads up to the title. Returns whether the text should ignore it.
     internal func handleInBody(_ command: Selector) -> Bool {
-        let isUp = command == #selector(NSResponder.moveUp(_:)) && self.body?.selectedRange() == NSRange(location: 0, length: 0)
+        // The first place that shows, which is after the stars of a heading.
+        let start = self.body?.textStorage.map { NSRange(location: HiddenText(text: $0).caret(at: 0), length: 0) }
+        let isUp = command == #selector(NSResponder.moveUp(_:)) && self.body?.selectedRange() == start
         guard isUp == true || command == #selector(NSResponder.insertBacktab(_:)), self.isHiddenOrHasHiddenAncestor == false else {
             return false
         }

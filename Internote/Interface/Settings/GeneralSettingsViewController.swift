@@ -71,7 +71,7 @@ internal final class GeneralSettingsViewController: NSViewController, SettingsPa
         SettingsLayout.startGroup(at: 5, in: grid)
         grid.row(at: 7).isHidden = self.updatesEnabled
         self.grid = grid
-        self.view = SettingsLayout.container(for: grid)
+        self.view = SettingsLayout.container(for: grid, isCentered: true)
         self.showFolderError(nil)
         self.refresh()
     }

@@ -6,7 +6,7 @@ import Testing
 
 @MainActor
 struct NoteStylerTests {
-    let styler = NoteStyler(theme: NotesTheme.make(from: .standard))
+    let styler = NoteStyler(settings: .standard)
 
     func attribute(_ key: NSAttributedString.Key, of marker: String, in text: NSAttributedString, offset: Int = 0) throws -> Any? {
         let range = (text.string as NSString).range(of: marker)
@@ -22,19 +22,21 @@ struct NoteStylerTests {
         return try self.attribute(.font, of: marker, in: text) as? NSFont
     }
 
-    @Test func markupStaysVisibleButDimmed() throws {
+    @Test func markupIsHiddenAndTheRestIsDimmed() throws {
         let text = self.styler.styled("* Liste :einkauf:\nEin *fetter* Satz mit [[https://example.com][Link]].\n\n# Kommentar\n")
         #expect(text.string.hasPrefix("* Liste") == true)
-        #expect(try self.color(of: "* Liste", in: text) == .secondaryLabelColor)
+        #expect(try self.color(of: "* Liste", in: text) == .clear)
         #expect(try self.color(of: "Liste", in: text) == .labelColor)
         #expect(try self.color(of: ":einkauf:", in: text) == .secondaryLabelColor)
         #expect(try self.font(of: "Liste", in: text)?.pointSize == 20)
-        #expect(try self.font(of: "* Liste", in: text)?.pointSize == 20)
+        #expect(try self.font(of: "* Liste", in: text) == NoteStyler.hiddenFont)
         #expect(try self.attribute(NoteStyler.hiddenMarkerAttribute, of: "*fetter*", in: text) != nil)
         #expect(try self.color(of: "fetter*", in: text) == .labelColor)
         #expect(try self.attribute(.link, of: "Link]]", in: text) as? String == "https://example.com")
         #expect(try self.color(of: "Link]]", in: text) == .controlAccentColor)
-        #expect(try self.color(of: "[[https", in: text) == .secondaryLabelColor)
+        #expect(try self.attribute(.toolTip, of: "Link]]", in: text) as? String == "https://example.com")
+        #expect(try self.color(of: "[[https", in: text) == .clear)
+        #expect(try self.attribute(.kern, of: "[[https", in: text) as? Int == 0)
         #expect(try self.color(of: "# Kommentar", in: text) == .secondaryLabelColor)
     }
 
@@ -56,10 +58,67 @@ struct NoteStylerTests {
         #expect(try self.font(of: "TODO", in: text)?.pointSize == 11)
         #expect(try self.attribute(.link, of: "[ ]", in: text) as? String == NoteStyler.checkboxLink)
         #expect(try self.attribute(.link, of: "[-]", in: text) as? String == NoteStyler.checkboxLink)
-        #expect(try self.color(of: "[X]", in: text) == .controlAccentColor)
+        #expect(try self.marker(of: "[ ]", in: text) == .checkbox(shape: "square", mark: nil, scale: 1))
+        #expect(try self.marker(of: "[X]", in: text) == .checkbox(shape: "square", mark: "checkmark", scale: 1))
+        #expect(try self.marker(of: "[-]", in: text) == .checkbox(shape: "square", mark: "minus", scale: 1))
+        // A drawn checkbox stands alone.
+        #expect(try self.marker(of: "- [ ]", in: text) == nil)
+        #expect(try self.color(of: "- [ ]", in: text) == .clear)
+        #expect(try self.color(of: "+ [-]", in: text) == .clear)
         #expect(try self.color(of: "Milch", in: text) == .labelColor)
         #expect(try self.color(of: "Brot", in: text) == .secondaryLabelColor)
         #expect(try self.attribute(.link, of: "- [ ]", in: text) == nil)
+    }
+
+    func marker(of marker: String, in text: NSAttributedString) throws -> ListMarker? {
+        return try self.attribute(NoteStyler.listMarkerAttribute, of: marker, in: text) as? ListMarker
+    }
+
+    /// What shows of a source.
+    func visible(_ source: String, _ styler: NoteStyler? = nil) -> String {
+        let text = (styler ?? self.styler).styled(source)
+        let hidden = NSMutableString(string: source)
+        text.enumerateAttribute(NoteStyler.hiddenMarkerAttribute, in: NSRange(location: 0, length: text.length), options: .reverse) { value, range, _ in
+            if value != nil {
+                hidden.deleteCharacters(in: range)
+            }
+        }
+        return hidden as String
+    }
+
+    @Test(arguments: [
+        ("*** Kopf\n", "Kopf\n"), ("*  Kopf\n", "Kopf\n"), ("* \n", "* \n"), ("*\n", "*\n"), ("* TODO Kopf\n", "TODO Kopf\n"), ("**fett\n", "**fett\n"),
+        ("[[id:a][Eins]] und [[id:b][/Zwei/]]\n", "Eins und Zwei\n"), ("[[id:a]]\n", "id:a\n"), ("/[[id:a][Link]]/ *[[id:b]]*\n", "Link id:b\n"),
+        ("~[[id:a][b]]~\n", "[[id:a][b]]\n"), ("#+begin_src c\na[[1][2]]\n#+end_src\n", "#+begin_src c\na[[1][2]]\n#+end_src\n"), ("[[id:a][]]\n", "[[id:a][]]\n"),
+        ("/a *b* c/ und a/b/c\n", "a b c und a/b/c\n"), ("- [[id:a][Link]] :: x\n", "- Link :: x\n"), ("* [[id:a][Link]]\n", "Link\n")
+    ])
+    func onlyMarkupIsHidden(source: String, expected: String) {
+        #expect(self.visible(source) == expected)
+    }
+
+    @Test func linksWithoutADescriptionShowTheirTarget() throws {
+        let text = self.styler.styled("Siehe [[https://example.com]].\n")
+        #expect(try self.attribute(.link, of: "https", in: text) as? String == "https://example.com")
+        #expect(try self.color(of: "https", in: text) == .controlAccentColor)
+    }
+
+    @Test func listMarkersFollowTheSettings() throws {
+        let source = "- Eins\n  - Zwei\n    - Drei\n    - [X] Vier\n1. [ ] Fünf\n"
+        let byLevel = NoteStyler(settings: TypographySettings(bullets: .byLevel, checkboxes: .circle, checkboxSize: .large)).styled(source)
+        #expect(try self.marker(of: "- Eins", in: byLevel) == .bullet("•"))
+        #expect(try self.marker(of: "- Zwei", in: byLevel) == .bullet("◦"))
+        #expect(try self.marker(of: "- Drei", in: byLevel) == .bullet("▪"))
+        #expect(try self.marker(of: "- [X]", in: byLevel) == nil)
+        #expect(try self.marker(of: "[X]", in: byLevel) == .checkbox(shape: "circle", mark: "checkmark", scale: 1.2))
+        #expect(try self.marker(of: "1. [ ]", in: byLevel) == nil)
+        #expect(try self.color(of: "1. [ ]", in: byLevel) == .secondaryLabelColor)
+        let asTyped = NoteStyler(settings: TypographySettings(bullets: .asTyped, checkboxes: .asTyped))
+        let plain = asTyped.styled(source)
+        #expect(try self.marker(of: "- Eins", in: plain) == nil)
+        #expect(try self.marker(of: "[X]", in: plain) == nil)
+        #expect(try self.color(of: "[X]", in: plain) == .controlAccentColor)
+        #expect(try self.attribute(.link, of: "[X]", in: plain, offset: 2) as? String == NoteStyler.checkboxLink)
+        #expect(self.visible(source, asTyped) == source)
     }
 
     @Test func stylingKeepsAttributesItDoesntOwn() {
@@ -90,27 +149,20 @@ struct NoteStylerTests {
         #expect(serif[.obliqueness] == nil)
     }
 
-    @Test func emphasisMarkersAreHiddenButBulletsAndStarsStay() throws {
+    @Test func emphasisMarkersAreHiddenAndOtherCharactersStay() throws {
         // In org, a marker opens only after whitespace or a few punctuation characters, so `/*b*/` would be italic `*b*`.
         let source = "* Kopf *fett*\n- /a *fett* b/ und ~code~ und 2*3\n"
         let text = self.styler.styled(source)
         let string = text.string as NSString
         func isHidden(_ location: Int) -> Bool {
-            return text.attribute(NoteStyler.hiddenMarkerAttribute, at: location, effectiveRange: nil) != nil
+            return (text.attribute(NoteStyler.hiddenMarkerAttribute, at: location, effectiveRange: nil) as? HiddenMarkup)?.kind == .emphasis
         }
         let hidden = (0 ..< string.length).filter(isHidden).map { string.substring(with: NSRange(location: $0, length: 1)) }
         #expect(hidden == ["*", "*", "/", "*", "*", "/", "~", "~"])
-        #expect(isHidden(0) == false)
         #expect(isHidden(string.range(of: "- ").location) == false)
         #expect(isHidden(string.range(of: "2*3").location + 1) == false)
         let marker = string.range(of: "/a").location
         #expect((text.attribute(.font, at: marker, effectiveRange: nil) as? NSFont)?.pointSize == NoteStyler.hiddenFont.pointSize)
         #expect(text.attribute(.foregroundColor, at: marker, effectiveRange: nil) as? NSColor == .clear)
-        let mutable = NSMutableAttributedString(attributedString: text)
-        NoteStyler.setMarkersVisible(true, in: mutable, range: NSRange(location: 0, length: mutable.length))
-        #expect(mutable.attribute(.foregroundColor, at: marker, effectiveRange: nil) as? NSColor == .secondaryLabelColor)
-        #expect(((mutable.attribute(.font, at: marker, effectiveRange: nil) as? NSFont)?.pointSize ?? 0) > 10)
-        NoteStyler.setMarkersVisible(false, in: mutable, range: NSRange(location: 0, length: mutable.length))
-        #expect(mutable.attribute(.foregroundColor, at: marker, effectiveRange: nil) as? NSColor == .clear)
     }
 }
