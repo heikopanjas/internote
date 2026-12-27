@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.23.0, changing levels 20:13)
+
+- option left and option right move the heading or list item at the caret out or in by a level, with everything below it; anywhere else the keys move the caret by a word as before
+- an item goes in below the item before it and out after its parent, as in emacs, and the numbers of both lists count anew; the item takes the kind of bullet of the list it joins
+- no change turns text into a heading: a star that would reach the start of a line becomes a hyphen, and code in a block stays indented far enough
+- the structure was compared with emacs on random notes; internote leaves more as it is, such as mixed bullets and the first number of a list
+- tenth step of the features implementation plan
+- version bump: 0.22.0 to 0.23.0 (minor - new feature)
+
 ### 2026-12-27 (v0.22.0, moving headings and list items 19:53)
 
 - option up and option down move the heading or list item at the caret past its neighbor on the same level, with everything below it, as one step to undo; anywhere else the keys move the caret by paragraph as before

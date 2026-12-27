@@ -19,7 +19,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 8 | Query popup, ⇧⌘F | §3, §5 | Done, 0.21.0 |
 | **D** | **Folding and structuring** | | |
 | 9 | Outline of a note, and moving up and down | §4 | Done, 0.22.0 |
-| 10 | Changing the level | §4 | Open |
+| 10 | Changing the level | §4 | Done, 0.23.0 |
 | 11 | Folding prototype | §4 | Open |
 | 12 | Folding | §4 | Open |
 | **E** | **AI settings** | | |
@@ -52,8 +52,8 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | --- | --- | --- | --- |
 | 1 | 1 | Can the line length be changed? | Decided: one menu in Settings › Typography with Narrow, Normal, Wide, Full Width, and Custom with a slider |
 | 2 | 5 | Which other formats get a shortcut? | Decided: underline ⌘U, strikethrough ⇧⌘X, code ⇧⌘C |
-| 3 | 10 | ⌥← and ⌥→ move the caret by a word on every Mac. Should they change the level instead on headings and list items? | Yes, as the note asks; ⌃← and ⌃→ are often taken by macOS for spaces. The alternative is ⌃⌘ with all four arrows |
-| 4 | 10 | Does changing a heading's level take its subtree along? | Yes |
+| 3 | 10 | ⌥← and ⌥→ move the caret by a word on every Mac. Should they change the level instead on headings and list items? | Decided: yes, as the note asks; ⌃← and ⌃→ are often taken by macOS for spaces |
+| 4 | 10 | Does changing a heading's level take its subtree along? | Decided: yes |
 | 5 | 12 | Are folded headings remembered? | While the note is open in its tab. Never in the file |
 | 6 | 13 | Does "shared key chain" mean only synced through iCloud, or also shared with Interdict? | Synced only, with keys of Internote's own |
 | 7 | 18 | What can be done with an answer? | Read it, copy it, insert it at the caret, or save it as a new note |
@@ -169,9 +169,9 @@ Intertext has no commands for this. They start as pure functions in the app and 
 
 ### Step 10: Changing the level
 
-- [ ] ⌥← and ⌥→ (decision 3) take a star away or add one, with the subtree (decision 4); a heading stops at the first level
-- [ ] A list item moves in or out by the width of its parent's marker, with its children
-- [ ] Outside headings and list items the keys work as always
+- [x] ⌥← and ⌥→ (decision 3) take a star away or add one, with the subtree (decision 4); a heading stops at the first level
+- [x] A list item moves in or out by the width of its parent's marker, with its children
+- [x] Outside headings and list items the keys work as always
 
 **Done when** Emacs reads the same structure after every change, and no change turns a heading into text.
 

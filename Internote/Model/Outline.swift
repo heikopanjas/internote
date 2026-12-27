@@ -11,6 +11,10 @@ internal struct Outline {
         /// The end of its own line.
         internal let lineEnd: Int
         internal let kind: OutlineLine.Kind
+        /// Its place in `entries`.
+        internal let index: Int
+        /// The item a list item is below.
+        internal let parent: Int?
         /// The entries before and after it on the same level under the same parent.
         internal fileprivate(set) var previous: Int?
         internal fileprivate(set) var next: Int?
@@ -19,6 +23,9 @@ internal struct Outline {
     internal enum Direction {
         case up
         case down
+        /// Out of what it is below, and into what is before it.
+        case left
+        case right
     }
 
     internal struct Change: Equatable {
@@ -28,7 +35,10 @@ internal struct Outline {
     }
 
     internal private(set) var entries: [Entry] = []
-    private let text: NSString
+    internal let text: NSString
+    internal let lines: [OutlineLine]
+    /// For every line that starts a block org doesn't read, the line that ends it. A block that never ends is ordinary text.
+    internal let blockEnds: [Int: Int]
     /// The entries that aren't finished yet, from the outside in, while the text is read.
     private var open: [Int] = []
 
@@ -39,6 +49,8 @@ internal struct Outline {
         self.text = text
         let lines = OutlineLine.lines(of: text)
         let blockEnds = Self.blockEnds(in: lines)
+        self.lines = lines
+        self.blockEnds = blockEnds
         var contentEnd = 0
         var blankLines = 0
         var index = 0
@@ -52,7 +64,7 @@ internal struct Outline {
                     }
                 case .heading(let level):
                     self.add(line, after: self.close(at: contentEnd) { $0.isItem == true || $0.level >= level })
-                case .item(let column, _):
+                case .item(let column, _, _):
                     self.add(line, after: self.close(at: contentEnd) { $0.isItem == true && $0.level >= column })
                 case .text(let column), .blockBorder(let column, _, _):
                     self.close(at: contentEnd) { $0.isItem == true && $0.level >= column }
@@ -78,7 +90,8 @@ internal struct Outline {
     }
 
     private mutating func add(_ line: OutlineLine, after closed: Int?) -> Void {
-        var entry = Entry(range: NSRange(location: line.start, length: 0), lineEnd: line.end, kind: line.kind)
+        let parent = line.kind.isItem == true ? self.open.last.flatMap { self.entries[$0].kind.isItem == true ? $0 : nil } : nil
+        var entry = Entry(range: NSRange(location: line.start, length: 0), lineEnd: line.end, kind: line.kind, index: self.entries.count, parent: parent)
         if let closed = closed, self.entries[closed].kind.isItem == line.kind.isItem, self.entries[closed].kind.level == line.kind.level {
             entry.previous = closed
             self.entries[closed].next = self.entries.count
@@ -87,7 +100,6 @@ internal struct Outline {
         self.entries.append(entry)
     }
 
-    /// For every line that starts a block org doesn't read, the line that ends it. A block that never ends is ordinary text.
     private static func blockEnds(in lines: [OutlineLine]) -> [Int: Int] {
         var ends: [Int: Int] = [:]
         var next: [String: Int] = [:]
@@ -111,9 +123,21 @@ internal struct Outline {
         return self.entries.last { $0.range.location <= selection.location }.flatMap { selection.upperBound <= $0.lineEnd ? $0 : nil }
     }
 
+    /// The change that moves an entry with everything below it; nil when there is nowhere to go.
+    internal func moving(_ entry: Entry, _ direction: Direction, with selection: NSRange) -> Change? {
+        switch direction {
+            case .up, .down:
+                return self.swapping(entry, direction, with: selection)
+            case .left, .right:
+                let isInward = direction == .right
+                return entry.kind.isItem == true
+                    ? self.changingLevel(ofItem: entry, inward: isInward, with: selection) : self.changingLevel(ofHeading: entry, inward: isInward, with: selection)
+        }
+    }
+
     /// The change that swaps an entry with its neighbor, with everything below both; nil without one there. The blank lines between and
     /// after them stay where they are, and so do the numbers of a list, so moving back restores every byte.
-    internal func moving(_ entry: Entry, _ direction: Direction, with selection: NSRange) -> Change? {
+    private func swapping(_ entry: Entry, _ direction: Direction, with selection: NSRange) -> Change? {
         guard let neighbor = (direction == .up ? entry.previous : entry.next).map({ self.entries[$0] }) else {
             return nil
         }
@@ -165,14 +189,23 @@ extension OutlineLine.Kind {
                 return 0
             case .heading(let level):
                 return level
-            case .item(let column, _), .text(let column), .blockBorder(let column, _, _):
+            case .item(let column, _, _), .text(let column), .blockBorder(let column, _, _):
                 return column
         }
     }
 
+    /// The place of an item's bullet or number; empty for anything else.
+    internal var bullet: NSRange {
+        if case .item(_, let bullet, _) = self {
+            return bullet
+        }
+        return NSRange()
+    }
+
+    /// The place of an item's number, if it has one.
     internal var number: NSRange? {
-        if case .item(_, let number) = self {
-            return number
+        if case .item(_, let bullet, true) = self {
+            return bullet
         }
         return nil
     }

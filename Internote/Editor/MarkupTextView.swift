@@ -279,17 +279,19 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     // MARK: - Moving headings and list items
 
-    /// ⌥↑ and ⌥↓ arrive as two commands each, a character and then a paragraph, so the keys are taken before they become commands.
+    /// ⌥ with an arrow. ⌥↑ and ⌥↓ arrive as two commands each, a character and then a paragraph, so the keys are taken before they become
+    /// commands.
     override internal func keyDown(with event: NSEvent) {
         let modifiers = event.modifierFlags.intersection([.option, .command, .control, .shift])
-        let direction: Outline.Direction? = event.specialKey == .upArrow ? .up : event.specialKey == .downArrow ? .down : nil
-        guard modifiers == .option, let direction = direction, self.moveEntry(direction) == true else {
+        let directions: [NSEvent.SpecialKey: Outline.Direction] = [.upArrow: .up, .downArrow: .down, .leftArrow: .left, .rightArrow: .right]
+        guard modifiers == .option, let direction = event.specialKey.flatMap({ directions[$0] }), self.moveEntry(direction) == true else {
             super.keyDown(with: event)
             return
         }
     }
 
-    /// Moves the heading or list item at the caret, with everything below it, past the one before or after it; the first and the last stay.
+    /// Moves the heading or list item at the caret, with everything below it, past the one before or after it, or changes its level. At the
+    /// ends it stays.
     /// Returns false when the caret isn't in the line of either, where the keys do what they always do.
     internal func moveEntry(_ direction: Outline.Direction) -> Bool {
         guard self.isEditable == true, self.takesFormats == true, self.hasMarkedText() == false else {

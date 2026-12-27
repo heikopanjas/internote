@@ -156,4 +156,35 @@ struct EditorKeyEventTests {
         #expect(self.shown == "* Eins\nEin Absatz\n* Zwei\n")
         self.window.orderOut(nil)
     }
+
+    @Test func optionArrowsToTheSidesChangeTheLevel() async throws {
+        let body = "* Eins\n** Zwei\n1. a\n2. b\n3. c\nEin Absatz\n"
+        let url = try await self.open(Self.header + body)
+        let textView = self.editor.textView
+        func press(right: Bool) throws {
+            try self.press(right == true ? "\u{F703}" : "\u{F702}", code: right == true ? 124 : 123, modifiers: [.option, .function, .numericPad])
+        }
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        try press(right: false)
+        #expect(self.shown == body)
+        try press(right: true)
+        #expect(self.shown == "** Eins\n*** Zwei\n1. a\n2. b\n3. c\nEin Absatz\n")
+        #expect(textView.selectedRange() == NSRange(location: 5, length: 0))
+        try press(right: false)
+        #expect(self.shown == body)
+        #expect(textView.selectedRange() == NSRange(location: 4, length: 0))
+        textView.setSelectedRange((body as NSString).range(of: "b"))
+        try press(right: true)
+        let changed = "* Eins\n** Zwei\n1. a\n   1. b\n2. c\nEin Absatz\n"
+        #expect(self.shown == changed)
+        #expect(self.session(url).hasSuffix(Self.header + changed) == true)
+        #expect(textView.selectedRange() == (changed as NSString).range(of: "b"))
+        // In ordinary text the caret moves by a word.
+        let paragraph = (changed as NSString).range(of: "Ein Absatz")
+        textView.setSelectedRange(NSRange(location: paragraph.upperBound, length: 0))
+        try press(right: false)
+        #expect(self.shown == changed)
+        #expect(textView.selectedRange() == NSRange(location: paragraph.location + 4, length: 0))
+        self.window.orderOut(nil)
+    }
 }

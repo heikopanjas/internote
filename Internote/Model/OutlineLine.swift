@@ -5,8 +5,8 @@ internal struct OutlineLine {
     internal enum Kind: Equatable {
         case blank
         case heading(level: Int)
-        /// With the column of the bullet, and its number, if it has one, as in `1.` or `1. [@1]`.
-        case item(column: Int, number: NSRange?)
+        /// With the column and the place of the bullet or number, as in `-`, `1.`, or `1. [@1]`.
+        case item(column: Int, bullet: NSRange, isNumbered: Bool)
         case text(column: Int)
         /// `#+begin_` or `#+end_` with the block's name in lowercase, such as `src`.
         case blockBorder(column: Int, isStart: Bool, name: String)
@@ -14,6 +14,8 @@ internal struct OutlineLine {
 
     internal let kind: Kind
     internal let start: Int
+    /// After the indentation.
+    internal let textStart: Int
     /// Without the line break.
     internal let end: Int
 
@@ -26,8 +28,15 @@ internal struct OutlineLine {
 
     internal static func lines(of text: NSString) -> [OutlineLine] {
         return [Self.pattern].compactMap { $0 }.flatMap { $0.matches(in: text as String, range: NSRange(location: 0, length: text.length)) }.map { match in
-            return OutlineLine(kind: Self.kind(of: match, in: text), start: match.range.location, end: match.range.upperBound)
+            return OutlineLine(
+                kind: Self.kind(of: match, in: text), start: match.range.location, textStart: match.range.location + Self.indentation(of: match), end: match.range.upperBound)
         }
+    }
+
+    /// The length of the white space at the start; a heading has none, and no such part in its match.
+    private static func indentation(of match: NSTextCheckingResult) -> Int {
+        let range = match.range(at: 2)
+        return range.location == NSNotFound ? 0 : range.length
     }
 
     private static func kind(of match: NSTextCheckingResult, in text: NSString) -> Kind {
@@ -38,10 +47,9 @@ internal struct OutlineLine {
         guard match.range(at: 3).location == NSNotFound else {
             return .blank
         }
-        // As in Emacs, a tab goes on to the next multiple of eight.
         var column = 0
         for place in match.range(at: 2).location ..< match.range(at: 2).upperBound {
-            column = text.character(at: place) == 0x09 ? (column / 8 + 1) * 8 : column + 1
+            column = Self.column(after: text.character(at: place), at: column)
         }
         let bullet = match.range(at: 4)
         // A star at the start of a line is no bullet.
@@ -52,7 +60,19 @@ internal struct OutlineLine {
             let isStart = match.range(at: 6).length == ("begin" as NSString).length
             return .blockBorder(column: column, isStart: isStart, name: text.substring(with: match.range(at: 7)).lowercased())
         }
-        let number = match.range(at: 5)
-        return .item(column: column, number: number.location == NSNotFound ? nil : number)
+        return .item(column: column, bullet: bullet, isNumbered: match.range(at: 5).location != NSNotFound)
+    }
+
+    /// The column after a space, or after a tab, which goes on to the next multiple of eight, as in Emacs.
+    internal static func column(after space: UInt16, at column: Int) -> Int {
+        return space == 0x09 ? (column / 8 + 1) * 8 : column + 1
+    }
+
+    /// How far in the text starts.
+    internal var column: Int {
+        if case .heading = self.kind {
+            return 0
+        }
+        return self.kind.level
     }
 }

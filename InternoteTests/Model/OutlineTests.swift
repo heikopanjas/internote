@@ -85,9 +85,128 @@ struct OutlineTests {
         #expect(Self.move("9. b\n|10. a\n", .up) == "|9. a\n10. b\n")
     }
 
+    /// Each goes in to the second text, and out again.
+    @Test(arguments: [
+        ("* A|\n", "** A|\n"),
+        ("|* A\n", "|** A\n"),
+        ("* |A b| c\ntext\n*** A1\n- x\n#+begin_src\n* code\n#+end_src\n* B\n", "** |A b| c\ntext\n**** A1\n- x\n#+begin_src\n* code\n#+end_src\n* B\n"),
+        ("- a\n- |b\n  more\n\n  - c\n- d\n", "- a\n  - |b\n    more\n\n    - c\n- d\n"),
+        // It lines up with what is below the item before it.
+        ("- a\n    - x\n- b|\n", "- a\n    - x\n    - b|\n"),
+        // The numbers of both lists follow, and the bullets.
+        ("1. a\n2. b|\n3. c\n4. d\n", "1. a\n   1. b|\n2. c\n3. d\n"),
+        ("1. a\n   - x\n2. b|\n3. c\n", "1. a\n   - x\n   - b|\n2. c\n"),
+        ("- a\n  5) x\n- b|\n", "- a\n  5) x\n  6) b|\n"),
+        ("9. a\n10. b|c\n11. d\n", "9. a\n   1. b|c\n10. d\n"),
+        // Counters set the number.
+        ("1. a\n2. b|\n7. [@7] c\n8. d\n", "1. a\n   1. b|\n7. [@7] c\n8. d\n"),
+        // Tabs stay, and the lines of a block keep their places.
+        ("\t- a\n\t- b|\n", "\t- a\n\t  - b|\n"),
+        ("- a\n- b|\n  #+begin_src\nif\n\n    x\n  #+end_src\n", "- a\n  - b|\n    #+begin_src\n  if\n\n      x\n    #+end_src\n")
+    ])
+    func goesInAndOutAgain(before: String, after: String) {
+        #expect(Self.move(before, .right) == after)
+        #expect(Self.move(after, .left) == before)
+    }
+
+    @Test(arguments: [
+        // What came after it below its parent is below it now, in line with what is there already.
+        ("- p\n  - a|\n  - b\n  - c\n- q\n", "- p\n- a|\n  - b\n  - c\n- q\n"),
+        ("1. p\n   - a|\n     1. x\n   - b\n     - y\n2. q\n", "1. p\n2. a|\n  1. x\n  2. b\n    - y\n3. q\n"),
+        ("- p\n  1. a\n  2. b|\n  3. c\n  4. d\n", "- p\n  1. a\n- b|\n  1. c\n  2. d\n"),
+        // A star at the start of a line would be a heading.
+        (" * p\n   * a|\n", " * p\n * a|\n"), ("- p\n  * a|\n", "- p\n- a|\n"),
+        ("- p\n  - a|\n    #+begin_src\n  * no\n    #+end_src\n", "- p\n- a|\n   #+begin_src\n * no\n   #+end_src\n"),
+        ("- p\n  - a|\n    #+begin_src\nno\n  x\n    #+end_src\n", "- p\n- a|\n    #+begin_src\nno\n  x\n    #+end_src\n"),
+        // The caret in a number that goes stays with the item.
+        ("- p\n  12|. a\n", "- p\n-| a\n")
+    ])
+    func goesOut(before: String, after: String) {
+        #expect(Self.move(before, .left) == after)
+    }
+
+    @Test(arguments: ["* A|\n** B\n", "- a|\n  - b\n", "* H\n  - a|\n"])
+    func theOutermostLevelStays(text: String) {
+        #expect(Self.move(text, .left) == text)
+    }
+
+    @Test(arguments: ["- a|\n- b\n", "- p\n  - a|\n  - b\n", "* H\n- a|\n"])
+    func aFirstItemHasNothingToGoInto(text: String) {
+        #expect(Self.move(text, .right) == text)
+    }
+
+    /// Whatever a note looks like, a move keeps its headings and items, their words, and the caret in the same line.
+    @Test func noMoveLosesAnything() {
+        let starts = [
+            "* ", "** ", "*** ", "- ", "  - ", "    + ", " * ", "\t- ", "1. ", "  2) ", "   9. [@9] ", "", "  ", "    ", "* ", "*", "#+begin_src\n* ", "  #+begin_example\n",
+            "  #+end_example ", "#+end_src\n", "\r\n", "\n\n"
+        ]
+        var random = SplitMix(state: 7)
+        for _ in 0 ..< 600 {
+            let source = (0 ..< Int.random(in: 1 ... 9, using: &random)).map { "\(starts[Int.random(in: 0 ..< starts.count, using: &random)])w\($0)é🙂" }.joined(separator: "\n")
+            let text = source as NSString
+            let outline = Outline(text)
+            // A block that never ends would take in what it moves in front of, up to the end of another block, as in Emacs.
+            let isBroken = outline.lines.indices.contains { index in
+                if case .blockBorder(_, true, _) = outline.lines[index].kind {
+                    return outline.blockEnds[index] == nil
+                }
+                return false
+            }
+            for entry in outline.entries where isBroken == false {
+                for direction in [Outline.Direction.up, .down, .left, .right] {
+                    let caret = NSRange(location: entry.lineEnd, length: 0)
+                    guard let change = outline.moving(entry, direction, with: caret) else {
+                        continue
+                    }
+                    let result = text.replacingCharacters(in: change.range, with: change.replacement) as NSString
+                    let moved = Outline(result)
+                    #expect(moved.entries.map(\.kind.isItem).count(where: { $0 }) == outline.entries.map(\.kind.isItem).count(where: { $0 }), "\(source)")
+                    #expect(moved.entries.count == outline.entries.count, "\(source)")
+                    #expect(Self.words(result) == Self.words(text), "\(source)")
+                    #expect(
+                        moved.entry(at: change.selection).map { result.substring(with: NSRange(location: $0.lineEnd - 5, length: 5)) }
+                            == text.substring(with: NSRange(location: entry.lineEnd - 5, length: 5)))
+                }
+            }
+        }
+    }
+
+    private static func words(_ text: NSString) -> [String] {
+        return (text as String).matches(of: /w\d/).map { String($0.output) }.sorted()
+    }
+
+    /// The same numbers in every run.
+    private struct SplitMix: RandomNumberGenerator {
+        var state: UInt64
+
+        mutating func next() -> UInt64 {
+            self.state &+= 0x9E37_79B9_7F4A_7C15
+            var value = self.state
+            value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+            return value ^ (value >> 31)
+        }
+    }
+
+    @Test func codeThatLooksLikeAHeadingMovesWithItsBlock() {
+        let source = "- a\n- b|\n  #+begin_src\n* code\n  #+end_src\n"
+        let result = "- a\n  - b|\n    #+begin_src\n  * code\n    #+end_src\n"
+        #expect(Self.move(source, .right) == result)
+        // Out again it stops before the start of the line.
+        #expect(Self.move(result, .left) == "- a\n- b|\n   #+begin_src\n * code\n   #+end_src\n")
+    }
+
+    @Test func aNumberTooLargeToCountOnStays() {
+        #expect(Self.move("1. a\n2. b|\n12345678901. c\n4. d\n", .right) == "1. a\n   1. b|\n12345678901. c\n4. d\n")
+        #expect(ListBullet("12345678901.") == nil)
+    }
+
     @Test func linesKnowHowFarInTheyAre() {
         let lines = OutlineLine.lines(of: "** A\r\n \n\t- [ ] b\n  12) c\n   d\n #+End_Src")
         #expect(lines.map(\.kind.level) == [2, 0, 8, 2, 3, 1])
+        #expect(lines.map(\.textStart) == [0, 7, 9, 19, 28, 31])
+        #expect(lines.map(\.kind.bullet.length) == [0, 0, 1, 3, 0, 0])
         #expect(lines.map(\.end) == [4, 7, 16, 24, 29, 40])
         #expect(lines.last?.kind == .blockBorder(column: 1, isStart: false, name: "src"))
     }

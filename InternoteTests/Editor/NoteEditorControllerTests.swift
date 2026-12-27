@@ -352,16 +352,16 @@ struct NoteEditorControllerTests {
     }
 
     @Test func differencesKeepSurrogatePairsWhole() {
-        let same = NoteEditorController.difference(from: "abc", to: "abc")
+        let same = TextDifference.between("abc", and: "abc")
         #expect(same.range == NSRange(location: 3, length: 0))
         #expect(same.replacement == "")
-        let middle = NoteEditorController.difference(from: "a😀b", to: "a😃b")
+        let middle = TextDifference.between("a😀b", and: "a😃b")
         #expect(middle.range == NSRange(location: 1, length: 2))
         #expect(middle.replacement == "😃")
-        let lead = NoteEditorController.difference(from: "😀", to: "🈀")
+        let lead = TextDifference.between("😀", and: "🈀")
         #expect(lead.range == NSRange(location: 0, length: 2))
         #expect(lead.replacement == "🈀")
-        let grown = NoteEditorController.difference(from: "ab", to: "axb")
+        let grown = TextDifference.between("ab", and: "axb")
         #expect(grown.range == NSRange(location: 1, length: 0))
         #expect(grown.replacement == "x")
     }
