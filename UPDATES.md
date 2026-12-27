@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.26.4, no tables in ai answers)
+
+- the instructions for ai answers ask for lists instead of tables, since notes show org tables as raw text with columns out of line
+- decision: only until notes show tables with aligned columns; the plan says under later to take the line out then
+- version bump: 0.26.3 to 0.26.4 (patch - better answers)
+
 ### 2026-12-28 (v0.26.3, scroll position with other settings and widths)
 
 - a scrolled note jumped to other lines whenever the typography or source settings changed, the line length included, and when the window or the sidebar changed the width of the text; the cause is the same as for ticked checkboxes: the layout is thrown away, and textkit 2 then estimates the height

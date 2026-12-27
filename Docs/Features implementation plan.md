@@ -279,7 +279,7 @@ Checked on 2026-12-27 against both real services with a fake key: both answered 
 
 Not scheduled yet. These are the other parts of §7; the first two would add the most.
 
-- **§7.3** Quieter tags and counters in headings, tables with aligned columns, quotes, code blocks; footnotes, images, and math
+- **§7.3** Quieter tags and counters in headings, tables with aligned columns, quotes, code blocks; footnotes, images, and math. Once notes show tables, let AI answers have them again: take the line about tables out of `AIQuery.instructions`
 - **§7.2** Quotes and dashes by language, drawn only; the language found per note; line breaks, OpenType features, optical sizes
 - **§7.4** Typography presets, paper tones, PDF export and printing
 
