@@ -20,7 +20,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | **D** | **Folding and structuring** | | |
 | 9 | Outline of a note, and moving up and down | §4 | Done, 0.22.0 |
 | 10 | Changing the level | §4 | Done, 0.23.0 |
-| 11 | Folding prototype | §4 | Open |
+| 11 | Folding prototype | §4 | Done: it works |
 | 12 | Folding | §4 | Open |
 | **E** | **AI settings** | | |
 | 13 | API keys in the keychain | §1 | Open |
@@ -179,11 +179,24 @@ Intertext has no commands for this. They start as pure functions in the app and 
 
 The riskiest step, so it is tried before it is built. TextKit 2 can leave paragraphs out (`textContentManager(_:shouldEnumerate:options:)`), and `MarkupTextView` is already the delegate.
 
-- [ ] A throwaway program: hide paragraphs, then check the caret, selection across a fold, scrolling, clicks, undo, and dead keys
-- [ ] Time folding a 100 KiB note
-- [ ] Write the result here and decide: this way, another, or not at all
+- [x] A throwaway program: hide paragraphs, then check the caret, selection across a fold, scrolling, clicks, undo, and dead keys
+- [x] Time folding a 100 KiB note
+- [x] Write the result here and decide: this way, another, or not at all
 
 **Done when** there is an answer, not a feature.
+
+**Result (2026-12-27): this way.** Tried in a program of its own and then with the real editor. With `textContentManager(_:shouldEnumerate:options:)`, TextKit 2 leaves the paragraphs of a fold out of the layout; the text storage keeps them, so the file never notices.
+
+| Question | Answer |
+| --- | --- |
+| Caret | ↑ and ↓ step over a fold. ←, →, a click at the end of the note, and ⌘↓ can end up inside one, where no caret shows: `setSelectedRanges` has to move it out, as it does for hidden markup |
+| Selection, copying | A selection across a fold is drawn correctly and copies the hidden text too |
+| Typing, dead keys, undo | Work beside a fold. The app has to move its folds along with every change before them |
+| Deleting | Forward delete at the end of a folded heading joins it with its first hidden line, and Return there puts a line into the fold: both need a rule |
+| Scrolling | Only the changed fold may be reported as edited, or the text jumps to the top. Laid out again and scrolled by the difference, the heading stays exactly in place |
+| Time for 100 KiB, about 100 headings, debug build | One fold 5 ms, or 30 ms with its place kept; all folds 0.1 s; opening all 0.2 s. A key press takes as long as without folds |
+
+Not tried: a real mouse, VoiceOver, and drag and drop across a fold.
 
 ### Step 12: Folding
 

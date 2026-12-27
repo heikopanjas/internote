@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.23.0, folding prototype 20:31)
+
+- folding is possible with textkit 2, which can leave paragraphs out of the layout while the text keeps them; tried in a throwaway program and in the real editor
+- a fold opens and closes in 5 to 30 ms in a note of 100 kib, and key presses take as long as without folds
+- the plan has what the feature must take care of: the caret, deleting and return at a fold's edge, and the scroll position
+- eleventh step of the features implementation plan
+- no version bump: only the plan changed
+
 ### 2026-12-27 (v0.23.0, changing levels 20:13)
 
 - option left and option right move the heading or list item at the caret out or in by a level, with everything below it; anywhere else the keys move the caret by a word as before
