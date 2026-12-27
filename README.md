@@ -43,6 +43,7 @@ The prereleases on the [releases page](https://github.com/heikopanjas/internote/
 | ⇧⌘B | Show or hide the sidebar |
 | ⌘B, ⌘I, ⌘U | Bold, italic, underline |
 | ⇧⌘X, ⇧⌘C | Strikethrough, code |
+| ⌥↑, ⌥↓ | Move the heading or list item at the caret, with everything below it |
 | ⌘. | Switch between the note and its org source |
 
 ## What a note looks like on disk

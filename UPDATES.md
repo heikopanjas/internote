@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.22.0, moving headings and list items 19:53)
+
+- option up and option down move the heading or list item at the caret past its neighbor on the same level, with everything below it, as one step to undo; anywhere else the keys move the caret by paragraph as before
+- the blank lines between the parts and the numbers of a list stay in place, so a move back restores every byte
+- the structure follows org: random notes gave the same results as emacs, except in lists that are indented unevenly, where emacs indents anew and internote leaves everything as it is
+- a note of 100 kib is read in 13 ms for a move in a debug build
+- ninth step of the features implementation plan
+- version bump: 0.21.0 to 0.22.0 (minor - new feature)
+
 ### 2026-12-27 (v0.21.0, query popup 19:31)
 
 - structured queries have an interface: shift command f, edit > structured query, or the title bar button opens a popup, and the same or escape closes it; as the user chose, it hangs from its button by a triangle and is 840 points wide

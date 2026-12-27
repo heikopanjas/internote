@@ -18,7 +18,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 7 | Queries on the index | §5 | Done, 0.20.2 |
 | 8 | Query popup, ⇧⌘F | §3, §5 | Done, 0.21.0 |
 | **D** | **Folding and structuring** | | |
-| 9 | Outline of a note, and moving up and down | §4 | Open |
+| 9 | Outline of a note, and moving up and down | §4 | Done, 0.22.0 |
 | 10 | Changing the level | §4 | Open |
 | 11 | Folding prototype | §4 | Open |
 | 12 | Folding | §4 | Open |
@@ -159,11 +159,11 @@ FTS5 has these operators for words, but contexts and tags are in tables of their
 
 Intertext has no commands for this. They start as pure functions in the app and can move there once another frontend needs them.
 
-- [ ] `Outline`: for a line, its heading or list item with everything below it, and the ones before and after on the same level
-- [ ] ⌥↑ and ⌥↓ swap it with its neighbor, as one replacement to undo; the caret stays in it
-- [ ] At the first and last place nothing happens; numbered lists count anew
-- [ ] Elsewhere ⌥↑ and ⌥↓ move by paragraph as before
-- [ ] The last item of a file without a final newline
+- [x] `Outline`: for a line, its heading or list item with everything below it, and the ones before and after on the same level
+- [x] ⌥↑ and ⌥↓ swap it with its neighbor, as one replacement to undo; the caret stays in it
+- [x] At the first and last place nothing happens; the numbers of a list stay in place
+- [x] Elsewhere ⌥↑ and ⌥↓ move by paragraph as before
+- [x] The last item of a file without a final newline
 
 **Done when** a subtree with text, lists, and code blocks moves up and down again to the exact bytes from before.
 

@@ -35,7 +35,7 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// A format turned on without a selection, and what was typed in it. It ends when the caret goes elsewhere.
     private var formattedTyping: FormattedTyping?
     private var isTypingFormatted = false
-    /// Whether the text takes formats, unlike a note's title.
+    /// Whether the text takes formats and has headings and lists, unlike a note's title.
     internal var takesFormats = true
 
     override internal init(frame frameRect: NSRect) {
@@ -275,6 +275,36 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         let isOn = self.formattedTyping.map { $0.formats.contains(format) } ?? self.emphasis.isOn(format, in: self.selectedRange())
         menuItem.state = isOn == true && self.takesFormats == true ? .on : .off
         return self.isEditable == true && self.takesFormats == true
+    }
+
+    // MARK: - Moving headings and list items
+
+    /// ⌥↑ and ⌥↓ arrive as two commands each, a character and then a paragraph, so the keys are taken before they become commands.
+    override internal func keyDown(with event: NSEvent) {
+        let modifiers = event.modifierFlags.intersection([.option, .command, .control, .shift])
+        let direction: Outline.Direction? = event.specialKey == .upArrow ? .up : event.specialKey == .downArrow ? .down : nil
+        guard modifiers == .option, let direction = direction, self.moveEntry(direction) == true else {
+            super.keyDown(with: event)
+            return
+        }
+    }
+
+    /// Moves the heading or list item at the caret, with everything below it, past the one before or after it; the first and the last stay.
+    /// Returns false when the caret isn't in the line of either, where the keys do what they always do.
+    internal func moveEntry(_ direction: Outline.Direction) -> Bool {
+        guard self.isEditable == true, self.takesFormats == true, self.hasMarkedText() == false else {
+            return false
+        }
+        let selection = self.selectedRange()
+        let outline = Outline(self.hiddenText.text.mutableString)
+        guard let entry = outline.entry(at: selection) else {
+            return false
+        }
+        if let change = outline.moving(entry, direction, with: selection) {
+            self.apply(HiddenText.Edit(range: change.range, replacement: change.replacement, caret: change.selection.location))
+            self.setSelectedRange(change.selection)
+        }
+        return true
     }
 
     // MARK: - Changes
