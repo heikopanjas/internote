@@ -55,6 +55,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal private(set) var noteUndoManager = UndoManager()
     /// Whether the text shows the note's whole source, header included, in the source font (⌘.).
     internal private(set) var isShowingSource = false
+    /// The note's folds while its source shows.
+    private var foldsBehindSource = Folds()
     /// The look of the source.
     internal var sourceSettings = SourceSettings(fontFamily: SourceSettings.systemMono)
     /// The note the latest switch shows, or is about to; asking for it again changes nothing.
@@ -203,6 +205,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.url = url
         self.sessionView = view
         self.isShowingSource = false
+        self.textView.show(Folds())
+        self.foldsBehindSource = Folds()
         let source = document.text.string
         let shown = self.shown(source)
         self.bodyStart = shown.bodyStart
@@ -240,6 +244,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.bodyStart = 0
         self.isShowingSource = false
         self.noteUndoManager = UndoManager()
+        self.textView.show(Folds())
         self.following {
             self.textView.textStorage?.setAttributedString(NSAttributedString())
         }
@@ -278,12 +283,17 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let source = document.text.string
         let shown = self.shown(source)
         self.bodyStart = shown.bodyStart
+        let folds = self.isShowingSource == true ? Folds() : self.foldsBehindSource
+        self.foldsBehindSource = self.isShowingSource == true ? self.textView.folds : Folds()
+        self.textView.show(Folds())
         self.following {
             storage.setAttributedString(NSAttributedString(string: shown.text))
         }
         self.restyleAll()
         self.noteUndoManager.removeAllActions()
         let before = String(decoding: source.utf8.dropFirst(shown.bodyStart).prefix(max(caret - shown.bodyStart, 0)), as: UTF8.self)
+        // Nothing the caret is in stays folded.
+        self.textView.show(folds.restored(in: Outline(storage.mutableString)).revealing(before.utf16.count))
         self.textView.setSelectedRange(NSRange(location: before.utf16.count, length: 0))
         self.textView.scrollRangeToVisible(self.textView.selectedRange())
     }
@@ -517,6 +527,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal func textStorage(
         _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int
     ) {
+        if editedMask.contains(.editedCharacters) == true {
+            self.textView.foldsFollow(editedRange, changeInLength: delta)
+        }
         if editedMask.contains(.editedCharacters) == true, self.isFollowingSource == false {
             self.textChanged(in: editedRange, changeInLength: delta, storage: textStorage)
         }
@@ -648,7 +661,13 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     }
 
     internal func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        return self.mentionPicker.handle(commandSelector) == true || self.titleView.handleInBody(commandSelector) == true
+        return self.mentionPicker.handle(commandSelector) == true || self.fold(commandSelector) == true || self.titleView.handleInBody(commandSelector) == true
+    }
+
+    /// Tab on a heading opens or folds its next level, and ⇧Tab everything below it. The source always shows whole.
+    private func fold(_ command: Selector) -> Bool {
+        let isSection = command == #selector(NSResponder.insertBacktab(_:))
+        return self.isShowingSource == false && (isSection == true || command == #selector(NSResponder.insertTab(_:))) && self.textView.toggleFold(wholeSection: isSection)
     }
 
     internal func undoManager(for view: NSTextView) -> UndoManager? {

@@ -27,7 +27,7 @@ internal final class NoteTextView: MarkupTextView {
     }
 
     override internal func insertNewline(_ sender: Any?) {
-        if self.editor?.continueList() != true {
+        if self.insertHeadingAfterFold() == false, self.editor?.continueList() != true {
             super.insertNewline(sender)
         }
     }

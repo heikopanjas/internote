@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.24.0, folding 20:47)
+
+- tab on a heading opens or folds its next level, and shift tab everything below it; a badge shows that a heading is folded, and a click on it opens it
+- the hidden lines are only left out of the layout, so folding never changes a file
+- a fold stays with its heading when it moves or changes its level, and opens as soon as anything in it changes, such as by undo or by emacs, so nothing changes out of sight
+- selecting past a folded heading takes its lines along, deleting into it opens it, and return at its end starts a heading of the same level after it
+- folds last while the note is open in its tab, also through the source view, and are never stored
+- twelfth step of the features implementation plan, which completes its fourth part
+- version bump: 0.23.0 to 0.24.0 (minor - new feature)
+
 ### 2026-12-27 (v0.23.0, folding prototype 20:31)
 
 - folding is possible with textkit 2, which can leave paragraphs out of the layout while the text keeps them; tried in a throwaway program and in the real editor

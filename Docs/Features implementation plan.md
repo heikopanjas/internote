@@ -21,7 +21,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 9 | Outline of a note, and moving up and down | §4 | Done, 0.22.0 |
 | 10 | Changing the level | §4 | Done, 0.23.0 |
 | 11 | Folding prototype | §4 | Done: it works |
-| 12 | Folding | §4 | Open |
+| 12 | Folding | §4 | Done, 0.24.0 |
 | **E** | **AI settings** | | |
 | 13 | API keys in the keychain | §1 | Open |
 | 14 | Providers and models | §1 | Open |
@@ -54,7 +54,7 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 2 | 5 | Which other formats get a shortcut? | Decided: underline ⌘U, strikethrough ⇧⌘X, code ⇧⌘C |
 | 3 | 10 | ⌥← and ⌥→ move the caret by a word on every Mac. Should they change the level instead on headings and list items? | Decided: yes, as the note asks; ⌃← and ⌃→ are often taken by macOS for spaces |
 | 4 | 10 | Does changing a heading's level take its subtree along? | Decided: yes |
-| 5 | 12 | Are folded headings remembered? | While the note is open in its tab. Never in the file |
+| 5 | 12 | Are folded headings remembered? | Decided: while the note is open in its tab. Never in the file |
 | 6 | 13 | Does "shared key chain" mean only synced through iCloud, or also shared with Interdict? | Synced only, with keys of Internote's own |
 | 7 | 18 | What can be done with an answer? | Read it, copy it, insert it at the caret, or save it as a new note |
 
@@ -200,13 +200,17 @@ Not tried: a real mouse, VoiceOver, and drag and drop across a fold.
 
 ### Step 12: Folding
 
-- [ ] Tab on a heading opens and closes its next level, ⇧Tab the whole subtree; elsewhere ⇧Tab still goes to the title, as today
-- [ ] A folded heading shows that it is, and a click there opens it
-- [ ] Whatever lands inside a fold opens it: a search result, a link, undo, a change from Emacs, moving the caret there
-- [ ] Copying and deleting a folded heading take its subtree along
-- [ ] Moving and changing the level (steps 9 and 10) keep the folds
+- [x] Tab on a heading opens and closes its next level, ⇧Tab the whole subtree; elsewhere ⇧Tab still goes to the title, as today
+- [x] A folded heading shows that it is, and a click there opens it
+- [x] Whatever lands inside a fold opens it: a search result, a link, undo, a change from Emacs, moving the caret there
+- [x] Copying and deleting a folded heading take its subtree along
+- [x] Moving and changing the level (steps 9 and 10) keep the folds
 
 **Done when** a long note can be folded, edited, and unfolded with its file unchanged but for the edits.
+
+Return at the end of a folded heading starts a heading of the same level after it: any other line there would belong to the fold and be hidden at once.
+
+Noted for later: a key press near the top of a note of 100 KiB takes 0.11 s in a debug build, with or without folds, and 6 ms further down.
 
 ## E. AI settings
 

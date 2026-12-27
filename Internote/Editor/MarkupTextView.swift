@@ -6,7 +6,7 @@ import AppKit
 /// Only what the user does is adjusted. Changes the app makes through the text storage, undo, and redo change the source exactly as
 /// they say. A text without hidden markup, such as a note's source, behaves as in any text view.
 @MainActor
-internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageDelegate {
+internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageDelegate, @preconcurrency NSTextLayoutManagerDelegate {
     /// Plain text, under its name and the older one AppKit copies it with.
     private static let textTypes: [NSPasteboard.PasteboardType] = [.string, NSPasteboard.PasteboardType("NSStringPboardType")]
 
@@ -38,9 +38,15 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// Whether the text takes formats and has headings and lists, unlike a note's title.
     internal var takesFormats = true
 
+    /// The folded headings. `show(_:keeping:)` and `foldsFollow(_:changeInLength:)` change them.
+    internal private(set) var folds = Folds()
+    /// Folds that changed with the text, which the view still shows as they were.
+    private var staleFolds: [Folds.Fold] = []
+
     override internal init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         self.textContentStorage?.delegate = self
+        self.textLayoutManager?.delegate = self
         // Fonts come from the settings, whose Fonts window must not follow the selection here.
         self.usesFontPanel = false
         // Links and checkboxes bring their own look from the styler; the text view only adds the pointing hand.
@@ -94,6 +100,7 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         if self.isTypingFormatted == false {
             self.formattedTyping = nil
         }
+        let ranges = self.outsideFolds(ranges)
         guard ranges.count == 1, let range = ranges.first?.rangeValue, range.length == 0, self.hasMarkedText() == false else {
             super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
             return
@@ -104,6 +111,7 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// The text around the caret may have become markup, or stopped being it.
     override internal func didChangeText() {
+        self.redrawFolds()
         super.didChangeText()
         let selection = self.selectedRange()
         if selection.length == 0, self.hasMarkedText() == false, self.hiddenText.caret(at: selection.location) != selection.location {
@@ -127,7 +135,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
                     self.deleteBackwardAtCaret(by: selector)
                 }
             case #selector(self.deleteForward(_:)) where self.selectedRange().length == 0:
-                self.deleteCharacter(by: selector) { $0.character(after: $1) }
+                if self.openFold(endingAt: self.selectedRange().location) == false {
+                    self.deleteCharacter(by: selector) { $0.character(after: $1) }
+                }
             default:
                 if NSStringFromSelector(selector).hasPrefix("delete") == true {
                     self.change {
@@ -309,6 +319,157 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         return true
     }
 
+    // MARK: - Folds
+
+    /// Leaves the hidden lines out of the layout; the text storage keeps them.
+    internal func textContentManager(_ textContentManager: NSTextContentManager, shouldEnumerate textElement: NSTextElement, options: NSTextContentManager.EnumerationOptions) -> Bool {
+        guard self.folds.isEmpty == false, let location = textElement.elementRange?.location else {
+            return true
+        }
+        return self.folds.hidesLine(at: textContentManager.offset(from: textContentManager.documentRange.location, to: location)) == false
+    }
+
+    internal func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
+        let offset = textLayoutManager.offset(from: textLayoutManager.documentRange.location, to: location)
+        let isFolded = self.folds.isEmpty == false && self.folds.fold(withHeadingAt: offset) != nil
+        return isFolded == true
+            ? FoldedHeadingFragment(textElement: textElement, range: textElement.elementRange) : NSTextLayoutFragment(textElement: textElement, range: textElement.elementRange)
+    }
+
+    /// Shows other folds. With the location of a heading, that stays where it is on the screen.
+    internal func show(_ folds: Folds, keeping heading: Int? = nil) -> Void {
+        let place = heading.map { self.top(ofLineAt: $0) - self.visibleRect.minY }
+        self.staleFolds += Self.difference(self.folds.shown, folds.shown)
+        self.folds = folds
+        self.redrawFolds()
+        if let heading = heading, let place = place {
+            let top = self.top(ofLineAt: heading)
+            self.textLayoutManager.map { $0.ensureLayout(for: $0.documentRange) }
+            self.sizeToFit()
+            self.scroll(NSPoint(x: self.visibleRect.minX, y: top - place))
+        }
+        self.setSelectedRange(self.selectedRange())
+    }
+
+    /// Keeps the folds with their headings while the text storage processes a change.
+    internal func foldsFollow(_ edited: NSRange, changeInLength delta: Int) -> Void {
+        let folds = self.folds.following(edited, changeInLength: delta, in: self.hiddenText.text.mutableString)
+        self.staleFolds += Self.difference(self.folds.shown, folds.shown)
+        self.folds = folds
+    }
+
+    private static func difference(_ old: [Folds.Fold], _ new: [Folds.Fold]) -> [Folds.Fold] {
+        return old.filter { new.contains($0) == false } + new.filter { old.contains($0) == false }
+    }
+
+    /// Lays out what changed folds show and hide. Only that: reporting more would lose the place the user reads.
+    private func redrawFolds() -> Void {
+        let stale = self.staleFolds
+        self.staleFolds = []
+        guard stale.isEmpty == false, let storage = self.textStorage else {
+            return
+        }
+        let whole = NSRange(location: 0, length: storage.length)
+        storage.beginEditing()
+        for range in stale.compactMap({ $0.whole.intersection(whole) }) {
+            storage.edited(.editedAttributes, range: range, changeInLength: 0)
+        }
+        storage.endEditing()
+    }
+
+    private func top(ofLineAt location: Int) -> CGFloat {
+        var top: CGFloat = 0
+        if let manager = self.textLayoutManager, let place = manager.location(manager.documentRange.location, offsetBy: location),
+            let before = NSTextRange(location: manager.documentRange.location, end: place)
+        {
+            manager.ensureLayout(for: before)
+            if let fragment = manager.textLayoutFragment(for: place) {
+                top = fragment.layoutFragmentFrame.minY
+            }
+        }
+        return top
+    }
+
+    /// Folds or opens the heading in the caret's line, by its next level or with everything below it. Returns whether there is one.
+    internal func toggleFold(wholeSection: Bool) -> Bool {
+        let outline = Outline(self.hiddenText.text.mutableString)
+        guard let heading = outline.entry(at: self.selectedRange()), heading.kind.isItem == false else {
+            return false
+        }
+        self.show(
+            wholeSection == true ? self.folds.togglingSection(of: heading, in: outline) : self.folds.togglingLevel(of: heading, in: outline), keeping: heading.range.location)
+        return true
+    }
+
+    /// Opens a folded heading by its next level. Returns whether there was one.
+    private func open(_ fold: Folds.Fold?) -> Bool {
+        let outline = Outline(self.hiddenText.text.mutableString)
+        guard let fold = fold, let heading = outline.heading(at: fold.heading.location) else {
+            return false
+        }
+        self.show(self.folds.togglingLevel(of: heading, in: outline), keeping: heading.range.location)
+        return true
+    }
+
+    private func openFold(endingAt location: Int) -> Bool {
+        return self.folds.isEmpty == false && self.open(self.folds.fold(withHeadingAt: location).flatMap { $0.heading.upperBound == location ? $0 : nil })
+    }
+
+    /// Opens the folded heading whose badge is at a point of the view.
+    internal func openFold(at point: NSPoint) -> Bool {
+        let origin = self.textContainerOrigin
+        let place = NSPoint(x: point.x - origin.x, y: point.y - origin.y)
+        guard self.folds.isEmpty == false, let manager = self.textLayoutManager, let fragment = manager.textLayoutFragment(for: place) as? FoldedHeadingFragment,
+            fragment.badge.offsetBy(dx: fragment.layoutFragmentFrame.minX, dy: fragment.layoutFragmentFrame.minY).insetBy(dx: -4, dy: -4).contains(place) == true
+        else {
+            return false
+        }
+        return self.open(self.folds.fold(withHeadingAt: manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location)))
+    }
+
+    override internal func mouseDown(with event: NSEvent) {
+        return self.openFold(at: self.convert(event.locationInWindow, from: nil)) == true ? () : super.mouseDown(with: event)
+    }
+
+    /// A new heading of the same level after a folded one with the caret at its end; a line there would be hidden at once. Returns whether
+    /// the caret is there.
+    internal func insertHeadingAfterFold() -> Bool {
+        let selection = self.selectedRange()
+        let text = self.hiddenText.text.mutableString
+        guard selection.length == 0, let fold = self.folds.fold(withHeadingAt: selection.location), fold.heading.upperBound == selection.location else {
+            return false
+        }
+        let stars = text.substring(with: fold.heading).prefix { $0 == "*" }
+        let place = fold.hidden.upperBound
+        let endsLine = text.substring(with: NSRange(location: place - 1, length: 1)) == "\n"
+        self.apply(
+            HiddenText.Edit(
+                range: NSRange(location: place, length: 0), replacement: endsLine == true ? "\(stars) \n" : "\n\(stars) ", caret: place + stars.count + (endsLine == true ? 1 : 2)))
+        return true
+    }
+
+    /// A selection that shows: no end of it is in lines that don't. Each goes on in the direction it came, so a selection takes a folded
+    /// heading's lines along or leaves all of them.
+    private func outsideFolds(_ ranges: [NSValue]) -> [NSValue] {
+        guard self.folds.isEmpty == false, ranges.count == 1, let range = ranges.first?.rangeValue, self.hasMarkedText() == false else {
+            return ranges
+        }
+        let old = self.selectedRange()
+        let start = self.outsideFolds(range.location, from: old.location, isCaret: range.length == 0)
+        let end = range.length == 0 ? start : self.outsideFolds(range.upperBound, from: old.upperBound, isCaret: false)
+        return [NSValue(range: NSRange(location: start, length: max(end - start, 0)))]
+    }
+
+    private func outsideFolds(_ location: Int, from old: Int, isCaret: Bool) -> Int {
+        let length = self.hiddenText.text.length
+        guard let fold = self.folds.fold(hiding: location, in: length) else {
+            return location
+        }
+        let isLast = fold.hidden.upperBound == length
+        // Everything up to the end of the text can be selected, but no caret shows there.
+        return location < old || isCaret == true && isLast == true ? fold.heading.upperBound : fold.hidden.upperBound
+    }
+
     // MARK: - Changes
 
     override internal func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
@@ -326,7 +487,8 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         self.measured = nil
         command()
         self.isMeasuring = false
-        guard let change = self.measured else {
+        // At the end of a folded heading a command would join it with a line that doesn't show, so it opens the heading instead.
+        guard let change = self.measured, change.range.length == 0 || self.openFold(endingAt: change.range.location) == false else {
             return
         }
         let text = self.hiddenText
