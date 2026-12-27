@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.20.2, queries on the index 19:09)
+
+- the index answers structured queries, still without an interface: every term is a condition of its own, because contexts and tags are in other tables than the words
+- notes with the words asked for come first, the best match on top, then the newest; deleted notes are left out, and the words found are marked as in search
+- a query over 5,000 notes takes 2 to 43 ms in a debug build; the first versions took up to 1.5 s, because sqlite repeated a whole search or went through the whole ranking for every note
+- seventh step of the features implementation plan
+- version bump: 0.20.1 to 0.20.2 (patch - nothing to use yet)
+
 ### 2026-12-27 (v0.20.1, query language 19:01)
 
 - the language of structured queries is there, without an interface yet: contexts with @, tags with #, words, text in quotes, and, or, not, and parentheses

@@ -15,7 +15,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 5 | Bold, italic, and more from the keyboard | §2 | Done, 0.20.0 |
 | **C** | **Structured query** | | |
 | 6 | Query language | §5 | Done, 0.20.1 |
-| 7 | Queries on the index | §5 | Open |
+| 7 | Queries on the index | §5 | Done, 0.20.2 |
 | 8 | Query popup, ⇧⌘F | §3, §5 | Open |
 | **D** | **Folding and structuring** | | |
 | 9 | Outline of a note, and moving up and down | §4 | Open |
@@ -137,9 +137,9 @@ A wrapped line starts under the bullet, and nested lists move in by only two nar
 
 FTS5 has these operators for words, but contexts and tags are in tables of their own. So each part becomes its own condition, combined in SQL.
 
-- [ ] Contexts and tags as in `NoteFilter+SQL`; words, with a `*` for their beginning, and phrases as `n.rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)`, all values bound
-- [ ] `NoteIndexStore.notes(matching: Query)` with the Trash left out, the most relevant first when there are words, else the newest
-- [ ] A snippet with the match marked, as in search
+- [x] Contexts and tags as in `NoteFilter+SQL`; words, with a `*` for their beginning, and phrases as `n.rowid IN (SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?)`, all values bound
+- [x] `NoteIndexStore.notes(matching: Query)` with the Trash left out, the most relevant first when there are words, else the newest
+- [x] A snippet with the match marked, as in search
 
 **Done when** results equal a plain search of the same notes in a test with every operator, and a query over 5,000 notes takes less than 50 ms.
 
