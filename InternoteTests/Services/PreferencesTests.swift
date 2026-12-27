@@ -36,6 +36,10 @@ struct PreferencesTests {
         let source = SourceSettings(fontFamily: "Menlo", textSize: .large, lineSpacing: .loose, paragraphSpacing: .compact, characterSpacing: .tight)
         preferences.sourceSettings = source
         #expect(preferences.sourceSettings == source)
+        #expect(preferences.modelChoice == .standard)
+        let choice = ModelChoice(provider: .openAI, model: "gpt:x", effort: .extraHigh)
+        preferences.modelChoice = choice
+        #expect(preferences.modelChoice == choice)
         preferences.captureHints = .top
         #expect(preferences.captureHints == .top)
         preferences.openNotes = ["a.org", "sub/b.org"]
@@ -52,6 +56,12 @@ struct PreferencesTests {
         #expect(preferences.typographySettings == TypographySettingsViewControllerTests.changed)
         #expect(preferences.notesFolderBookmark == Data([1, 2, 3]))
         #expect(Set(store.writtenKeys) == Set(Preferences.Key.allCases.map(\.rawValue)))
+    }
+
+    @Test(arguments: ["", "claude", "claude:", "other:model"])
+    func aStoredModelThatCantBeReadIsTheStandardOne(stored: String) {
+        let store = KeyValueStoreDouble(values: [Preferences.Key.aiModel.rawValue: stored, Preferences.Key.aiEffort.rawValue: "high"])
+        #expect(Preferences(store: store).modelChoice == .standard)
     }
 
     @Test func customTypographyRoundTripsAndNumbersOutOfRangeAreIgnored() {

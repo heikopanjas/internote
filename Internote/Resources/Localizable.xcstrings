@@ -7,6 +7,9 @@
     "%@ %%" : {
 
     },
+    "%@ API Key" : {
+
+    },
     "%@ couldn't handle the request." : {
 
     },
@@ -51,6 +54,9 @@
 
     },
     "A name is missing after this sign." : {
+
+    },
+    "AI" : {
 
     },
     "AI Queries" : {
@@ -193,6 +199,9 @@
 
     },
     "Edit" : {
+
+    },
+    "Effort:" : {
 
     },
     "Example: @Home and (#shopping or milk) not \"oat milk\"" : {
@@ -349,6 +358,9 @@
     "List Bullets:" : {
 
     },
+    "Loading the models…" : {
+
+    },
     "Loose" : {
 
     },
@@ -376,6 +388,15 @@
     "Minimum height:" : {
 
     },
+    "Model:" : {
+
+    },
+    "Models to choose from: %lld." : {
+
+    },
+    "Model’s Default" : {
+
+    },
     "Narrow" : {
 
     },
@@ -392,6 +413,9 @@
 
     },
     "No folder chosen" : {
+
+    },
+    "No key stored." : {
 
     },
     "No notes" : {
@@ -442,6 +466,9 @@
     "Preview" : {
 
     },
+    "Provider:" : {
+
+    },
     "Put Back" : {
 
     },
@@ -463,6 +490,9 @@
     "Relaxed" : {
 
     },
+    "Remove" : {
+
+    },
     "Remove %@" : {
 
     },
@@ -473,6 +503,9 @@
 
     },
     "Save" : {
+
+    },
+    "Save an API key first" : {
 
     },
     "Seal" : {
@@ -548,6 +581,9 @@
 
     },
     "Square" : {
+
+    },
+    "Stored key: %@." : {
 
     },
     "Strikethrough" : {
@@ -657,6 +693,9 @@
 
     },
     "Your %@ credit or spending limit is used up." : {
+
+    },
+    "Your notes stay on this Mac until you ask an AI query. Then your message and the notes you attach go to the provider chosen here. This tab only asks for the list of models. The keys are in your keychain, which iCloud can sync to your other Macs." : {
 
     },
     "Zoom" : {

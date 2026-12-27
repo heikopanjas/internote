@@ -3,7 +3,13 @@
 internal final class ModelCatalog {
     private let listings: [any ModelListing]
     /// What each provider answered; nothing until it did.
-    internal private(set) var results: [ProviderID: Result<[ModelInfo], AIError>] = [:]
+    internal private(set) var results: [ProviderID: Result<[ModelInfo], AIError>] = [:] {
+        didSet {
+            self.onChange()
+        }
+    }
+    /// Called when a provider is asked, and when it answered.
+    internal var onChange: () -> Void = {}
     /// Counts the loads of each provider: a key can change while its list is loading, and then only the latest answer counts.
     private var loads: [ProviderID: Int] = [:]
 
@@ -41,6 +47,10 @@ internal final class ModelCatalog {
         }
     }
 
+    internal func isMissingKey(_ provider: ProviderID) -> Bool {
+        return self.results[provider] == .failure(.missingAPIKey)
+    }
+
     internal func models(of provider: ProviderID) -> [ModelInfo] {
         guard case .success(let models) = self.results[provider] else {
             return []
@@ -62,8 +72,11 @@ internal final class ModelCatalog {
     }
 
     /// A choice that works with what the lists have: a model that is gone gives way to the provider's standard one, and an effort the model
-    /// doesn't accept to none. Without a list, as when offline, a choice stays.
+    /// doesn't accept to none. A provider without a key gives way to one that has models. Without a list, as when offline, a choice stays.
     internal func adjusted(_ choice: ModelChoice) -> ModelChoice {
+        if self.isMissingKey(choice.provider) == true, let other = ProviderID.allCases.first(where: { self.models(of: $0).isEmpty == false }) {
+            return self.standardChoice(for: other)
+        }
         guard self.models(of: choice.provider).isEmpty == false else {
             return choice
         }

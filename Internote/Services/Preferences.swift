@@ -34,6 +34,8 @@ internal final class Preferences {
         case sourceParagraphSpacing
         case sourceCharacterSpacing
         case captureHints
+        case aiModel
+        case aiEffort
     }
 
     private let store: any KeyValueStoring
@@ -139,6 +141,18 @@ internal final class Preferences {
         }
         set {
             self.store.set(newValue.rawValue, forKey: Key.captureHints.rawValue)
+        }
+    }
+
+    /// The model that answers AI queries.
+    internal var modelChoice: ModelChoice {
+        get {
+            let effort = (self.store.object(forKey: Key.aiEffort.rawValue) as? String).flatMap(ReasoningEffort.init(rawValue:))
+            return (self.store.object(forKey: Key.aiModel.rawValue) as? String).flatMap { ModelChoice(stored: $0, effort: effort) } ?? .standard
+        }
+        set {
+            self.store.set(newValue.stored, forKey: Key.aiModel.rawValue)
+            self.store.set(newValue.effort?.rawValue, forKey: Key.aiEffort.rawValue)
         }
     }
 

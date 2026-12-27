@@ -61,6 +61,10 @@ struct ModelCatalogTests {
         #expect(catalog.adjusted(accepted) == accepted)
         #expect(catalog.adjusted(ModelChoice(provider: .claude, model: "opus", effort: .maximum)) == ModelChoice(provider: .claude, model: "opus"))
         #expect(catalog.adjusted(ModelChoice(provider: .claude, model: "opus")) == ModelChoice(provider: .claude, model: "opus"))
+        let onlyClaude = ModelCatalog(listings: [ModelListingStub(.claude, .success([Self.standard])), ModelListingStub(.openAI, .failure(.missingAPIKey))])
+        await onlyClaude.load()
+        #expect(onlyClaude.isMissingKey(.openAI) == true)
+        #expect(onlyClaude.adjusted(ModelChoice(provider: .openAI, model: "gone")) == ModelChoice(provider: .claude, model: "standard"))
         // Offline nothing changes.
         #expect(catalog.adjusted(ModelChoice(provider: .openAI, model: "gone")) == ModelChoice(provider: .openAI, model: "gone"))
     }

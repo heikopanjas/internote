@@ -20,6 +20,9 @@ internal struct AppEnvironment {
     internal let updatesEnabled: Bool
     internal let info: AppInfo
     internal let fontChooser: any FontChoosing
+    internal let keychain: SecItemAPI
+    /// For AI providers.
+    internal let http: any HTTPClient
     /// The current time, for new notes' names and `:CREATED:`.
     internal let now: () -> Date
     /// New notes' IDs: lowercase UUIDs.
@@ -41,6 +44,9 @@ internal struct AppEnvironment {
             updatesEnabled: Self.startsUpdater,
             info: AppInfo(bundle: .main),
             fontChooser: FontPanelChooser(),
+            keychain: .live,
+            // Nothing that is sent or received is written to disk.
+            http: URLSession(configuration: .ephemeral),
             now: Date.init,
             makeID: { UUID().uuidString.lowercased() })
     }

@@ -16,6 +16,8 @@ final class TestEnvironment {
     let alerts = AlertSpy()
     let updater = UpdaterSpy()
     let fontChooser = FontChooserStub()
+    let keychain = KeychainDouble()
+    let http = HTTPClientStub(.failure)
     var screens = ScreenLocatorStub(visibleFrame: NSRect(x: 0, y: 0, width: 1200, height: 900))
     /// 2026-12-20 15:27:00 in the current time zone.
     static let now = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 20, hour: 15, minute: 27)) ?? Date()
@@ -51,7 +53,8 @@ final class TestEnvironment {
         return AppEnvironment(
             preferences: self.preferences, application: self.application, menuHost: self.menuHost, terminator: self.terminator,
             folderChooser: self.panel.chooser, library: self.library, shortcuts: self.shortcuts.registry, screens: self.screens, recycler: self.recycler, urlOpener: self.urlOpener,
-            alerts: self.alerts, updater: self.updater, updatesEnabled: true, info: Self.info, fontChooser: self.fontChooser, now: { Self.now },
+            alerts: self.alerts, updater: self.updater, updatesEnabled: true, info: Self.info, fontChooser: self.fontChooser, keychain: self.keychain.api, http: self.http,
+            now: { Self.now },
             makeID: { Self.noteID })
     }
 

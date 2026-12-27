@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.25.0, ai settings 21:12)
+
+- settings have an ai tab with the api keys of claude and openai, and menus for the provider, model, and effort of ai queries, which come next
+- a key is stored in the keychain on return or save, and the tab says at once whether it works and how many models there are to choose from
+- the providers are asked for their models only while the tab is open; notes leave the mac only with an ai query, and the tab says so
+- a choice that stops working gives way: to the provider that has a key, the provider's standard model, or the model's own effort
+- fifteenth step of the features implementation plan, which completes its fifth part
+- version bump: 0.24.2 to 0.25.0 (minor - new feature)
+
 ### 2026-12-27 (v0.24.2, ai providers and models 21:05)
 
 - the app can list the models of claude and openai with the efforts each accepts, still without an interface; adapted from interdict and checked against both providers' current documentation

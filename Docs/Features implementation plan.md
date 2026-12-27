@@ -25,7 +25,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | **E** | **AI settings** | | |
 | 13 | API keys in the keychain | §1 | Done, 0.24.1; sync to a second Mac to be checked in step 15 |
 | 14 | Providers and models | §1 | Done, 0.24.2; with a real key to be checked in step 15 |
-| 15 | AI tab | §1 | Open |
+| 15 | AI tab | §1 | Done, 0.25.0; real keys and the second Mac to be checked by the maintainer |
 | **F** | **AI query** | | |
 | 16 | Request and streamed answer | §6 | Open |
 | 17 | What is sent along | §6 | Open |
@@ -239,9 +239,9 @@ Checked on 2026-12-27 against both real services with a fake key: both answered 
 
 ### Step 15: AI tab
 
-- [ ] An AI tab between Source and About, `APIKeyRow` for each provider, stored on Return
-- [ ] The provider in use, with a model and an effort menu; the models load when there is a key
-- [ ] A line on what is sent, and that it is sent only when asked for
+- [x] An AI tab between Source and About, `APIKeyRow` for each provider, stored on Return
+- [x] The provider in use, with a model and an effort menu; the models load when there is a key
+- [x] A line on what is sent, and that it is sent only when asked for
 
 **Done when** both providers can be set up, changed, and removed, and the tab says what is missing.
 

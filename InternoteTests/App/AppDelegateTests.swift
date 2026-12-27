@@ -596,7 +596,7 @@ struct AppDelegateTests {
         let (delegate, _) = try await self.launchWithNote()
         delegate.showSettings(nil)
         #expect(delegate.settingsWindow.window.isVisible == true)
-        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source", "About"])
+        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source", "AI", "About"])
         delegate.showAbout(nil)
         #expect(delegate.settingsWindow.window.title == "About")
         await self.finish(delegate)

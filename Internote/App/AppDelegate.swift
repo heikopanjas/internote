@@ -13,6 +13,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal let mainWindow: MainWindowController
     internal let settingsWindow: SettingsWindowController
     internal let about: AboutSettingsViewController
+    /// The AI models to choose from.
+    internal let models: ModelCatalog
     internal let capture: CaptureController
     /// True once a notes folder is available and the app is running normally.
     internal private(set) var isStarted = false
@@ -47,7 +49,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let typography = TypographySettingsViewController(preferences: environment.preferences, fontChooser: environment.fontChooser)
         let source = SourceSettingsViewController(preferences: environment.preferences)
         self.about = AboutSettingsViewController(info: environment.info, updater: environment.updater, updatesEnabled: environment.updatesEnabled)
-        self.settingsWindow = SettingsWindowController(panes: [general, typography, source, self.about], application: environment.application)
+        self.models = ModelCatalog(
+            listings: ProviderID.allCases.map { provider in
+                return ProviderClient(api: provider.api, keychain: KeychainStore(api: environment.keychain, configuration: provider.keychain), http: environment.http)
+            })
+        let ai = AISettingsViewController(preferences: environment.preferences, catalog: self.models, keychain: environment.keychain)
+        self.settingsWindow = SettingsWindowController(panes: [general, typography, source, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         super.init()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
