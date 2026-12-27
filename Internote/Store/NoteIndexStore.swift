@@ -182,14 +182,16 @@ internal actor NoteIndexStore {
     internal func notes(matching query: Query, limit: Int? = NoteIndexStore.searchLimit) throws -> [NoteSummary] {
         let condition = query.condition
         let relevance = query.relevance
-        let ranking = relevance.map { _ in "LEFT JOIN (SELECT rowid AS id, \(Self.rank) AS rank FROM notes_fts WHERE notes_fts MATCH ?) m ON m.id = n.rowid" }
+        // Materialized, or SQLite from macOS 26 on would do the whole search again for every note: thousands of times slower.
+        let ranking = relevance.map { _ in "WITH m AS MATERIALIZED (SELECT rowid AS id, \(Self.rank) AS rank FROM notes_fts WHERE notes_fts MATCH ?)" }
         let connection = try self.open()
         // The first line comes from a query of its own: joined, SQLite would go through the whole ranking for every note.
         let found = try connection.query(
             """
+            \(ranking ?? "")
             SELECT \(Self.summaryColumns),
               (SELECT \(Self.firstLine) FROM notes_fts f WHERE f.rowid = n.rowid), n.rowid
-            FROM notes n \(ranking ?? "")
+            FROM notes n \(ranking == nil ? "" : "LEFT JOIN m ON m.id = n.rowid")
             WHERE \(condition.sql) AND \(NoteFilter.all.condition.sql)
             ORDER BY \(ranking == nil ? "" : "m.rank IS NULL, m.rank, ")n.modified DESC
             LIMIT \(limit ?? -1)

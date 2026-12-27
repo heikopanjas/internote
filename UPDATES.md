@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.26.1, fast queries on macos 26 23:10)
+
+- structured queries took seconds with a few thousand notes on macos 26: its newer sqlite merges the ranking into the main statement and searches the whole index again for every note; the ranking is now a materialized common table expression, which is as fast in both versions
+- found by the time limits of the tests on github, which run on macos 26, while development happens on macos 15; sqlite from homebrew shows the same behavior and helps to check statements
+- the test of the popup's place uses a window that fits the small screen of a ci runner, where the system moved a larger one after the popup had opened
+- version bump: 0.26.0 to 0.26.1 (patch - bug fix)
+
 ### 2026-12-27 (v0.26.0, ai popup 21:52)
 
 - shift command i, edit > ai query, or the title bar button opens a popup to ask claude or openai about the selected text or the open note, and about the notes of contexts and tags added with at and number signs

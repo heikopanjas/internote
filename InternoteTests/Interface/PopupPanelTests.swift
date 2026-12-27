@@ -59,9 +59,12 @@ struct PopupPanelTests {
     }
 
     @Test func itOpensUnderAViewWithItsTextSelected() throws {
-        let window = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 900, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        // On the screen before the panel opens, as in the app, and small enough for that of a CI runner, or the system would move it.
+        let window = NSWindow(contentRect: NSRect(x: 50, y: 100, width: 900, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        let button = NSView(frame: NSRect(x: 100, y: 560, width: 28, height: 28))
+        window.orderFront(nil)
+        defer { window.close() }
+        let button = NSView(frame: NSRect(x: 100, y: 460, width: 28, height: 28))
         try #require(window.contentView).addSubview(button)
         self.panel.contentHeight = 60
         let fixedHeight = PopupPanel.arrowSize.height + PopupPanel.fieldHeight
@@ -77,7 +80,7 @@ struct PopupPanelTests {
         #expect(top == window.convertToScreen(button.frame).minY)
         self.panel.contentHeight = 100
         #expect(self.panel.frame.maxY == top)
-        button.setFrameOrigin(NSPoint(x: 100, y: 500))
+        button.setFrameOrigin(NSPoint(x: 100, y: 400))
         self.panel.place()
         #expect(self.panel.frame.maxY == top - 60)
         self.panel.dismiss()

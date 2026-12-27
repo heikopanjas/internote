@@ -101,10 +101,11 @@ struct QueryStoreTests {
                 NoteRecord.testing(
                     path: "\(index)", title: "\(words[index % 10]) \(index)", contexts: [index % 3 == 0 ? "Home" : "Work"], modified: index, tags: [words[index % 7]], body: body))
         }
-        // The last one finds every note, so its limit only catches what took half a second: going through the whole ranking for each note.
+        // The last two search the most, so their limits only catch what takes half a second or more, such as going through the whole ranking
+        // for each note, also on a slow CI runner.
         let limits: [(String, Duration)] = [
             ("milk", .milliseconds(50)), ("@Home #bread", .milliseconds(50)), ("@Home AND (#milk OR cheese) NOT \"apple1 paper2\"", .milliseconds(50)),
-            ("NOT milk1", .milliseconds(50)), ("milk bread butter cheese", .milliseconds(50)), ("m OR b OR c", .milliseconds(200))
+            ("NOT milk1", .milliseconds(50)), ("milk bread butter cheese", .milliseconds(200)), ("m OR b OR c", .milliseconds(200))
         ]
         for (text, limit) in limits {
             let query = try #require(try Query(text))
