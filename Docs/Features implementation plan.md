@@ -28,7 +28,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 15 | AI tab | §1 | Done, 0.25.0; real keys and the second Mac to be checked by the maintainer |
 | **F** | **AI query** | | |
 | 16 | Request and streamed answer | §6 | Done, 0.25.1; a real answer to be checked in step 18 |
-| 17 | What is sent along | §6 | Open |
+| 17 | What is sent along | §6 | Done, 0.25.2; the popup that shows it is step 18 |
 | 18 | AI popup, ⇧⌘I | §3, §6 | Open |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
@@ -257,10 +257,10 @@ Checked on 2026-12-27 against both real services with a fake key: both answered 
 
 ### Step 17: What is sent along
 
-- [ ] The selection, or else the current note with its unsaved edits
-- [ ] The notes of attached contexts and tags, without the Trash
-- [ ] A limit by size, with the newest notes first; the popup says how many notes go along and what was left out
-- [ ] Nothing is sent before the user sees that list
+- [x] The selection, or else the current note with its unsaved edits
+- [x] The notes of attached contexts and tags, without the Trash
+- [x] A limit by size, with the newest notes first; the popup can say how many notes go along and what was left out
+- [ ] Nothing is sent before the user sees that list (step 18)
 
 **Done when** tests show exactly what a request contains for each kind of attachment.
 

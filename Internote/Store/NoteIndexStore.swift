@@ -178,8 +178,8 @@ internal actor NoteIndexStore {
     }
 
     /// The notes a structured query selects, without deleted ones: those with the words it asks for first, the best match on top, and then
-    /// the newest.
-    internal func notes(matching query: Query) throws -> [NoteSummary] {
+    /// the newest. Without a limit there are as many as there are.
+    internal func notes(matching query: Query, limit: Int? = NoteIndexStore.searchLimit) throws -> [NoteSummary] {
         let condition = query.condition
         let relevance = query.relevance
         let ranking = relevance.map { _ in "LEFT JOIN (SELECT rowid AS id, \(Self.rank) AS rank FROM notes_fts WHERE notes_fts MATCH ?) m ON m.id = n.rowid" }
@@ -192,7 +192,7 @@ internal actor NoteIndexStore {
             FROM notes n \(ranking ?? "")
             WHERE \(condition.sql) AND \(NoteFilter.all.condition.sql)
             ORDER BY \(ranking == nil ? "" : "m.rank IS NULL, m.rank, ")n.modified DESC
-            LIMIT \(Self.searchLimit)
+            LIMIT \(limit ?? -1)
             """,
             (relevance.map { [.text($0)] } ?? []) + condition.values
         ) { (note: Self.summary($0), row: $0.integer(8)) }

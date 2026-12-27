@@ -326,6 +326,13 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
 
     // MARK: - Title, contexts, and tags
 
+    /// What goes along with an AI query without a choice: the selected text, or else the whole note.
+    internal var aiSource: AISource? {
+        return self.url.map { url in
+            return self.textView.selectedSource.map { .selection($0, in: url) } ?? .note(url)
+        }
+    }
+
     /// Shows the note's title, contexts, and tags above the text, or hides them with the focus going to the text.
     private func updateHeader() -> Void {
         guard self.isShowingSource == false, let url = self.url, let document = self.library?.live.session.documents[url], let content = self.snapshot?.content else {

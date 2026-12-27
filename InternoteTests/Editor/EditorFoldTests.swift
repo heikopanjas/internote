@@ -259,6 +259,22 @@ struct EditorFoldTests {
         self.close()
     }
 
+    @Test func anAIQueryGetsTheSelectionOrTheNote() async throws {
+        #expect(self.base.editor.aiSource == nil)
+        let url = try await self.open()
+        #expect(self.base.editor.aiSource == .note(url))
+        self.textView.setSelectedRange((Self.body as NSString).range(of: "** A1\na1\n"))
+        #expect(self.base.editor.aiSource == .selection("** A1\na1\n", in: url))
+        // White space is no selection, and what a folded heading hides is part of one.
+        self.textView.setSelectedRange((Self.body as NSString).range(of: "\n"))
+        #expect(self.base.editor.aiSource == .note(url))
+        try self.place("* A^\n")
+        try self.tab()
+        self.textView.setSelectedRange(NSRange(location: 2, length: 2))
+        #expect(self.base.editor.aiSource == .selection("* A\na\n** A1\na1\n", in: url))
+        self.close()
+    }
+
     @Test func theHeadingStaysWhereItIs() async throws {
         let part = (0 ..< 12).map { "line \($0)\n" }.joined()
         try await self.open((0 ..< 30).map { "* H\($0)\n\(part)" }.joined())

@@ -590,6 +590,12 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         return isRead
     }
 
+    /// The source of what is selected, as it is copied; nil without a selection, or when nothing but white space is.
+    internal var selectedSource: String? {
+        let source = self.hiddenText.source(of: self.selectedRange())
+        return source.allSatisfy(\.isWhitespace) == true ? nil : source
+    }
+
     /// Copies the source of what is selected, with the markup of everything that is selected whole.
     override internal func writeSelection(to pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
         guard Self.textTypes.contains(type) == true, self.selectedRanges.count == 1 else {

@@ -23,10 +23,6 @@ internal struct AIQuery: Equatable, Sendable {
 
     /// The attached notes and then the message, as one text. A question after long material is answered better than one before it.
     internal var input: String {
-        let notes = self.attachments.map { attachment in
-            let title = attachment.title.replacing("\"", with: "'").replacing(/\s+/, with: " ")
-            return "<note title=\"\(title)\">\n\(attachment.text)\n</note>\n\n"
-        }
-        return notes.joined() + self.message
+        return (self.attachments.map(\.source) + [self.message]).joined(separator: "\n\n")
     }
 }

@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.25.2, notes for ai queries 21:42)
+
+- the app can gather what goes along with an ai query, still without an interface: the selected text or the open note with its unsaved edits, and the notes of contexts and tags
+- notes of contexts and tags go along newest first, up to 200000 characters, since every question costs what it sends; what doesn't fit is named instead of cut or left out silently
+- deleted notes and the header of a note's file are never sent
+- seventeenth step of the features implementation plan
+- version bump: 0.25.1 to 0.25.2 (patch - nothing to use yet)
+
 ### 2026-12-27 (v0.25.1, ai answers 21:38)
 
 - the app can ask claude or openai a question with notes attached and read the answer as it arrives, still without an interface
