@@ -68,9 +68,16 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     // MARK: - The column
 
     override internal func setFrameSize(_ newSize: NSSize) {
-        // Before the text is laid out in the new size, so it is laid out once.
-        self.centerColumn(in: newSize.width)
-        super.setFrameSize(newSize)
+        guard newSize.width != self.frame.width else {
+            super.setFrameSize(newSize)
+            return
+        }
+        // Another width throws the layout away too, also when the column stays as wide as it is.
+        self.keepingScrollPosition {
+            // Before the text is laid out in the new size, so it is laid out once.
+            self.centerColumn(in: newSize.width)
+            super.setFrameSize(newSize)
+        }
     }
 
     /// Gives both sides the space the column leaves. It isn't rounded, or the column would change its width, and the lines their breaks,
@@ -377,37 +384,47 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         storage.endEditing()
     }
 
-    /// Changes much of the text or its look while the first line on the screen stays where it is. `place` says where a location is after the
+    /// Changes much of the text, its look, or its width while the first line on the screen stays where it is. `place` says where a location is after the
     /// change.
     ///
-    /// TextKit 2 only estimates the height of what it hasn't laid out. Styling the whole text throws all of its layout away, and with the
+    /// TextKit 2 only estimates the height of what it hasn't laid out. Styling the whole text or another width throws all of its layout away, and with the
     /// estimate the view gets lower, often by thousands of points, which would scroll it up, in a short note to its top.
-    internal func keepingScrollPosition(place: (Int) -> Int, during change: () -> Void) -> Void {
+    internal func keepingScrollPosition(place: (Int) -> Int = { $0 }, during change: () -> Void) -> Void {
         let start = self.visibleRect.minY
         let point = NSPoint(x: 0, y: start - self.textContainerOrigin.y)
-        guard start > 0, let manager = self.textLayoutManager, let first = manager.textLayoutFragment(for: point) else {
+        guard start > 0, let manager = self.textLayoutManager, let first = manager.textLayoutFragment(for: point), first.layoutFragmentFrame.height > 0 else {
             change()
             return
         }
         let line = manager.offset(from: manager.documentRange.location, to: first.rangeInElement.location)
-        let offset = start - first.layoutFragmentFrame.minY
+        // Another font or width gives the paragraph another height, in which the same part of it is above the edge.
+        let part = (point.y - first.layoutFragmentFrame.minY) / first.layoutFragmentFrame.height
         change()
         manager.ensureLayout(for: manager.documentRange)
-        self.sizeToFit()
-        self.scroll(NSPoint(x: self.visibleRect.minX, y: self.top(ofLineAt: place(line)) + offset))
+        // `sizeToFit()` doesn't make the view higher at once, and it can't scroll beyond its end.
+        let height = manager.usageBoundsForTextContainer.maxY + 2 * self.textContainerInset.height
+        self.setFrameSize(NSSize(width: self.frame.width, height: max(height, self.visibleRect.height)))
+        let frame = self.frame(ofLineAt: place(line))
+        self.scroll(NSPoint(x: self.visibleRect.minX, y: frame.minY + part * frame.height + self.textContainerOrigin.y))
+        // Or the view would go back to its height from before, for a moment, when its scroll view changes its size next.
+        manager.textViewportLayoutController.layoutViewport()
     }
 
     private func top(ofLineAt location: Int) -> CGFloat {
-        var top: CGFloat = 0
+        return self.frame(ofLineAt: location).minY
+    }
+
+    private func frame(ofLineAt location: Int) -> NSRect {
+        var frame = NSRect.zero
         if let manager = self.textLayoutManager, let place = manager.location(manager.documentRange.location, offsetBy: location),
             let before = NSTextRange(location: manager.documentRange.location, end: place)
         {
             manager.ensureLayout(for: before)
             if let fragment = manager.textLayoutFragment(for: place) {
-                top = fragment.layoutFragmentFrame.minY
+                frame = fragment.layoutFragmentFrame
             }
         }
-        return top
+        return frame
     }
 
     /// Folds or opens the heading in the caret's line, by its next level or with everything below it. Returns whether there is one.

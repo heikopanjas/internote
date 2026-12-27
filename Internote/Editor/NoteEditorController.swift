@@ -302,7 +302,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal func apply(source settings: SourceSettings) -> Void {
         self.sourceSettings = settings
         if self.isShowingSource == true {
-            self.restyleAll()
+            self.textView.keepingScrollPosition {
+                self.restyleAll()
+            }
         }
     }
 
@@ -314,14 +316,18 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.settings = settings
         guard previous != settings else {
             self.styler = NoteStyler(settings: settings, language: self.styler.language)
-            self.showColumn()
+            self.textView.keepingScrollPosition {
+                self.showColumn()
+            }
             return
         }
         let theme = NotesTheme.make(from: settings)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: self.transclusions)
         self.styler = NoteStyler(settings: settings)
         self.titleView.apply(settings)
-        self.restyleAll()
+        self.textView.keepingScrollPosition {
+            self.restyleAll()
+        }
     }
 
     // MARK: - Title, contexts, and tags

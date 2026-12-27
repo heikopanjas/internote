@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.26.3, scroll position with other settings and widths)
+
+- a scrolled note jumped to other lines whenever the typography or source settings changed, the line length included, and when the window or the sidebar changed the width of the text; the cause is the same as for ticked checkboxes: the layout is thrown away, and textkit 2 then estimates the height
+- now the first line on the screen stays, with the same part of it above the edge when it gets another height; only at the very end of a note that gets shorter the view has to move
+- cost: a scrolled note is laid out as a whole for every step of the line length slider and of a resized window, in a debug build 15 ms for 7 kb of headings and lists, 36 ms for 100 kb of paragraphs, and 0.11 s for 53 kb of headings and lists; at the top of a note it still takes 1 ms
+- version bump: 0.26.2 to 0.26.3 (patch - bug fix)
+
 ### 2026-12-27 (v0.26.2, steady timing of keystrokes 23:45)
 
 - the test for the time of a keystroke takes the fastest of 50 instead of five: on a github runner other tests slowed down all five once; the limit stays 16 ms, and typing takes 7.3 ms here, about as long as in 0.13.3 with 7

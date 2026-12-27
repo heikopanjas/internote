@@ -183,38 +183,75 @@ struct NoteEditorControllerTests {
         #expect(view.selectedRange() == NSRange(location: last, length: 0))
     }
 
-    /// Restyling the note throws its layout away, and TextKit 2 estimates it lower than it is, which would scroll it up.
-    @Test func clickingACheckboxKeepsTheScrollPosition() async throws {
+    /// Opens a long note in a window and scrolls down in it, a page at a time.
+    func openScrolledDown(pages: Int) async throws -> NSWindow {
         let chapters = (0 ..< 40).map { "** Kapitel \($0) [/]\n- Punkt /eins/ *zwei*\n- [ ] Offen \($0)\n  - [[https://example.com/\($0)][Link]]\n\n" }
         try await self.open(Self.header + chapters.joined())
-        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 800, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: NSRect(x: 50, y: 100, width: 800, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = self.editor.view
         window.orderFront(nil)
-        defer { window.close() }
+        window.displayIfNeeded()
+        for _ in 0 ..< pages {
+            self.editor.textView.scroll(NSPoint(x: 0, y: self.editor.textView.visibleRect.minY + 300))
+            window.displayIfNeeded()
+        }
+        return window
+    }
+
+    /// The number of the first line on the screen, and which part of it is above the edge.
+    func top(in window: NSWindow) throws -> (line: Int, part: CGFloat) {
         window.displayIfNeeded()
         let view = self.editor.textView
         let manager = try #require(view.textLayoutManager)
-        /// The first line on the screen, and how much of it is above the edge.
-        func top() throws -> [Int] {
-            window.displayIfNeeded()
-            let fragment = try #require(manager.textLayoutFragment(for: NSPoint(x: 0, y: view.visibleRect.minY - view.textContainerOrigin.y)))
-            let line = manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location)
-            return [(self.shown as NSString).substring(to: line).components(separatedBy: "\n").count, Int(view.visibleRect.minY - fragment.layoutFragmentFrame.minY)]
-        }
-        // As far down as the note goes, a page at a time.
-        for _ in 0 ..< 40 {
-            view.scroll(NSPoint(x: 0, y: view.visibleRect.minY + 300))
-            window.displayIfNeeded()
-        }
-        let before = try top()
-        #expect(before[0] > 100)
+        let y = view.visibleRect.minY - view.textContainerOrigin.y
+        let fragment = try #require(manager.textLayoutFragment(for: NSPoint(x: 0, y: y)))
+        let start = manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location)
+        let line = (self.shown as NSString).substring(to: start).components(separatedBy: "\n").count
+        return (line, (y - fragment.layoutFragmentFrame.minY) / fragment.layoutFragmentFrame.height)
+    }
+
+    /// Restyling the note throws its layout away, and TextKit 2 estimates it lower than it is, which would scroll it up.
+    @Test func clickingACheckboxKeepsTheScrollPosition() async throws {
+        let window = try await self.openScrolledDown(pages: 40)
+        defer { window.close() }
+        let before = try self.top(in: window)
+        #expect(before.line > 100)
         for item in ["Offen 39", "Offen 37"] {
             let box = (self.shown as NSString).range(of: "[ ] " + item).location
-            #expect(self.editor.textView(view, clickedOnLink: NoteStyler.checkboxLink, at: box) == true)
+            #expect(self.editor.textView(self.editor.textView, clickedOnLink: NoteStyler.checkboxLink, at: box) == true)
             #expect(await waitUntil { self.shown.contains("[X] " + item) })
-            #expect(try top() == before)
+            let after = try self.top(in: window)
+            #expect(after.line == before.line)
+            #expect(abs(after.part - before.part) < 0.05)
         }
+    }
+
+    /// The same goes for another look and another width. Everything gets larger or stays as it is, so the end of the note is no limit.
+    @Test(arguments: [8, 40])
+    func otherSettingsAndWidthsKeepTheScrollPosition(pages: Int) async throws {
+        let window = try await self.openScrolledDown(pages: pages)
+        defer { window.close() }
+        var settings = TypographySettings.standard
+        var source = SourceSettings(fontFamily: SourceSettings.systemMono)
+        source.textSize = .large
+        let changes: [(String, () -> Void)] = [
+            ("bullets", { settings.bullets = .dash }), ("text size", { settings.textSize = .large }), ("line length", { settings.lineLength = .full }),
+            ("wider", { window.setContentSize(NSSize(width: 950, height: 500)) }), ("narrower", { window.setContentSize(NSSize(width: 600, height: 500)) })
+        ]
+        for (name, change) in changes {
+            let before = try self.top(in: window)
+            change()
+            self.editor.apply(settings)
+            let after = try self.top(in: window)
+            #expect(after.line == before.line, "\(name)")
+            #expect(abs(after.part - before.part) < 0.05, "\(name)")
+        }
+        self.editor.toggleSource()
+        self.editor.textView.scroll(NSPoint(x: 0, y: 1_000))
+        let before = try self.top(in: window)
+        self.editor.apply(source: source)
+        #expect(try self.top(in: window).line == before.line)
     }
 
     /// The counter above the caret and the checkbox below it change at once, as with a tick in the sidebar.
