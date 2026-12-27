@@ -62,7 +62,8 @@ struct NoteEditorControllerTests {
         #expect(self.editor.placeholder.isHidden == true)
         #expect(self.editor.textView.isEditable == true)
         #expect(self.editor.url == url)
-        #expect(self.editor.textView.selectedRange() == NSRange(location: 0, length: 0))
+        // After the heading's hidden stars.
+        #expect(self.editor.textView.selectedRange() == NSRange(location: 2, length: 0))
         await self.editor.show(nil).value
         #expect(self.shown == "")
         #expect(self.editor.placeholder.isHidden == false)
@@ -161,6 +162,70 @@ struct NoteEditorControllerTests {
         self.editor.noteUndoManager.undo()
         #expect(self.shown == "- [ ] Milch\n")
         #expect(self.session(url) == Self.header + "- [ ] Milch\n")
+    }
+
+    /// AppKit leaves the caret where it was when a link is clicked: at the top of a note just opened.
+    @Test func clickingACheckboxBringsTheCaretToItsItem() async throws {
+        try await self.open(Self.header + "* Liste [0/3]\n- [ ] Milch\n- [ ] Brot\n- [ ]")
+        let view = self.editor.textView
+        #expect(view.selectedRange().location == 2)
+        for (item, ticked) in [("[ ] Brot", "[1/3]"), ("[ ] Milch", "[2/3]")] {
+            let box = (self.shown as NSString).range(of: item).location
+            #expect(self.editor.textView(view, clickedOnLink: NoteStyler.checkboxLink, at: box) == true)
+            #expect(view.selectedRange() == NSRange(location: box + 4, length: 0))
+            #expect(await waitUntil { self.shown.contains(ticked) })
+            #expect(view.selectedRange() == NSRange(location: box + 4, length: 0))
+        }
+        let last = (self.shown as NSString).length
+        #expect(self.editor.textView(view, clickedOnLink: NoteStyler.checkboxLink, at: last - 3) == true)
+        #expect(view.selectedRange() == NSRange(location: last, length: 0))
+        #expect(await waitUntil { self.shown.contains("[3/3]") })
+        #expect(view.selectedRange() == NSRange(location: last, length: 0))
+    }
+
+    /// Restyling the note throws its layout away, and TextKit 2 estimates it lower than it is, which would scroll it up.
+    @Test func clickingACheckboxKeepsTheScrollPosition() async throws {
+        let chapters = (0 ..< 40).map { "** Kapitel \($0) [/]\n- Punkt /eins/ *zwei*\n- [ ] Offen \($0)\n  - [[https://example.com/\($0)][Link]]\n\n" }
+        try await self.open(Self.header + chapters.joined())
+        let window = NSWindow(contentRect: NSRect(x: 100, y: 100, width: 800, height: 500), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = self.editor.view
+        window.orderFront(nil)
+        defer { window.close() }
+        window.displayIfNeeded()
+        let view = self.editor.textView
+        let manager = try #require(view.textLayoutManager)
+        /// The first line on the screen, and how much of it is above the edge.
+        func top() throws -> [Int] {
+            window.displayIfNeeded()
+            let fragment = try #require(manager.textLayoutFragment(for: NSPoint(x: 0, y: view.visibleRect.minY - view.textContainerOrigin.y)))
+            let line = manager.offset(from: manager.documentRange.location, to: fragment.rangeInElement.location)
+            return [(self.shown as NSString).substring(to: line).components(separatedBy: "\n").count, Int(view.visibleRect.minY - fragment.layoutFragmentFrame.minY)]
+        }
+        // As far down as the note goes, a page at a time.
+        for _ in 0 ..< 40 {
+            view.scroll(NSPoint(x: 0, y: view.visibleRect.minY + 300))
+            window.displayIfNeeded()
+        }
+        let before = try top()
+        #expect(before[0] > 100)
+        for item in ["Offen 39", "Offen 37"] {
+            let box = (self.shown as NSString).range(of: "[ ] " + item).location
+            #expect(self.editor.textView(view, clickedOnLink: NoteStyler.checkboxLink, at: box) == true)
+            #expect(await waitUntil { self.shown.contains("[X] " + item) })
+            #expect(try top() == before)
+        }
+    }
+
+    /// The counter above the caret and the checkbox below it change at once, as with a tick in the sidebar.
+    @Test func aTickElsewhereKeepsTheSelection() async throws {
+        let url = try await self.open(Self.header + "* Liste [/]\n- [ ] Milch\n- [ ] Brot\n- [ ] Eier\n")
+        let view = self.editor.textView
+        view.setSelectedRange((self.shown as NSString).range(of: "Brot"))
+        let offset = try #require(self.session(url).range(of: "[ ] Eier")).lowerBound
+        try await self.library.toggleTodo(in: url, at: self.session(url).utf8.distance(from: self.session(url).startIndex, to: offset))
+        #expect(await waitUntil { self.shown.contains("[1/3]") })
+        #expect((self.shown as NSString).substring(with: view.selectedRange()) == "Brot")
     }
 
     /// A drawer the text shows, since it isn't on the first line or was just pasted, gets the ID; later edits still land where they are made.
@@ -328,51 +393,95 @@ struct NoteEditorControllerTests {
         #expect(self.editor.isShowingSource == false)
     }
 
-    @Test func markersShowOnTheCaretsParagraphOnly() async throws {
-        try await self.open("Eins /zwei/\n\nDrei /vier/\n")
+    @Test func markersStayHiddenAtTheCaretAndShowInTheSource() async throws {
+        let url = try await self.open("Eins /zwei/\n\nDrei /vier/\n")
         func isVisible(_ marker: String) -> Bool {
             let location = (self.shown as NSString).range(of: marker).location
             return self.editor.textView.attributedString().attribute(.foregroundColor, at: location, effectiveRange: nil) as? NSColor != .clear
         }
-        #expect(isVisible("/zwei") == true)
-        #expect(isVisible("/vier") == false)
-        try self.caret(after: "Drei ")
+        try self.caret(after: "zw")
         #expect(isVisible("/zwei") == false)
-        #expect(isVisible("/vier") == true)
-        // At the very end of the text, the last line counts, not the first.
-        self.editor.textView.setSelectedRange(NSRange(location: (self.shown as NSString).length - 1, length: 0))
-        #expect(isVisible("/vier") == true)
-        self.editor.textView.setSelectedRange(NSRange(location: (self.shown as NSString).length, length: 0))
-        #expect(isVisible("/zwei") == false)
-        try self.caret(after: "Drei ")
-        // Typing restyles the line and keeps its markers shown.
         self.type("x")
-        #expect(isVisible("/vier") == true)
-        #expect(self.editor.revealedRange == (self.shown as NSString).paragraphRange(for: self.editor.textView.selectedRange()))
+        #expect(isVisible("/zwxei") == false)
+        #expect(self.session(url).hasSuffix("Eins /zwxei/\n\nDrei /vier/\n") == true)
         // A composition goes through the restyling too.
+        try self.caret(after: "vier/")
         self.editor.textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: Self.none)
         self.editor.textView.setMarkedText("´´", selectedRange: NSRange(location: 2, length: 0), replacementRange: Self.none)
         self.type("é")
-        #expect(self.shown.contains("Drei xé") == true)
-        // The source shows every marker as it is.
+        #expect(self.session(url).hasSuffix("Drei /vieré/\n") == true)
+        #expect(isVisible("/vier") == false)
         self.editor.toggleSource()
-        self.editor.revealMarkers()
-        #expect(isVisible("/zwei") == true)
+        #expect(isVisible("/zwxei") == true)
     }
 
     @Test func differencesKeepSurrogatePairsWhole() {
-        let same = NoteEditorController.difference(from: "abc", to: "abc")
+        let same = TextDifference.between("abc", and: "abc")
         #expect(same.range == NSRange(location: 3, length: 0))
         #expect(same.replacement == "")
-        let middle = NoteEditorController.difference(from: "a😀b", to: "a😃b")
+        let middle = TextDifference.between("a😀b", and: "a😃b")
         #expect(middle.range == NSRange(location: 1, length: 2))
         #expect(middle.replacement == "😃")
-        let lead = NoteEditorController.difference(from: "😀", to: "🈀")
+        let lead = TextDifference.between("😀", and: "🈀")
         #expect(lead.range == NSRange(location: 0, length: 2))
         #expect(lead.replacement == "🈀")
-        let grown = NoteEditorController.difference(from: "ab", to: "axb")
+        let grown = TextDifference.between("ab", and: "axb")
         #expect(grown.range == NSRange(location: 1, length: 0))
         #expect(grown.replacement == "x")
+    }
+
+    /// `|` is the place.
+    @Test(arguments: [
+        ("a|bc", "abxc", "a|bxc"), ("ab|c", "xabc", "xab|c"), ("[/]\na|b\n[ ]", "[1/2]\nab\n[X]", "[1/2]\na|b\n[X]"),
+        ("[/]\nab\n[ |]", "[1/2]\nab\n[X]", "[1/2]\nab\n[X|]"), ("a\nb|\nc", "x\ny", "x\ny|"), ("a12|3b", "axyb", "axy|b")
+    ])
+    func placesKeepTheirLines(old: String, new: String, expected: String) {
+        let place = (old as NSString).range(of: "|").location
+        let found = TextDifference.place(of: place, from: old.replacingOccurrences(of: "|", with: "") as NSString, to: new as NSString)
+        #expect(found == (expected as NSString).range(of: "|").location)
+    }
+
+    @Test func theTitleLinesUpWithTheColumnAndTheSourceIsAsWideAsTheWindow() async throws {
+        try await self.open("Text\n")
+        self.editor.view.frame = NSRect(x: 0, y: 0, width: 1_200, height: 500)
+        self.editor.view.layoutSubtreeIfNeeded()
+        let column = try #require(self.editor.textView.columnWidth)
+        let start = self.editor.textView.textContainerInset.width + 5
+        #expect(abs(start - (self.editor.textView.frame.width - column) / 2) < 0.01)
+        #expect(self.editor.header.inset == start)
+        #expect(self.editor.titleView.textView.frame.minX == start)
+        var settings = TypographySettings()
+        settings.lineLength = .full
+        // The text isn't styled anew for that.
+        self.editor.textView.textStorage?.addAttribute(.font, value: NSFont.systemFont(ofSize: 9), range: NSRange(location: 0, length: 4))
+        self.editor.apply(settings)
+        #expect(self.editor.header.inset == 29)
+        #expect((self.editor.textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize == 9)
+        self.editor.apply(.standard)
+        self.editor.toggleSource()
+        #expect(self.editor.textView.columnWidth == nil)
+        self.editor.toggleSource()
+        #expect(self.editor.textView.columnWidth == column)
+    }
+
+    @Test func blankLinesBesideAHeadingChangeItsSpaceAsTheyAreTyped() async throws {
+        try await self.open(Self.header + "Text\n* Kopf\nMehr\n")
+        func space() throws -> [CGFloat] {
+            let location = (self.shown as NSString).range(of: "* Kopf").location
+            let style = try #require(self.editor.textView.textStorage?.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? NSParagraphStyle)
+            return [style.paragraphSpacingBefore, style.paragraphSpacing]
+        }
+        let before = try space()
+        try self.caret(after: "Text")
+        self.newline()
+        #expect(try space()[0] < before[0] - 20)
+        self.editor.textView.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        #expect(try space() == before)
+        try self.caret(after: "Kopf")
+        self.newline()
+        #expect(try space()[1] == 0)
+        self.editor.noteUndoManager.undo()
+        #expect(try space() == before)
     }
 
     @Test func typographyChangesRestyleTheNote() async throws {
@@ -425,7 +534,7 @@ struct NoteEditorControllerTests {
         _ = editor.view
         editor.toggleCheckbox(at: 0)
         editor.banner.onResolve(true)
-        editor.apply(.standard)
+        editor.apply(TypographySettings(textSize: .large))
         editor.followSource()
         let storage = try #require(editor.textView.textStorage)
         editor.textStorage(storage, didProcessEditing: .editedCharacters, range: NSRange(location: 0, length: 0), changeInLength: 0)
@@ -440,8 +549,9 @@ struct NoteEditorControllerTests {
         try await self.open(source)
         self.editor.textView.setSelectedRange(NSRange(location: self.shown.utf16.count / 2, length: 0))
         self.type("a")
-        // The fastest of a few, since other tests and programs run at the same time.
-        let durations = (0 ..< 5).map { _ in ContinuousClock().measure { self.type("b") } }
-        #expect(try #require(durations.min()) < .milliseconds(16))
+        // The fastest of many, since other tests and programs run at the same time, on a CI runner for longer than a few keystrokes take.
+        let durations = (0 ..< 50).map { _ in ContinuousClock().measure { self.type("b") } }
+        let fastest = try #require(durations.min())
+        #expect(fastest < .milliseconds(16))
     }
 }

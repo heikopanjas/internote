@@ -240,6 +240,9 @@ internal enum ReadingAlignment: String, CaseIterable, Sendable {
 }
 
 /// Every choice of the Typography settings. The standard settings give the look Internote was designed with.
+///
+/// A custom value replaces the choice from its menu, which stays for when the custom one is gone. The spacings are fractions of the text
+/// size, so they grow with it.
 internal struct TypographySettings: Equatable, Sendable {
     internal static let standard = TypographySettings()
 
@@ -250,8 +253,97 @@ internal struct TypographySettings: Equatable, Sendable {
     internal var paragraphSpacing = ParagraphSpacingLevel.normal
     internal var characterSpacing = CharacterSpacing.normal
     internal var alignment = ReadingAlignment.left
+    internal var lineLength = LineLength.normal
     /// Hyphenation of paragraphs.
     internal var hyphenation = true
     /// Standard ligatures, such as fi and fl, in reading text.
     internal var ligatures = true
+    internal var bullets = BulletStyle.bullet
+    internal var checkboxes = CheckboxStyle.square
+    internal var checkboxSize = CheckboxSize.medium
+    internal var customFont: CustomFont?
+    /// In points.
+    internal var customTextSize: Double?
+    internal var customLineSpacing: CustomLineSpacing?
+    internal var customParagraphSpacing: CustomParagraphSpacing?
+    /// A fraction of the text size.
+    internal var customCharacterSpacing: Double?
+
+    /// The characters of a full line.
+    internal var customLineLength: Int?
+
+    internal static let textSizes = 8.0 ... 72.0
+    internal static let lineLengths = 40 ... 160
+    internal static let characterSpacings = -0.1 ... 0.3
+    /// The medium text size, in points.
+    private static let baseSize = 15.0
+    /// The space after a paragraph at the medium size and normal spacing, in points.
+    private static let baseParagraphSpacing = 6.0
+
+    /// The size of ordinary text in points.
+    internal var pointSize: Double {
+        return self.customTextSize ?? Self.baseSize * Double(self.textSize.scale)
+    }
+
+    /// The text size as a factor of the medium one.
+    internal var scale: Double {
+        return self.pointSize / Self.baseSize
+    }
+
+    internal var fontFamily: String {
+        return self.customFont?.family ?? self.readingFont.themeFamily
+    }
+
+    /// The spacing of lines in use. Setting it makes it a custom one, as with the other spacings below.
+    internal var lines: CustomLineSpacing {
+        get {
+            return self.customLineSpacing ?? CustomLineSpacing(multiple: Double(self.lineSpacing.lineHeightMultiple))
+        }
+        set {
+            self.customLineSpacing = newValue
+        }
+    }
+
+    /// The spacing of paragraphs in use; only a custom one has space before them.
+    internal var paragraphs: CustomParagraphSpacing {
+        get {
+            return self.customParagraphSpacing
+                ?? CustomParagraphSpacing(before: 0, after: Double(self.paragraphSpacing.factor) * Self.baseParagraphSpacing / Self.baseSize)
+        }
+        set {
+            self.customParagraphSpacing = newValue
+        }
+    }
+
+    /// The characters of a full line in use; nil for as many as fit.
+    internal var charactersPerLine: Int? {
+        return self.customLineLength ?? self.lineLength.characters
+    }
+
+    /// The height of a line of ordinary text in points, with the usual proportions of a font.
+    internal var lineHeight: Double {
+        let lines = self.lines
+        let least = max(lines.multiple * 1.2, lines.minimum)
+        return (min(least, lines.maximum == 0 ? least : max(lines.maximum, lines.minimum)) + lines.between) * self.pointSize
+    }
+
+    /// The space around headings, as a factor of the standard one. It follows the paragraph spacing, but not all the way.
+    internal var headingSpacingFactor: Double {
+        return min(max(self.paragraphs.after * Self.baseSize / Self.baseParagraphSpacing, 0.7), 1.3)
+    }
+
+    /// The space around paragraphs, as a factor of the standard one at the medium size.
+    internal var paragraphSpacingFactor: Double {
+        return self.paragraphs.after * self.pointSize / Self.baseParagraphSpacing
+    }
+
+    /// The space between letters, as a fraction of the text size.
+    internal var characterSpacingFraction: Double {
+        get {
+            return self.customCharacterSpacing ?? Double(self.characterSpacing.em)
+        }
+        set {
+            self.customCharacterSpacing = newValue
+        }
+    }
 }

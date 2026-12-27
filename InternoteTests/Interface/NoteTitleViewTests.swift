@@ -74,6 +74,11 @@ struct NoteTitleViewTests {
         #expect(self.header.titleView.handleInBody(#selector(NSResponder.moveUp(_:))) == true)
         #expect(self.header.titleView.isFocused == true)
         #expect(self.title.selectedRange() == NSRange(location: 5, length: 0))
+        // From a heading, too, whose hidden stars are before the caret.
+        self.body.string = "* Kopf"
+        self.body.textStorage?.addAttribute(NoteStyler.hiddenMarkerAttribute, value: HiddenMarkup(kind: .heading), range: NSRange(location: 0, length: 2))
+        self.body.setSelectedRange(NSRange(location: 2, length: 0))
+        #expect(self.header.titleView.handleInBody(#selector(NSResponder.moveUp(_:))) == true)
         // Within the title the arrows work as usual, and Escape does nothing without an owner.
         self.title.setSelectedRange(NSRange(location: 1, length: 0))
         #expect(self.header.titleView.textView(self.title, doCommandBy: #selector(NSResponder.moveDown(_:))) == false)

@@ -22,7 +22,7 @@ struct MainMenuTests {
     }
 
     @Test func menusAreInTheStandardOrder() {
-        #expect(self.host.mainMenu?.items.map(\.title) == ["Internote", "File", "Edit", "View", "Window"])
+        #expect(self.host.mainMenu?.items.map(\.title) == ["Internote", "File", "Edit", "Format", "View", "Window"])
         #expect(self.host.windowsMenu?.title == "Window")
     }
 
@@ -45,31 +45,42 @@ struct MainMenuTests {
         #expect(try #require(self.item("Show Previous Tab")).keyEquivalentModifierMask == [.control, .shift])
     }
 
-    @Test func theSidebarOpensAndClosesWithCommandB() throws {
-        let item = try #require(self.item("Show Sidebar"))
-        #expect(item.keyEquivalent == "b")
-        #expect(item.keyEquivalentModifierMask == [.command])
-        #expect(item.action == #selector(MainWindowController.showOrHideSidebar(_:)))
-        #expect(item.target == nil)
-    }
-
     @Test func pasteAndMatchStyleUsesOptionShiftCommandV() throws {
         let item = try #require(self.item("Paste and Match Style"))
         #expect(item.keyEquivalentModifierMask == [.command, .option, .shift])
         #expect(item.action == #selector(NSTextView.pasteAsPlainText(_:)))
     }
 
+    @Test(arguments: [
+        ("Bold", "b", false), ("Italic", "i", false), ("Underline", "u", false), ("Strikethrough", "x", true),
+        ("Code", "c", true), ("Show Sidebar", "b", true)
+    ])
+    func formatsAndTheSidebarHaveShortcuts(title: String, key: String, hasShift: Bool) throws {
+        let item = try #require(self.item(title))
+        #expect(item.keyEquivalent == key)
+        #expect(item.keyEquivalentModifierMask == (hasShift == true ? [.command, .shift] : [.command]))
+        #expect(item.target == nil)
+        #expect(item.action == (title == "Show Sidebar" ? #selector(MainWindowController.showOrHideSidebar(_:)) : #selector(MarkupTextView.toggleFormat(_:))))
+    }
+
     @Test func appActionsTargetTheDelegate() throws {
-        for title in ["Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Notes"] {
+        for title in ["About Internote", "Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Structured Query…", "AI Query…", "Notes"] {
             let item = try #require(self.item(title))
             #expect(item.target === self.actions)
             _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
         }
         #expect(self.actions.checkForUpdatesCount == 1)
         #expect(self.actions.showSettingsCount == 1)
+        #expect(self.actions.showAboutCount == 1)
         #expect(self.actions.newNoteCount == 1)
         #expect(self.actions.saveCount == 1)
         #expect(self.actions.findCount == 1)
+        #expect(self.actions.queryCount == 1)
+        #expect(self.actions.aiQueryCount == 1)
+        #expect(self.item("AI Query…")?.keyEquivalent == "i")
+        #expect(self.item("AI Query…")?.keyEquivalentModifierMask == [.command, .shift])
+        #expect(self.item("Structured Query…")?.keyEquivalent == "f")
+        #expect(self.item("Structured Query…")?.keyEquivalentModifierMask == [.command, .shift])
         #expect(self.actions.showMainWindowCount == 1)
     }
 
@@ -77,8 +88,5 @@ struct MainMenuTests {
         let quit = try #require(self.item("Quit Internote"))
         #expect(quit.target == nil)
         #expect(quit.action == #selector(NSApplication.terminate(_:)))
-        let about = try #require(self.item("About Internote"))
-        #expect(about.target == nil)
-        #expect(about.action == #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
     }
 }

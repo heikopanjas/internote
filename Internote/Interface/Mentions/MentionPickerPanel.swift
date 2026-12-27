@@ -12,19 +12,6 @@ internal final class MentionPickerPanel: NSPanel {
     internal static let gap: CGFloat = 4
 
     internal static let cornerRadius: CGFloat = 8
-    /// Rounds the background's corners and with them the window's shadow; a corner radius on the view's layer leaves both square.
-    internal static let mask: NSImage = {
-        let side = 2 * MentionPickerPanel.cornerRadius + 1
-        let image = NSImage(size: NSSize(width: side, height: side), flipped: false) { rect in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: rect, xRadius: MentionPickerPanel.cornerRadius, yRadius: MentionPickerPanel.cornerRadius).fill()
-            return true
-        }
-        let inset = MentionPickerPanel.cornerRadius
-        image.capInsets = NSEdgeInsets(top: inset, left: inset, bottom: inset, right: inset)
-        image.resizingMode = .stretch
-        return image
-    }()
 
     internal let tableView = MentionTableView()
 
@@ -53,7 +40,7 @@ internal final class MentionPickerPanel: NSPanel {
         let background = NSVisualEffectView()
         background.material = .menu
         background.state = .active
-        background.maskImage = Self.mask
+        background.maskImage = NSImage.roundedMask(radius: Self.cornerRadius)
         background.addSubview(scrollView)
         NSLayoutConstraint.activate([
             scrollView.topAnchor.constraint(equalTo: background.topAnchor, constant: Self.padding),

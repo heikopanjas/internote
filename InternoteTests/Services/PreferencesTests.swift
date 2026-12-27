@@ -36,6 +36,10 @@ struct PreferencesTests {
         let source = SourceSettings(fontFamily: "Menlo", textSize: .large, lineSpacing: .loose, paragraphSpacing: .compact, characterSpacing: .tight)
         preferences.sourceSettings = source
         #expect(preferences.sourceSettings == source)
+        #expect(preferences.modelChoice == .standard)
+        let choice = ModelChoice(provider: .openAI, model: "gpt:x", effort: .extraHigh)
+        preferences.modelChoice = choice
+        #expect(preferences.modelChoice == choice)
         preferences.captureHints = .top
         #expect(preferences.captureHints == .top)
         preferences.openNotes = ["a.org", "sub/b.org"]
@@ -52,6 +56,34 @@ struct PreferencesTests {
         #expect(preferences.typographySettings == TypographySettingsViewControllerTests.changed)
         #expect(preferences.notesFolderBookmark == Data([1, 2, 3]))
         #expect(Set(store.writtenKeys) == Set(Preferences.Key.allCases.map(\.rawValue)))
+    }
+
+    @Test(arguments: ["", "claude", "claude:", "other:model"])
+    func aStoredModelThatCantBeReadIsTheStandardOne(stored: String) {
+        let store = KeyValueStoreDouble(values: [Preferences.Key.aiModel.rawValue: stored, Preferences.Key.aiEffort.rawValue: "high"])
+        #expect(Preferences(store: store).modelChoice == .standard)
+    }
+
+    @Test func customTypographyRoundTripsAndNumbersOutOfRangeAreIgnored() {
+        let store = KeyValueStoreDouble()
+        var settings = TypographySettings()
+        settings.customFont = CustomFont(name: "HelveticaNeue-Light")
+        settings.customTextSize = 17.5
+        settings.customLineSpacing = CustomLineSpacing(multiple: 1.25, minimum: 1, maximum: 2, between: 0.1)
+        settings.customParagraphSpacing = CustomParagraphSpacing(before: 0, after: 0.3)
+        settings.customCharacterSpacing = -0.02
+        settings.customLineLength = 125
+        Preferences(store: store).typographySettings = settings
+        #expect(settings.customFont != nil)
+        #expect(Preferences(store: store).typographySettings == settings)
+        store.set(1_000.0, forKey: Preferences.Key.customTextSize.rawValue)
+        store.set(1_000, forKey: Preferences.Key.customLineLength.rawValue)
+        #expect(Preferences(store: store).typographySettings.customLineLength == nil)
+        store.set("No Such Font", forKey: Preferences.Key.customFont.rawValue)
+        #expect(Preferences(store: store).typographySettings.customTextSize == nil)
+        #expect(Preferences(store: store).typographySettings.customFont == nil)
+        Preferences(store: store).typographySettings = .standard
+        #expect(store.values[Preferences.Key.customLineSpacing.rawValue] == nil)
     }
 
     @Test func valuesOfTheWrongTypeFallBackToDefaults() {

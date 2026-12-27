@@ -83,6 +83,18 @@ internal final class NotesLibrary {
         return document.map { NoteRecord.title(of: $0, fileName: fileName) } ?? fileName
     }
 
+    /// A note's source as it is now: with the edits that aren't saved yet while it is open, else from its file; nil when there is none that
+    /// can be read.
+    internal func source(of url: URL) async -> String? {
+        if let document = self.live.session.documents[url.standardizedFileURL] {
+            return document.text.string
+        }
+        guard case .content(let content) = await NoteFiles.load(url) else {
+            return nil
+        }
+        return content.text
+    }
+
     // MARK: - Lifecycle
 
     /// Starts watching the folder, indexes every note, then recovers the unsaved edits an earlier session left.

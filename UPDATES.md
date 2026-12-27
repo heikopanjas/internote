@@ -4,6 +4,262 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.26.2, steady timing of keystrokes 23:45)
+
+- the test for the time of a keystroke takes the fastest of 50 instead of five: on a github runner other tests slowed down all five once; the limit stays 16 ms, and typing takes 7.3 ms here, about as long as in 0.13.3 with 7
+- version bump: 0.26.1 to 0.26.2 (patch - test only)
+
+### 2026-12-27 (v0.26.1, fast queries on macos 26 23:10)
+
+- structured queries took seconds with a few thousand notes on macos 26: its newer sqlite merges the ranking into the main statement and searches the whole index again for every note; the ranking is now a materialized common table expression, which is as fast in both versions
+- found by the time limits of the tests on github, which run on macos 26, while development happens on macos 15; sqlite from homebrew shows the same behavior and helps to check statements
+- the test of the popup's place uses a window that fits the small screen of a ci runner, where the system moved a larger one after the popup had opened
+- version bump: 0.26.0 to 0.26.1 (patch - bug fix)
+
+### 2026-12-27 (v0.26.0, ai popup 21:52)
+
+- shift command i, edit > ai query, or the title bar button opens a popup to ask claude or openai about the selected text or the open note, and about the notes of contexts and tags added with at and number signs
+- the popup shows what goes along and what was left out before anything can be sent; each attachment can be removed
+- the answer appears as it arrives, styled like a note, and can be stopped, copied, inserted at the caret, or saved as a new note, all from the keyboard
+- inserting never replaces the selection, so nothing gets lost, and is one step to undo
+- without an api key the popup leads to the ai settings
+- fixed on the way: without results the query popup was 6 points higher than its shape, which showed as an edge at the top and a field that was too low, and a long answer could reach below the screen; constraints stronger than a window's hold on its size made it higher, so those that may give way now have a low priority
+- fixed on the way: ticking a checkbox scrolled the note up, short ones to the top: restyling the whole note throws its layout away, and textkit 2 then estimates its height too low; now the first line on the screen stays in its place, also when a note changes from elsewhere
+- fixed on the way: after ticking a checkbox in the editor the caret stayed where it was before, in a note just opened at the top, since appkit doesn't move it when a link is clicked; now it goes to the clicked item. a tick that also changes a counter or a parent above the caret no longer moves the caret down to the ticked line
+- eighteenth and last step of the features implementation plan
+- version bump: 0.25.2 to 0.26.0 (minor - new feature)
+
+### 2026-12-27 (v0.25.2, notes for ai queries 21:42)
+
+- the app can gather what goes along with an ai query, still without an interface: the selected text or the open note with its unsaved edits, and the notes of contexts and tags
+- notes of contexts and tags go along newest first, up to 200000 characters, since every question costs what it sends; what doesn't fit is named instead of cut or left out silently
+- deleted notes and the header of a note's file are never sent
+- seventeenth step of the features implementation plan
+- version bump: 0.25.1 to 0.25.2 (patch - nothing to use yet)
+
+### 2026-12-27 (v0.25.1, ai answers 21:38)
+
+- the app can ask claude or openai a question with notes attached and read the answer as it arrives, still without an interface
+- answers are asked for in org format, in the language of the question, and without a file header, so they can become notes
+- an answer counts as complete only when the provider says so; one that breaks off, is stopped, or gets too long keeps what arrived and says why it ended
+- openai is told not to store the questions and answers, which it would do for at least 30 days otherwise
+- sixteenth step of the features implementation plan
+- version bump: 0.25.0 to 0.25.1 (patch - nothing to use yet)
+
+### 2026-12-27 (v0.25.0, ai settings 21:12)
+
+- settings have an ai tab with the api keys of claude and openai, and menus for the provider, model, and effort of ai queries, which come next
+- a key is stored in the keychain on return or save, and the tab says at once whether it works and how many models there are to choose from
+- the providers are asked for their models only while the tab is open; notes leave the mac only with an ai query, and the tab says so
+- a choice that stops working gives way: to the provider that has a key, the provider's standard model, or the model's own effort
+- fifteenth step of the features implementation plan, which completes its fifth part
+- version bump: 0.24.2 to 0.25.0 (minor - new feature)
+
+### 2026-12-27 (v0.24.2, ai providers and models 21:05)
+
+- the app can list the models of claude and openai with the efforts each accepts, still without an interface; adapted from interdict and checked against both providers' current documentation
+- the standard models are gpt-6.2 sol and, as the user chose, claude sonnet 5.6: unlike opus 5.6 it has no required data retention of 30 days, which matters for private notes
+- an effort is only sent when one was chosen, and an openai model whose page wasn't read yet offers none, since a wrong effort fails every request
+- errors have a clear message, such as for a rejected key, spent credit, too many requests, or no connection; logs and messages never have a key or any text in them
+- fourteenth step of the features implementation plan
+- version bump: 0.24.1 to 0.24.2 (patch - nothing to use yet)
+
+### 2026-12-27 (v0.24.1, api keys in the keychain 20:57)
+
+- the app can keep an api key for claude and one for openai in the keychain, still without an interface; the code is interdict's, adapted
+- icloud syncs the keys to the user's other macs, and they are internote's own, not shared with interdict
+- the app has its first entitlement, the keychain access group, which the provisioning profile already allows; tests build without it and never touch the real keychain
+- thirteenth step of the features implementation plan
+- version bump: 0.24.0 to 0.24.1 (patch - nothing to use yet)
+
+### 2026-12-27 (v0.24.0, folding 20:47)
+
+- tab on a heading opens or folds its next level, and shift tab everything below it; a badge shows that a heading is folded, and a click on it opens it
+- the hidden lines are only left out of the layout, so folding never changes a file
+- a fold stays with its heading when it moves or changes its level, and opens as soon as anything in it changes, such as by undo or by emacs, so nothing changes out of sight
+- selecting past a folded heading takes its lines along, deleting into it opens it, and return at its end starts a heading of the same level after it
+- folds last while the note is open in its tab, also through the source view, and are never stored
+- twelfth step of the features implementation plan, which completes its fourth part
+- version bump: 0.23.0 to 0.24.0 (minor - new feature)
+
+### 2026-12-27 (v0.23.0, folding prototype 20:31)
+
+- folding is possible with textkit 2, which can leave paragraphs out of the layout while the text keeps them; tried in a throwaway program and in the real editor
+- a fold opens and closes in 5 to 30 ms in a note of 100 kib, and key presses take as long as without folds
+- the plan has what the feature must take care of: the caret, deleting and return at a fold's edge, and the scroll position
+- eleventh step of the features implementation plan
+- no version bump: only the plan changed
+
+### 2026-12-27 (v0.23.0, changing levels 20:13)
+
+- option left and option right move the heading or list item at the caret out or in by a level, with everything below it; anywhere else the keys move the caret by a word as before
+- an item goes in below the item before it and out after its parent, as in emacs, and the numbers of both lists count anew; the item takes the kind of bullet of the list it joins
+- no change turns text into a heading: a star that would reach the start of a line becomes a hyphen, and code in a block stays indented far enough
+- the structure was compared with emacs on random notes; internote leaves more as it is, such as mixed bullets and the first number of a list
+- tenth step of the features implementation plan
+- version bump: 0.22.0 to 0.23.0 (minor - new feature)
+
+### 2026-12-27 (v0.22.0, moving headings and list items 19:53)
+
+- option up and option down move the heading or list item at the caret past its neighbor on the same level, with everything below it, as one step to undo; anywhere else the keys move the caret by paragraph as before
+- the blank lines between the parts and the numbers of a list stay in place, so a move back restores every byte
+- the structure follows org: random notes gave the same results as emacs, except in lists that are indented unevenly, where emacs indents anew and internote leaves everything as it is
+- a note of 100 kib is read in 13 ms for a move in a debug build
+- ninth step of the features implementation plan
+- version bump: 0.21.0 to 0.22.0 (minor - new feature)
+
+### 2026-12-27 (v0.21.0, query popup 19:31)
+
+- structured queries have an interface: shift command f, edit > structured query, or the title bar button opens a popup, and the same or escape closes it; as the user chose, it hangs from its button by a triangle and is 840 points wide
+- notes appear while typing with their contexts and the text around the match; the arrows select, return opens, and command return opens in a new tab, so the hands stay on the keyboard
+- at and number signs offer the names the notes have and complete them in place; the picker of the notes takes them out of the text instead
+- and, or, and not are operators in lowercase too, as the user chose, which 0.20.1 allowed in capitals only; in quotes they are ordinary words
+- an unfinished query finds the notes of its finished part, since otherwise the list would vanish while typing an operator; only a wrong query is reported, with its wrong part in red
+- the popup is a panel of its own instead of a view in the window, so the mouse pointer, the shadow, and voiceover work as in any window; formats and close tab stop at it instead of reaching the note behind it
+- eighth step of the features implementation plan, which completes its third part
+- version bump: 0.20.2 to 0.21.0 (minor - new feature)
+
+### 2026-12-27 (v0.20.2, queries on the index 19:09)
+
+- the index answers structured queries, still without an interface: every term is a condition of its own, because contexts and tags are in other tables than the words
+- notes with the words asked for come first, the best match on top, then the newest; deleted notes are left out, and the words found are marked as in search
+- a query over 5,000 notes takes 2 to 43 ms in a debug build; the first versions took up to 1.5 s, because sqlite repeated a whole search or went through the whole ranking for every note
+- seventh step of the features implementation plan
+- version bump: 0.20.1 to 0.20.2 (patch - nothing to use yet)
+
+### 2026-12-27 (v0.20.1, query language 19:01)
+
+- the language of structured queries is there, without an interface yet: contexts with @, tags with #, words, text in quotes, and, or, not, and parentheses
+- operators are in capitals, so and, or, and not in lowercase are ordinary words; a word finds everything that starts with it, as in the sidebar
+- errors say what is missing and where, and whether the query is wrong or only unfinished, so the popup won't complain in the middle of typing
+- sixth step of the features implementation plan
+- version bump: 0.20.0 to 0.20.1 (patch - nothing to use yet)
+
+### 2026-12-27 (v0.20.0, formats from the keyboard 18:50)
+
+- a format menu turns bold, italic, underline, strikethrough, and code on and off for the selection, the word at the caret, or what is typed next, with command b, i, and u, and shift command x and c; code is shift command c instead of command e, as the user chose
+- the sidebar opens and closes with shift command b, since command b is bold on every mac
+- org takes markers only at the borders of words, so part of a word becomes the whole word; what org can't express is refused instead of leaving stray markers
+- a word can have two formats: intertext 0.20.1 reads markers that touch, as emacs does; its fix was made and pushed for this
+- fourth and fifth step of the features implementation plan
+- version bump: 0.19.0 to 0.20.0 (minor - new feature)
+
+### 2026-12-27 (v0.19.0, space around headings 18:33)
+
+- the space around headings is counted in lines of text, so it grows with the size and the line spacing: 1.75, 1.5, or 1.25 lines above by level, and much less below, so a heading clearly belongs to the text after it
+- blank lines above a heading are part of its space; before, they came on top of it, 49 instead of 26 points, and notes with and without them looked different
+- a subheading right below a heading stays close to it, at half the space
+- third step of the features implementation plan, which completes its first part
+- version bump: 0.18.0 to 0.19.0 (minor - new feature)
+
+### 2026-12-27 (v0.18.0, hanging indents in lists 18:15)
+
+- wrapped lines of a list item start below its text instead of below its bullet, and so do lines the file breaks and later paragraphs of the item; lists were hard to scan before
+- each level moves in by the same clear step instead of by the width of its spaces, about a third of that
+- the files keep their spaces; they are drawn as empty places of an exact width, because justified text stretches spaces and textkit ignores tab stops in hyphenated lines
+- typing in a single unbroken list of 100 kib takes 0.12 s, which it did before too, since intertext replaces a list as a whole; noted in the plan for later
+- second step of the features implementation plan
+- version bump: 0.17.0 to 0.18.0 (minor - new feature)
+
+### 2026-12-27 (v0.17.0, wider lines and a custom length 18:07)
+
+- narrow, normal, and wide have about 75, 90, and 110 characters instead of 60, 70, and 85, since the user found all three too narrow
+- line length has custom at the end of its menu like the others, with a slider below it for 40 to 160 characters; it starts with the length in use
+- another line length only moves the column and doesn't style the text anew, so notes follow the slider smoothly
+- version bump: none, 0.17.0 is not committed yet
+
+### 2026-12-27 (v0.17.0, line length 17:58)
+
+- notes have a column of about 70 characters in the middle of the window instead of lines as wide as the window, because long lines are hard to read; the title and the chips line up with it, and so does the new note panel
+- line length in the typography settings offers narrow, normal, wide, and full width; the source view stays as wide as the window
+- the width comes from a mixed english and german sample in the font in use, which gives lines of 62 to 74 characters in both languages
+- first step of the features implementation plan
+- version bump: 0.16.0 to 0.17.0 (minor - new feature)
+
+### 2026-12-27 (v0.16.0, plan for the next features 17:54)
+
+- docs/features implementation plan.md turns the open items of the note features & ideas into 18 steps in six parts: reading, formatting and shortcuts, structured query, folding and structuring, ai settings, and ai query
+- reading comes first because it improves every note, and the ai parts last because they need the popup of the structured query and keys in the keychain
+- seven open decisions have a default each, so no step has to wait; folding starts with a prototype, since it is the riskiest part
+- version bump: none, documentation only
+
+### 2026-12-27 (v0.16.0, own sheet for custom spacings 17:32)
+
+- custom for the line, paragraph, and character spacing opens one sheet of internote's own instead of the spacing panel of macos: the user found it cramped and unclear which value belongs to what, and its layout can't be changed
+- the sheet has a named group each for lines, paragraphs, and characters, labels that say what they set, and more room; the character spacing moved there from its field in the pane
+- an exact line height is the same minimum and maximum, so the panel's three choices for it are gone
+- values keep two decimals, while the system's panel rounded them to one
+- version bump: none, 0.16.0 is not committed yet
+
+### 2026-12-27 (v0.16.0, system panels for custom values 17:25)
+
+- custom for the text size opens the fonts window, and custom for the line and paragraph spacing opens the spacing panel of macos, which textedit has too, instead of number fields, as the user prefers; notes follow each change, and cancel brings the values back
+- this corrects the entry below: macos does have a panel for spacing, just not in the fonts window; only character spacing has none with a number, so it keeps its field
+- the panel also sets a least, greatest, or exact line height, the space between lines, and the space before paragraphs; headings get them in proportion to their size
+- the panel's points are stored as fractions of the text size, so the spacings still grow with it
+- version bump: none, 0.16.0 is not committed yet
+
+### 2026-12-27 (v0.16.0, custom fonts and spacings 17:11)
+
+- the menus for the reading font, the text size, and the line, paragraph, and character spacing end with custom after a separator, as the user asked
+- a custom reading font comes from the system's fonts window with its style, so light or medium text is possible; headings and bold text are always heavier than it
+- a size picked in that window becomes the custom text size; the other custom values are numbers in a field beside their menu, since the window has none for spacing
+- the space around paragraphs grows with the text size, so the spacings fit a custom size; this also changes notes with a small, large, or extra large text size a little, while medium stays the same
+- the source tab keeps its menus as they are
+- version bump: 0.15.0 to 0.16.0 (minor - new feature)
+
+### 2026-12-27 (v0.15.0, about tab 17:02)
+
+- the settings have an about tab with the icon, the name, the version, and the copyright, adapted from interdict, and about internote in the app menu opens it instead of the standard panel, as the user asked
+- the update controls moved there from the general tab, with a button to check for updates now as in interdict; check for updates in the app menu stays
+- about internote is disabled until a notes folder is chosen, like settings, since both open the same window
+- version bump: 0.14.1 to 0.15.0 (minor - new feature)
+
+### 2026-12-27 (v0.14.1, buttons for queries in the title bar 16:06)
+
+- the sidebar button is square.stack.3d.up, filled while the sidebar shows, instead of rex's rectangle.stack; it also follows a sidebar that opens for a search or closes when its edge is dragged
+- two new buttons to its right, rectangle.stack for structured queries and sparkles.rectangle.stack for ai queries, have a tooltip but do nothing yet, as the user asked
+- the tabs start 60 points further to the right, so the title bar no longer matches rex there
+- version bump: 0.14.0 to 0.14.1 (patch - new look, the queries themselves come later)
+
+### 2026-12-27 (v0.14.0, six checkbox shapes in three sizes 15:53)
+
+- checkboxes come in six shapes of sf symbols, seal, bubble, circle, square, diamond, and app icon, besides as typed, and in three sizes, small, medium, and large, both in the typography settings, as the user asked; ticked ones are outlined like checkmark.square now, not filled
+- macos 15 has no checkmark.app, and no minus in a seal, a bubble, or an app icon for partly ticked items, so internote draws the mark into the empty shape where the symbol is missing, and uses the symbol where a system has it
+- version bump: none, 0.14.0 is not committed yet
+
+### 2026-12-27 (v0.14.0, no bullets before checkboxes 15:36)
+
+- a drawn checkbox stands without the bullet before it, as the user asked: the checkbox already marks the item; numbers stay, and checkboxes shown as typed keep their bullet
+- the bullet goes with its checkbox, so backspace at the start of the text removes both and no bullet shows up in its place
+- spaces typed before the checkbox nest the item, and text typed there goes to the start of the item's text, since org takes nothing but white space before a list item
+- version bump: none, 0.14.0 is not committed yet
+
+### 2026-12-27 (v0.14.0, no markup in the normal view 15:29)
+
+- the normal view shows no org markup anymore, at the caret neither: emphasis markers, the stars of headings, and the brackets and targets of links are hidden; before, the markers of the caret's line showed again and shifted the text, and stars and brackets always showed, which distracted the user
+- show source shows everything, and the files don't change; a heading without text keeps its stars until it has some
+- the caret, typing, deleting, and copying work on what shows, and markup goes only when nothing it marks is left, so no half of a pair stays behind
+- letters typed at the end of emphasis go inside it, since org takes no emphasis inside words; right after the closing marker was typed they don't, or a path such as /usr/local could not be typed
+- links without a description show their target and can be clicked, and every link has its address as a tooltip
+- bullets and checkboxes are drawn in a style chosen in the typography settings: seven bullets, one by level and one as typed among them, and squares, circles, or the characters for checkboxes, as the user suggested
+- heading levels 3 to 6 differ in size and italics, since only the stars told them apart
+- the settings window is 860 instead of 640 points wide and its previews 460 by 500 instead of 250 by 380, because the preview looked too dense
+- clicks on a drawn checkbox and beside hidden markup were tried with real mouse events in a separate program, and the settings panes and sample notes were checked as rendered images, in light and dark mode; the check by hand in the signed app is still open
+- version bump: 0.13.4 to 0.14.0 (minor - new feature)
+
+### 2026-12-25 (v0.13.4, readme 14:45)
+
+- added a readme for people who use or build the app: features, installation, shortcuts, the file format, and how to build and test
+- version bump: none, documentation only
+
+### 2026-12-25 (v0.13.4, first real update 14:30)
+
+- the first real update worked: an installed 0.13.2 found 0.13.3 through check for updates in the app menu, installed it, and opened again as 0.13.3 (7), signed and notarized; with this every part of ci and sparkle was tried once
+- 0.13.3 was the first release through a pull request from develop to main
+- fixed: the notes of a prerelease listed the changes since the wrong version, 0.13.2 after 0.13.3 was out, because the tag of a release is on a merge commit in main that develop doesn't contain
+- version bump: 0.13.3 to 0.13.4 (patch - release notes fix)
+
 ### 2026-12-25 (v0.13.3, names and tags of releases 14:05)
 
 - releases on github are named internote-v0.13.3 and prereleases internote-v0.13.3-develop-5 or internote-v0.13.3-feature-name-5, instead of internote 0.13.3 and internote 0.13.3-develop.5, as the user asked

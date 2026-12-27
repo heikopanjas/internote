@@ -107,7 +107,8 @@ jobs:
       - name: List Changes
         run: |
           set -euo pipefail
-          PREVIOUS="$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude '*-*' 2>/dev/null || true)"
+          # The highest stable version without this commit. Its tag is on a merge commit of main, which develop doesn't contain.
+          PREVIOUS="$(git tag --list 'v[0-9]*' --no-contains HEAD --sort=-v:refname | grep -v -e - | head -n 1 || true)"
           {
             echo "## Changes${PREVIOUS:+ since $PREVIOUS}"
             echo

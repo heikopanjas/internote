@@ -10,6 +10,11 @@ internal struct Mention: Hashable, Sendable {
     internal enum Kind: Character, CaseIterable, Sendable {
         case context = "@"
         case tag = "#"
+
+        /// The SF Symbol that stands for it.
+        internal var symbolName: String {
+            return self == .context ? "at" : "number"
+        }
     }
 
     /// A mention in the text, being typed or just finished: the sign and what follows it, in UTF-16 units of the whole text.
@@ -112,8 +117,7 @@ internal struct Mention: Hashable, Sendable {
         guard Self.isOpener(before.last) == true, isInMarkup == false else {
             return false
         }
-        let lines = text.substring(to: line.location).split(separator: "\n").reversed().lazy.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
-        return lines.first { $0.hasPrefix("#+begin_") || $0.hasPrefix("#+end_") }?.hasPrefix("#+begin_") != true
+        return OrgBlocks.isInside(line.location, of: text) == false
     }
 
     /// Whether a link, `[[target][description]]`, is still open at the end of the text, in either part.
@@ -129,7 +133,7 @@ internal struct Mention: Hashable, Sendable {
         return character.map { $0.isWhitespace == true || Self.openers.contains($0) == true } ?? true
     }
 
-    private static func isNameCharacter(_ character: Character) -> Bool {
+    internal static func isNameCharacter(_ character: Character) -> Bool {
         return character.isLetter == true || character.isNumber == true || character == "-" || character == "_"
     }
 }

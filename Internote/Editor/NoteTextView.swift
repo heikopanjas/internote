@@ -1,12 +1,12 @@
 import AppKit
 
-/// The editor's text view: a plain TextKit 2 text view that edits the note's source natively. Its controller sends every
-/// change on to Intertext.
+/// The editor's text view: a TextKit 2 text view that edits the note's source, with its markup hidden. Its controller sends
+/// every change on to Intertext.
 ///
 /// Return continues lists; Shift-Return inserts a plain newline instead of AppKit's line separator (U+2028), which would
 /// otherwise end up in the note's file. Undo and redo use the controller's undo manager for the open note.
 @MainActor
-internal final class NoteTextView: NSTextView {
+internal final class NoteTextView: MarkupTextView {
     internal weak var editor: NoteEditorController?
 
     /// A no-break space typed in list markup, as Option-Space after Option-6 for `]` on German keyboards, is a space.
@@ -27,7 +27,7 @@ internal final class NoteTextView: NSTextView {
     }
 
     override internal func insertNewline(_ sender: Any?) {
-        if self.editor?.continueList() != true {
+        if self.insertHeadingAfterFold() == false, self.editor?.continueList() != true {
             super.insertNewline(sender)
         }
     }

@@ -1,0 +1,88 @@
+# Internote
+
+A native macOS note-taking app that saves every note as a plain [org](https://orgmode.org) file.
+
+Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder you chose. Emacs can open and change the same files at any time. Internote keeps nothing in a database that it couldn't rebuild from them.
+
+> **Status:** early development. Features and settings may still change before 1.0.
+
+## Features
+
+- **Quick capture.** A floating panel opens over the app you are in, full-screen apps included, and gives the focus back when you save. You can change the shortcut in the settings.
+- **Contexts and tags.** Type `@Home` or `#shopping` in a note. The name leaves the text and becomes an org file tag. A note can have as many as you like.
+- **No markup in the way.** Headings, *emphasis*, and links look like what they are, without org's stars, slashes, and brackets. Show the source to see them.
+- **Folding.** Fold headings to see the outline of a long note. The file stays as it is.
+- **Checklists.** Org checkboxes can be ticked in the note or straight from the sidebar, which lists the open items of all notes.
+- **Full-text search.** Results appear while you type.
+- **Structured queries.** Combine contexts, tags, words, and phrases, such as `@Home and (#shopping or milk) not "oat milk"`.
+- **Tabs.** Each note keeps its own caret, scroll position, and undo history.
+- **AI queries, if you want them.** Ask Claude or OpenAI about a selection, a note, or all notes with a context or tag, with your own API key. The answer can become a note. Nothing leaves your Mac until you ask, and the popup shows first what goes along.
+- **Typography.** Text keeps a comfortable line length in the middle of the window. Choose the font, size, and spacing for your notes, from a list or with values of your own, the look of bullets and checkboxes, and a separate monospaced font for the source view.
+- **Safe with other editors.** If another app changes a note while you edit it, Internote asks which version to keep. Text you hadn't saved comes back after a crash.
+
+## Install
+
+You need macOS 15 or later and a Mac with Apple Silicon.
+
+1. Download the zip from the [latest release](https://github.com/heikopanjas/internote/releases/latest) and unpack it.
+2. Move Internote to your Applications folder and open it.
+3. Choose a folder for your notes. A folder that already holds org files works too.
+
+Releases are notarized by Apple. Internote updates itself through [Sparkle](https://sparkle-project.org): choose **Check for Updates…** in the app menu, or turn on automatic checks in Settings > About.
+
+The prereleases on the [releases page](https://github.com/heikopanjas/internote/releases) are test builds. They are signed but not notarized, so macOS asks you to allow them in System Settings > Privacy & Security.
+
+## Shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| ⌃⌥N | New note, from any app |
+| ⌘↩ | Save the new note |
+| ⌘L | Turn a line of the new note into a checklist item, and back |
+| ⌘F | Search |
+| ⇧⌘F | Open or close the popup for structured queries |
+| ⇧⌘I | Open or close the popup for AI queries |
+| ⌘T, ⌘W | New tab, close tab |
+| ⇧⌘B | Show or hide the sidebar |
+| ⌘B, ⌘I, ⌘U | Bold, italic, underline |
+| ⇧⌘X, ⇧⌘C | Strikethrough, code |
+| ⌥↑, ⌥↓ | Move the heading or list item at the caret, with everything below it |
+| ⌥←, ⌥→ | Move it out or in by a level |
+| Tab, ⇧Tab | On a heading: open or fold its next level, or everything below it |
+| ⌘. | Switch between the note and its org source |
+
+## What a note looks like on disk
+
+```org
+:PROPERTIES:
+:ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10
+:CREATED:  [2026-12-20 Sun 15:27]
+:END:
+#+TITLE: Weekend shopping
+#+FILETAGS: :@Home:shopping:
+
+- [ ] Milk
+- [X] Bread
+```
+
+This file would be named `20261220T152700-weekend-shopping.org`. Changing the title later doesn't rename it, so links to it keep working.
+
+Opening and closing a note without a change leaves its file as it is, byte for byte. The first edit of a note without an `:ID:` adds one.
+
+## Build
+
+You need Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`). `build.sh` generates the Xcode project from `project.yml` before every build.
+
+```sh
+./build.sh --test      # lint, tests, and the 100% line coverage gate
+./build.sh             # signed Debug build
+./build.sh --release   # signed release, packaged as a zip
+```
+
+The tests need no certificate. The other two sign with the maintainer's Developer ID certificate and provisioning profile. To build the app yourself, put your own team, bundle ID, and profile into `project.yml` and `build.sh`, and for a release into `exportOptions.plist` too.
+
+Internote is the first app built on [Intertext](https://github.com/heikopanjas/intertext), which parses the org files. [AGENTS.md](AGENTS.md) explains how the app works inside, and [UPDATES.md](UPDATES.md) lists what changed and why.
+
+## License
+
+[MIT](LICENSE)

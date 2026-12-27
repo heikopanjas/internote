@@ -12,6 +12,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal let welcomeWindow: WelcomeWindowController
     internal let mainWindow: MainWindowController
     internal let settingsWindow: SettingsWindowController
+    internal let about: AboutSettingsViewController
+    /// The AI models to choose from.
+    internal let models: ModelCatalog
     internal let capture: CaptureController
     /// True once a notes folder is available and the app is running normally.
     internal private(set) var isStarted = false
@@ -42,22 +45,27 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let settings = environment.preferences.typographySettings
         self.mainWindow = MainWindowController(settings: settings)
         let general = GeneralSettingsViewController(
-            notesFolder: self.notesFolder, chooser: environment.folderChooser, preferences: environment.preferences, updater: environment.updater,
-            updatesEnabled: environment.updatesEnabled)
-        let typography = TypographySettingsViewController(preferences: environment.preferences)
+            notesFolder: self.notesFolder, chooser: environment.folderChooser, preferences: environment.preferences)
+        let typography = TypographySettingsViewController(preferences: environment.preferences, fontChooser: environment.fontChooser)
         let source = SourceSettingsViewController(preferences: environment.preferences)
-        self.settingsWindow = SettingsWindowController(panes: [general, typography, source], application: environment.application)
+        self.about = AboutSettingsViewController(info: environment.info, updater: environment.updater, updatesEnabled: environment.updatesEnabled)
+        self.models = ModelCatalog(listings: ProviderID.allCases.map { Self.client(for: $0, in: environment) })
+        let ai = AISettingsViewController(preferences: environment.preferences, catalog: self.models, keychain: environment.keychain)
+        self.settingsWindow = SettingsWindowController(panes: [general, typography, source, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         super.init()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
         self.capture.suggestions = { [unowned self] in
             return await self.mentionSuggestions()
         }
+        self.mainWindow.query.mentionPicker.suggestions = { [unowned self] in
+            return await self.mentionSuggestions()
+        }
         self.mainWindow.tabs.mentionSuggestions = { [unowned self] in
             return await self.mentionSuggestions()
         }
         self.capture.onSave = { [unowned self] draft in
-            return await self.createNote(from: draft)
+            return await self.createNote(from: draft) != nil
         }
         self.welcomeWindow.onFolderChosen = { [weak self] folder in
             self?.start(in: folder)
@@ -104,6 +112,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         typography.onChange = { [unowned self] in
             self.applyTypography()
         }
+        self.connectAIQuery(settings: ai)
+        self.mainWindow.aiQuery.apply(settings)
         self.applySource()
         source.onChange = { [unowned self] in
             self.applySource()
@@ -301,16 +311,17 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     }
 
     /// Writes a captured draft as a new note in the running library, or in the next one while the notes folder changes.
-    internal func createNote(from draft: CaptureDraft) async -> Bool {
+    @discardableResult
+    internal func createNote(from draft: CaptureDraft) async -> URL? {
         if self.current == nil {
             await self.waitForLibrary()
         }
         guard let library = self.library else {
-            return false
+            return nil
         }
         let now = self.environment.now()
         let text = NoteTemplate.text(id: self.environment.makeID(), created: now, draft: draft)
-        return await library.createNote(text: text, fileName: NoteFileName(date: now, title: draft.name)) != nil
+        return await library.createNote(text: text, fileName: NoteFileName(date: now, title: draft.name))
     }
 
     /// The contexts and tags the index knows, for the mention pickers; none without an index. The Trash isn't offered: choosing it
@@ -335,6 +346,73 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     /// Opens the main window with the focus in the search field.
     @objc internal func find(_ sender: Any?) -> Void {
         self.mainWindow.focusSearch()
+    }
+
+    /// Opens or closes the popup for structured queries over the main window.
+    @objc internal func queryNotes(_ sender: Any?) -> Void {
+        self.mainWindow.toggleQuery()
+    }
+
+    /// Opens or closes the popup for AI queries over the main window.
+    @objc internal func queryAI(_ sender: Any?) -> Void {
+        self.mainWindow.toggleAIQuery()
+    }
+
+    /// Gives the AI popup what it works with: the open note, the chosen model, the notes, and what happens to an answer.
+    private func connectAIQuery(settings: AISettingsViewController) -> Void {
+        let popup = self.mainWindow.aiQuery
+        popup.mentionPicker.suggestions = self.mainWindow.query.mentionPicker.suggestions
+        popup.currentSource = { [weak self] in
+            return self?.mainWindow.editor?.aiSource
+        }
+        popup.title = { [weak self] url in
+            return self?.library?.title(of: url) ?? url.lastPathComponent
+        }
+        let environment = self.environment
+        popup.choice = {
+            return environment.preferences.modelChoice
+        }
+        popup.hasKey = { provider in
+            do {
+                return try KeychainStore(api: environment.keychain, configuration: provider.keychain).readKey() != nil
+            }
+            catch {
+                // The answer will say that the keychain can't be read.
+                return true
+            }
+        }
+        popup.onMissingKey = { [weak self, weak settings] in
+            self?.settingsWindow.show(settings)
+        }
+        popup.collect = { [weak self] sources in
+            guard let current = self?.current else {
+                return AIAttachments()
+            }
+            return await AttachmentCollector(library: current.library, store: current.indexer?.store).attachments(for: sources)
+        }
+        popup.answer = { query, onText async throws(AIError) in
+            try await Self.client(for: query.choice.provider, in: environment).answer(to: query, onText: onText)
+        }
+        popup.canInsert = { [weak self] in
+            return self?.mainWindow.editor?.url != nil
+        }
+        popup.onInsert = { [weak self] answer in
+            self?.mainWindow.editor?.insert(answer: answer)
+        }
+        popup.onSave = { [weak self] answer in
+            guard let self = self, let url = await self.createNote(from: CaptureDraft(text: answer)) else {
+                return false
+            }
+            self.mainWindow.tabs.open(url, inNewTab: true)
+            return true
+        }
+        popup.onOpenLink = { [weak self] destination in
+            self?.openLink(destination, from: nil)
+        }
+    }
+
+    private static func client(for provider: ProviderID, in environment: AppEnvironment) -> ProviderClient {
+        return ProviderClient(api: provider.api, keychain: KeychainStore(api: environment.keychain, configuration: provider.keychain), http: environment.http)
     }
 
     /// Ticks an open item in its note; the index change then removes it from the list. A failed tick reloads the list.
@@ -404,6 +482,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let settings = self.environment.preferences.typographySettings
         self.mainWindow.tabs.apply(settings)
         self.capture.apply(settings)
+        self.mainWindow.aiQuery.apply(settings)
         self.mainWindow.scheduleReload()
     }
 
@@ -478,5 +557,16 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     @objc internal func showSettings(_ sender: Any?) -> Void {
         self.settingsWindow.show()
+    }
+
+    /// Which parts the Fonts window shows: no colors and lines, which notes don't take from it. It asks the responder chain, which ends
+    /// here, and not the object its changes go to.
+    @objc internal func validModesForFontPanel(_ fontPanel: NSFontPanel) -> NSFontPanel.ModeMask {
+        return [.collection, .face, .size]
+    }
+
+    /// Opens the Settings window on the About tab.
+    @objc internal func showAbout(_ sender: Any?) -> Void {
+        self.settingsWindow.show(self.about)
     }
 }

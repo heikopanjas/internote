@@ -149,9 +149,8 @@ internal actor NoteIndexStore {
         let condition = filter.condition
         return try self.open().query(
             """
-            SELECT n.path, n.title, n.modified, n.open_todos, n.done_todos,
-              (SELECT group_concat(name, char(31)) FROM note_tags t WHERE t.path = n.path),
-              substr(f.body, 1, instr(f.body || char(10), char(10)) - 1)
+            SELECT \(Self.summaryColumns),
+              \(Self.firstLine)
             FROM notes n JOIN notes_fts f ON f.rowid = n.rowid
             WHERE \(condition.sql)
             ORDER BY n.modified DESC
@@ -168,15 +167,52 @@ internal actor NoteIndexStore {
         let condition = filter.condition
         return try self.open().query(
             """
-            SELECT n.path, n.title, n.modified, n.open_todos, n.done_todos,
-              (SELECT group_concat(name, char(31)) FROM note_tags t WHERE t.path = n.path),
-              snippet(notes_fts, 2, char(2), char(3), '…', 12)
+            SELECT \(Self.summaryColumns),
+              \(Self.snippet)
             FROM notes_fts f JOIN notes n ON n.rowid = f.rowid
             WHERE notes_fts MATCH ? AND \(condition.sql)
-            ORDER BY bm25(notes_fts, 0, 5.0, 1.0, 2.0)
+            ORDER BY \(Self.rank)
             LIMIT \(Self.searchLimit)
             """,
             [.text(expression)] + condition.values, row: Self.summary)
+    }
+
+    /// The notes a structured query selects, without deleted ones: those with the words it asks for first, the best match on top, and then
+    /// the newest. Without a limit there are as many as there are.
+    internal func notes(matching query: Query, limit: Int? = NoteIndexStore.searchLimit) throws -> [NoteSummary] {
+        let condition = query.condition
+        let relevance = query.relevance
+        // Materialized, or SQLite from macOS 26 on would do the whole search again for every note: thousands of times slower.
+        let ranking = relevance.map { _ in "WITH m AS MATERIALIZED (SELECT rowid AS id, \(Self.rank) AS rank FROM notes_fts WHERE notes_fts MATCH ?)" }
+        let connection = try self.open()
+        // The first line comes from a query of its own: joined, SQLite would go through the whole ranking for every note.
+        let found = try connection.query(
+            """
+            \(ranking ?? "")
+            SELECT \(Self.summaryColumns),
+              (SELECT \(Self.firstLine) FROM notes_fts f WHERE f.rowid = n.rowid), n.rowid
+            FROM notes n \(ranking == nil ? "" : "LEFT JOIN m ON m.id = n.rowid")
+            WHERE \(condition.sql) AND \(NoteFilter.all.condition.sql)
+            ORDER BY \(ranking == nil ? "" : "m.rank IS NULL, m.rank, ")n.modified DESC
+            LIMIT \(limit ?? -1)
+            """,
+            (relevance.map { [.text($0)] } ?? []) + condition.values
+        ) { (note: Self.summary($0), row: $0.integer(8)) }
+        guard let relevance = relevance else {
+            return found.map(\.note)
+        }
+        // Only for the notes that are listed: marking what was found takes far longer than finding it. The plus keeps the full-text index
+        // from looking up the row numbers itself, which it does with a whole search for each of them.
+        let rows = found.map { "\($0.row)" }.joined(separator: ",")
+        let excerpts = try connection.query("SELECT rowid, \(Self.snippet) FROM notes_fts WHERE notes_fts MATCH ? AND +rowid IN (\(rows))", [.text(relevance)]) {
+            ($0.integer(0), $0.text(1))
+        }
+        let excerptOfRow = Dictionary(uniqueKeysWithValues: excerpts)
+        return found.map { note, row in
+            var note = note
+            note.excerpt = excerptOfRow[row] ?? note.excerpt
+            return note
+        }
     }
 
     /// Everything the sidebar shows: the counts, and for every entry the notes the search matches. Open TODOs without a search has the
@@ -239,11 +275,27 @@ internal actor NoteIndexStore {
         return try self.open().query("SELECT path FROM notes WHERE id = ? COLLATE NOCASE ORDER BY path LIMIT 1", [.text(id)]) { $0.text(0) }.first
     }
 
+    /// What `summary(_:)` reads, before the excerpt.
+    private static let summaryColumns = """
+        n.path, n.title, n.modified, n.open_todos, n.done_todos,
+          (SELECT group_concat(name, char(31)) FROM note_contexts c WHERE c.path = n.path),
+          (SELECT group_concat(name, char(31)) FROM note_tags t WHERE t.path = n.path)
+        """
+    /// The first line of a note's body in the full-text table, aliased `f`.
+    private static let firstLine = "substr(f.body, 1, instr(f.body || char(10), char(10)) - 1)"
+    private static let snippet = "snippet(notes_fts, 2, char(2), char(3), '…', 12)"
+    /// How well a note matches, the best first: the title weighs most, then contexts and tags, then the body.
+    private static let rank = "bm25(notes_fts, 0, 5.0, 1.0, 2.0)"
+
+    private static func names(_ list: String?) -> [String] {
+        return list.map { $0.split(separator: "\u{1F}").map(String.init) } ?? []
+    }
+
     private static func summary(_ row: SQLiteRow) -> NoteSummary {
         return NoteSummary(
-            path: row.text(0), title: row.text(1), tags: row.optionalText(5).map { $0.split(separator: "\u{1F}").map(String.init) } ?? [],
+            path: row.text(0), title: row.text(1), contexts: Self.names(row.optionalText(5)), tags: Self.names(row.optionalText(6)),
             modified: Date(timeIntervalSince1970: TimeInterval(row.integer(2))), openTodos: Int(row.integer(3)), doneTodos: Int(row.integer(4)),
-            excerpt: row.text(6))
+            excerpt: row.text(7))
     }
 
     private static func nameCount(_ row: SQLiteRow) -> NameCount {

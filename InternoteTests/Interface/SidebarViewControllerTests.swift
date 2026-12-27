@@ -16,7 +16,7 @@ struct SidebarViewControllerTests {
 
     static func note(_ path: String, _ title: String) -> NoteSummary {
         return NoteSummary(
-            path: path, title: title, tags: [], modified: Date(timeIntervalSince1970: 0), openTodos: 0, doneTodos: 0, excerpt: "")
+            path: path, title: title, contexts: [], tags: [], modified: Date(timeIntervalSince1970: 0), openTodos: 0, doneTodos: 0, excerpt: "")
     }
 
     static var content: SidebarContent {

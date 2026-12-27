@@ -52,6 +52,16 @@ struct MainWindowControllerTests {
         #expect(controller.titleBar.sidebarButton.action == #selector(MainWindowController.showOrHideSidebar(_:)))
         #expect(controller.titleBar.sidebarButton.target === controller)
         #expect(controller.titleBar.sidebarButton.isBordered == false)
+        #expect(controller.titleBar.queryButton.target === controller)
+        #expect(controller.titleBar.aiQueryButton.target === controller)
+        controller.window.contentView?.layoutSubtreeIfNeeded()
+        let bar = controller.titleBar
+        // A symbol's own margins move its button by a fraction of a point.
+        for (button, center) in zip([bar.sidebarButton, bar.queryButton, bar.aiQueryButton], [101, 131, 161]) {
+            #expect(abs(button.frame.midX - CGFloat(center)) <= 0.5)
+        }
+        #expect([bar.sidebarButton, bar.queryButton, bar.aiQueryButton].allSatisfy { $0.image != nil && $0.accessibilityLabel() == $0.toolTip } == true)
+        #expect(bar.tabBar.frame.minX == 186)
         #expect(TitleBarView(coder: NSCoder()) == nil)
         #expect(controller.sidebar.searchField.delegate === controller)
         #expect(controller.sidebar.searchField.superview === controller.sidebar.view)
@@ -365,10 +375,107 @@ struct MainWindowControllerTests {
         #expect(await waitUntil { sidebarItem.isCollapsed == false } == true)
     }
 
+    @Test func theSidebarButtonIsFilledWhileTheSidebarShows() throws {
+        let controller = self.make()
+        let button = controller.titleBar.sidebarButton
+        let sidebarItem = try #require(controller.split.splitViewItems.first)
+        let filled = try #require(button.image?.tiffRepresentation)
+        // As when its edge is dragged to the side.
+        sidebarItem.isCollapsed = true
+        #expect(controller.titleBar.isSidebarVisible == false)
+        #expect(button.image?.tiffRepresentation != filled)
+        sidebarItem.isCollapsed = false
+        #expect(controller.titleBar.isSidebarVisible == true)
+        #expect(button.image?.tiffRepresentation == filled)
+    }
+
+    func click(at time: TimeInterval) -> NSEvent? {
+        return NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: time, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
+    }
+
+    @Test func theQueryPopupOpensAndClosesFromTheTitleBar() throws {
+        let controller = self.make()
+        defer { controller.window.orderOut(nil) }
+        let button = controller.titleBar.queryButton
+        let outlined = try #require(button.image?.tiffRepresentation)
+        controller.currentEvent = { self.click(at: 1) }
+        controller.clickedQueryButton(nil)
+        #expect(controller.query.isShown == true)
+        #expect(controller.query.panel.parent === controller.window)
+        // It hangs from the button, also after the window changed its size.
+        for size in [NSSize(width: 900, height: 600), NSSize(width: 800, height: 500)] {
+            controller.window.setContentSize(size)
+            controller.window.layoutIfNeeded()
+            controller.query.panel.place()
+            #expect(controller.query.panel.frame.maxY == controller.window.convertToScreen(button.convert(button.bounds, to: nil)).minY.rounded(.up))
+        }
+        #expect(button.image?.tiffRepresentation != outlined)
+        // The next click makes the window the key window, which closes the popup, and then reaches the button.
+        controller.currentEvent = { self.click(at: 2) }
+        controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        controller.clickedQueryButton(nil)
+        #expect(controller.query.isShown == false)
+        #expect(button.image?.tiffRepresentation == outlined)
+        controller.currentEvent = { self.click(at: 3) }
+        controller.clickedQueryButton(nil)
+        #expect(controller.query.isShown == true)
+        controller.toggleQuery()
+        #expect(controller.query.isShown == false)
+        controller.currentEvent = { nil }
+        controller.toggleQuery()
+        controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
+        #expect(controller.query.isShown == false)
+        _ = self.make().currentEvent()
+    }
+
+    /// A click on the other button closes the popup that shows, and opens the button's own.
+    @Test func onlyOnePopupShowsAtATime() throws {
+        let controller = self.make()
+        defer { controller.window.orderOut(nil) }
+        let button = controller.titleBar.aiQueryButton
+        let outlined = try #require(button.image?.tiffRepresentation)
+        controller.currentEvent = { self.click(at: 1) }
+        controller.clickedQueryButton(nil)
+        controller.currentEvent = { self.click(at: 2) }
+        controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        controller.clickedAIQueryButton(nil)
+        #expect(controller.query.isShown == false)
+        #expect(controller.aiQuery.isShown == true)
+        #expect(button.image?.tiffRepresentation != outlined)
+        controller.toggleQuery()
+        #expect(controller.query.isShown == true)
+        #expect(controller.aiQuery.isShown == false)
+        #expect(button.image?.tiffRepresentation == outlined)
+        controller.toggleAIQuery()
+        controller.toggleAIQuery()
+        #expect(controller.query.isShown == false)
+        #expect(controller.aiQuery.isShown == false)
+    }
+
+    @Test func theQueryPopupFollowsTheIndexAndOpensNotes() async throws {
+        let controller = self.make()
+        defer { controller.window.orderOut(nil) }
+        controller.store = try await self.store()
+        var opened: [String] = []
+        controller.onOpenNote = { path, _ in opened.append(path) }
+        controller.toggleQuery()
+        controller.query.panel.editor.insertText("brandnew", replacementRange: NSRange(location: NSNotFound, length: 0))
+        await controller.query.loadTask?.value
+        #expect(controller.query.notes.isEmpty == true)
+        try await controller.store?.upsert(NoteRecord.testing(path: "new.org", body: "brandnew"))
+        await controller.reload()
+        await controller.query.loadTask?.value
+        #expect(controller.query.notes.map(\.path) == ["new.org"])
+        controller.query.panel.onCommandReturn()
+        await controller.query.openTask?.value
+        #expect(opened == ["new.org"])
+    }
+
     @Test func titleBarButtonsNeverTakeTheFocus() throws {
         let controller = self.make()
         controller.tabs.newTab()
-        #expect(controller.titleBar.sidebarButton.refusesFirstResponder == true)
+        let bar = controller.titleBar
+        #expect([bar.sidebarButton, bar.queryButton, bar.aiQueryButton].allSatisfy(\.refusesFirstResponder) == true)
         #expect(try #require(controller.tabs.tabBar.tabs.first).closeButton.refusesFirstResponder == true)
         #expect(controller.window.initialFirstResponder === controller.sidebar.outlineView)
     }

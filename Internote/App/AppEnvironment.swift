@@ -18,6 +18,11 @@ internal struct AppEnvironment {
     internal let updater: any UpdaterControlling
     /// Whether the updater runs. Debug builds never check, so a development build doesn't replace itself with a release.
     internal let updatesEnabled: Bool
+    internal let info: AppInfo
+    internal let fontChooser: any FontChoosing
+    internal let keychain: SecItemAPI
+    /// For AI providers.
+    internal let http: any HTTPClient
     /// The current time, for new notes' names and `:CREATED:`.
     internal let now: () -> Date
     /// New notes' IDs: lowercase UUIDs.
@@ -37,6 +42,11 @@ internal struct AppEnvironment {
             // The updater keeps Sparkle's user interface alive, so the controller that made both isn't needed any longer.
             updater: SPUStandardUpdaterController(startingUpdater: Self.startsUpdater, updaterDelegate: nil, userDriverDelegate: nil).updater,
             updatesEnabled: Self.startsUpdater,
+            info: AppInfo(bundle: .main),
+            fontChooser: FontPanelChooser(),
+            keychain: .live,
+            // Nothing that is sent or received is written to disk.
+            http: URLSession(configuration: .ephemeral),
             now: Date.init,
             makeID: { UUID().uuidString.lowercased() })
     }

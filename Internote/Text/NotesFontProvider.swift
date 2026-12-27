@@ -64,11 +64,11 @@ internal final class NotesFontProvider {
     }
 
     /// Whether the font is an italic face.
-    internal static func isItalic(_ font: NSFont) -> Bool {
+    nonisolated internal static func isItalic(_ font: NSFont) -> Bool {
         return font.fontDescriptor.symbolicTraits.contains(.italic)
     }
 
-    internal static func weight(_ weight: FontWeight) -> NSFont.Weight {
+    nonisolated internal static func weight(_ weight: FontWeight) -> NSFont.Weight {
         switch weight {
             case .ultraLight:
                 return .ultraLight

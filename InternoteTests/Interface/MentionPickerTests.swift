@@ -331,8 +331,7 @@ struct MentionPickerTests {
 
     @Test func theListHasRoundCorners() throws {
         let background = try #require(self.picker.panel.contentView as? NSVisualEffectView)
-        #expect(background.maskImage === MentionPickerPanel.mask)
-        let data = try #require(MentionPickerPanel.mask.tiffRepresentation)
+        let data = try #require(background.maskImage?.tiffRepresentation)
         let image = try #require(NSBitmapImageRep(data: data))
         #expect((image.colorAt(x: 0, y: 0)?.alphaComponent ?? 1) < 0.5)
         #expect(image.colorAt(x: image.pixelsWide / 2, y: image.pixelsHigh / 2)?.alphaComponent == 1)

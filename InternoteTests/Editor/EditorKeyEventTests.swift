@@ -92,4 +92,99 @@ struct EditorKeyEventTests {
         #expect(self.session(url).hasSuffix("Eins\né\n") == true)
         self.window.orderOut(nil)
     }
+
+    func pressOptionArrow(up: Bool) throws {
+        try self.press(up == true ? "\u{F700}" : "\u{F701}", code: up == true ? 126 : 125, modifiers: [.option, .function, .numericPad])
+    }
+
+    @Test func optionArrowsMoveHeadingsAndListItems() async throws {
+        let body = "* Eins\ntext\n\n* Zwei\n1. a\n2. b"
+        let url = try await self.open(Self.header + body)
+        let textView = self.editor.textView
+        let caret = (self.shown as NSString).range(of: "Eins").upperBound
+        textView.setSelectedRange(NSRange(location: caret, length: 0))
+        try self.pressOptionArrow(up: true)
+        #expect(self.shown == body)
+        // AppKit makes one undo group per event; without its event loop, the test makes them.
+        let undoManager = self.editor.noteUndoManager
+        undoManager.groupsByEvent = false
+        undoManager.beginUndoGrouping()
+        try self.pressOptionArrow(up: false)
+        let moved = "* Zwei\n1. a\n2. b\n\n* Eins\ntext"
+        #expect(self.shown == moved)
+        #expect(self.session(url).hasSuffix(Self.header + moved) == true)
+        #expect(textView.selectedRange() == NSRange(location: (moved as NSString).range(of: "Eins").upperBound, length: 0))
+        undoManager.endUndoGrouping()
+        undoManager.beginUndoGrouping()
+        try self.pressOptionArrow(up: true)
+        undoManager.endUndoGrouping()
+        #expect(self.shown == body)
+        #expect(textView.selectedRange().location == caret)
+        // Each move is one step to undo.
+        textView.undo(nil)
+        #expect(self.shown == moved)
+        textView.undo(nil)
+        #expect(self.shown == body)
+        #expect(self.session(url).hasSuffix(Self.header + body) == true)
+        undoManager.groupsByEvent = true
+        textView.setSelectedRange((body as NSString).range(of: "b", options: .backwards))
+        try self.pressOptionArrow(up: true)
+        #expect(self.shown == "* Eins\ntext\n\n* Zwei\n1. b\n2. a")
+        #expect(textView.selectedRange() == ("* Eins\ntext\n\n* Zwei\n1. b" as NSString).range(of: "b"))
+        self.window.orderOut(nil)
+    }
+
+    @Test func elsewhereOptionArrowsMoveByParagraph() async throws {
+        _ = try await self.open(Self.header + "* Eins\nEin Absatz\n* Zwei\n")
+        let textView = self.editor.textView
+        let paragraph = (self.shown as NSString).range(of: "Ein Absatz")
+        textView.setSelectedRange(NSRange(location: paragraph.location + 4, length: 0))
+        try self.pressOptionArrow(up: true)
+        #expect(textView.selectedRange() == NSRange(location: paragraph.location, length: 0))
+        try self.pressOptionArrow(up: false)
+        #expect(textView.selectedRange() == NSRange(location: paragraph.upperBound, length: 0))
+        #expect(self.shown == "* Eins\nEin Absatz\n* Zwei\n")
+        // Nor does an arrow without Option move anything, or one in a text that can't be edited or in the title.
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        try self.press("\u{F701}", code: 125, modifiers: [.function, .numericPad])
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        textView.isEditable = false
+        #expect(textView.moveEntry(.down) == false)
+        textView.isEditable = true
+        self.editor.titleView.textView.string = "- a\n- b"
+        #expect(self.editor.titleView.textView.moveEntry(.down) == false)
+        #expect(self.shown == "* Eins\nEin Absatz\n* Zwei\n")
+        self.window.orderOut(nil)
+    }
+
+    @Test func optionArrowsToTheSidesChangeTheLevel() async throws {
+        let body = "* Eins\n** Zwei\n1. a\n2. b\n3. c\nEin Absatz\n"
+        let url = try await self.open(Self.header + body)
+        let textView = self.editor.textView
+        func press(right: Bool) throws {
+            try self.press(right == true ? "\u{F703}" : "\u{F702}", code: right == true ? 124 : 123, modifiers: [.option, .function, .numericPad])
+        }
+        textView.setSelectedRange(NSRange(location: 4, length: 0))
+        try press(right: false)
+        #expect(self.shown == body)
+        try press(right: true)
+        #expect(self.shown == "** Eins\n*** Zwei\n1. a\n2. b\n3. c\nEin Absatz\n")
+        #expect(textView.selectedRange() == NSRange(location: 5, length: 0))
+        try press(right: false)
+        #expect(self.shown == body)
+        #expect(textView.selectedRange() == NSRange(location: 4, length: 0))
+        textView.setSelectedRange((body as NSString).range(of: "b"))
+        try press(right: true)
+        let changed = "* Eins\n** Zwei\n1. a\n   1. b\n2. c\nEin Absatz\n"
+        #expect(self.shown == changed)
+        #expect(self.session(url).hasSuffix(Self.header + changed) == true)
+        #expect(textView.selectedRange() == (changed as NSString).range(of: "b"))
+        // In ordinary text the caret moves by a word.
+        let paragraph = (changed as NSString).range(of: "Ein Absatz")
+        textView.setSelectedRange(NSRange(location: paragraph.upperBound, length: 0))
+        try press(right: false)
+        #expect(self.shown == changed)
+        #expect(textView.selectedRange() == NSRange(location: paragraph.location + 4, length: 0))
+        self.window.orderOut(nil)
+    }
 }

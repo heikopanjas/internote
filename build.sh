@@ -170,13 +170,15 @@ run_tests() {
     fi
     rm -rf "$RESULT_BUNDLE"
     echo "==> Testing (ad-hoc signed)..."
-    # Tests run ad-hoc signed, so they need neither the signing certificate nor the provisioning profile.
+    # Tests run ad-hoc signed, so they need neither the signing certificate nor the provisioning profile. They never use the real
+    # keychain, and macOS doesn't start an app with keychain-access-groups but no profile, so the entitlements go too.
     xcodebuild_common -configuration Debug -destination "$DEBUG_DESTINATION" -resultBundlePath "$RESULT_BUNDLE" \
         OBJROOT="$OBJROOT_DIR" \
         SYMROOT="$TEST_SYMROOT_DIR" \
         INTERNOTE_BUNDLE_ID=com.panjas.internote.testhost \
         CODE_SIGN_STYLE=Manual \
         CODE_SIGN_IDENTITY=- \
+        CODE_SIGN_ENTITLEMENTS= \
         DEVELOPMENT_TEAM= \
         PROVISIONING_PROFILE_SPECIFIER= \
         ENABLE_HARDENED_RUNTIME=NO \

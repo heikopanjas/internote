@@ -1,13 +1,104 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "% of the text size" : {
+
+    },
+    "%@ %%" : {
+
+    },
+    "%@ API Key" : {
+
+    },
+    "%@ couldn't handle the request." : {
+
+    },
+    "%@ declined to answer this." : {
+
+    },
+    "%@ doesn't allow this. The API key may lack a permission, or the service isn't available where you are." : {
+
+    },
+    "%@ doesn't have this model for you. Choose another one in Settings." : {
+
+    },
+    "%@ gets too many requests. Try again in %lld seconds." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@ gets too many requests. Try again in %2$lld seconds."
+          }
+        }
+      }
+    },
+    "%@ gets too many requests. Try again in a moment." : {
+
+    },
+    "%@ is unavailable at the moment." : {
+
+    },
+    "%@ pt" : {
+
+    },
+    "%@ rejected the API key." : {
+
+    },
+    "%@ sent an answer Internote couldn't read." : {
+
+    },
+    "%lld characters" : {
+
+    },
+    "%lld notes" : {
+
+    },
+    "0 means no limit. The same height in both is an exact one." : {
+
+    },
+    "1 note" : {
+
+    },
+    "A name is missing after this sign." : {
+
+    },
+    "AI" : {
+
+    },
+    "AI Queries" : {
+
+    },
+    "AI Query" : {
+
+    },
+    "AI Query…" : {
+
+    },
+    "About" : {
+
+    },
     "About Internote" : {
+
+    },
+    "Add your %@ API key in Settings." : {
 
     },
     "Alignment:" : {
 
     },
     "All Notes" : {
+
+    },
+    "Answer" : {
+
+    },
+    "App Icon" : {
+
+    },
+    "As Typed" : {
+
+    },
+    "Ask about this note, and add others with @ and #" : {
 
     },
     "Automatically check for updates" : {
@@ -19,10 +110,16 @@
     "Baskerville" : {
 
     },
+    "Bold" : {
+
+    },
     "Bottom" : {
 
     },
     "Bring All to Front" : {
+
+    },
+    "Bubble" : {
 
     },
     "Cancel" : {
@@ -40,10 +137,22 @@
     "Character Spacing:" : {
 
     },
+    "Characters" : {
+
+    },
+    "Characters per Line" : {
+
+    },
     "Charter" : {
 
     },
     "Check for Updates…" : {
+
+    },
+    "Checkbox Size:" : {
+
+    },
+    "Checkboxes:" : {
 
     },
     "Choose" : {
@@ -55,10 +164,16 @@
     "Choose the folder for your notes. Internote reads and writes org files there." : {
 
     },
+    "Circle" : {
+
+    },
     "Close Tab" : {
 
     },
     "Close Window" : {
+
+    },
+    "Code" : {
 
     },
     "Compact" : {
@@ -68,6 +183,9 @@
 
     },
     "Copy" : {
+
+    },
+    "Copy  ⇧⌘C" : {
 
     },
     "Create “%@%@”" : {
@@ -80,6 +198,15 @@
         }
       }
     },
+    "Custom" : {
+
+    },
+    "Custom: %@…" : {
+
+    },
+    "Custom…" : {
+
+    },
     "Cut" : {
 
     },
@@ -89,10 +216,25 @@
     "Development builds do not check for updates." : {
 
     },
+    "Diamond" : {
+
+    },
     "Edit" : {
 
     },
+    "Effort:" : {
+
+    },
+    "Example: @Home and (#shopping or milk) not \"oat milk\"" : {
+
+    },
+    "Extra High" : {
+
+    },
     "Extra Large" : {
+
+    },
+    "Extra space between lines:" : {
 
     },
     "Figures:" : {
@@ -102,6 +244,15 @@
 
     },
     "Find…" : {
+
+    },
+    "Format" : {
+
+    },
+    "Full Width" : {
+
+    },
+    "Gathering the notes…" : {
 
     },
     "General" : {
@@ -125,6 +276,9 @@
     "Hide Source" : {
 
     },
+    "High" : {
+
+    },
     "Hoefler Text" : {
 
     },
@@ -132,6 +286,9 @@
 
     },
     "Inbox" : {
+
+    },
+    "Insert  ⌘↩" : {
 
     },
     "Internote" : {
@@ -156,7 +313,13 @@
         }
       }
     },
+    "Internote couldn't reach %@. Check your internet connection." : {
+
+    },
     "Internote couldn't save %lld notes." : {
+
+    },
+    "Internote couldn't save the answer as a note." : {
 
     },
     "Internote couldn't save this note." : {
@@ -168,6 +331,9 @@
     "Internote couldn't save “%@”." : {
 
     },
+    "Internote couldn't use the keychain for the %@ API key." : {
+
+    },
     "Internote keeps every note as an org file in a folder you choose. Emacs, git, and backups can use the same folder." : {
 
     },
@@ -175,6 +341,9 @@
 
     },
     "Iowan Old Style" : {
+
+    },
+    "Italic" : {
 
     },
     "Its file no longer exists." : {
@@ -192,19 +361,62 @@
     "Left" : {
 
     },
+    "Left out: %@, and %lld more." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Left out: %1$@, and %2$lld more."
+          }
+        }
+      }
+    },
+    "Left out: %@." : {
+
+    },
     "Library" : {
 
     },
     "Ligatures" : {
 
     },
+    "Line Height" : {
+
+    },
+    "Line Length:" : {
+
+    },
     "Line Spacing:" : {
+
+    },
+    "Line height:" : {
+
+    },
+    "Lines" : {
 
     },
     "Lining" : {
 
     },
+    "List Bullets:" : {
+
+    },
+    "Loading the models…" : {
+
+    },
     "Loose" : {
+
+    },
+    "Low" : {
+
+    },
+    "Maximum" : {
+
+    },
+    "Maximum Line Height" : {
+
+    },
+    "Maximum height:" : {
 
     },
     "Medium" : {
@@ -213,7 +425,28 @@
     "Minimize" : {
 
     },
+    "Minimum Line Height" : {
+
+    },
+    "Minimum height:" : {
+
+    },
+    "Model:" : {
+
+    },
+    "Models to choose from: %lld." : {
+
+    },
+    "Model’s Default" : {
+
+    },
+    "Narrow" : {
+
+    },
     "New Note" : {
+
+    },
+    "New Note  ⇧⌘N" : {
 
     },
     "New Tab" : {
@@ -226,6 +459,15 @@
 
     },
     "No folder chosen" : {
+
+    },
+    "No key stored." : {
+
+    },
+    "No notes" : {
+
+    },
+    "None" : {
 
     },
     "Normal" : {
@@ -258,6 +500,9 @@
     "Paragraph Spacing:" : {
 
     },
+    "Paragraphs" : {
+
+    },
     "Paste" : {
 
     },
@@ -265,6 +510,9 @@
 
     },
     "Preview" : {
+
+    },
+    "Provider:" : {
 
     },
     "Put Back" : {
@@ -288,6 +536,9 @@
     "Relaxed" : {
 
     },
+    "Remove" : {
+
+    },
     "Remove %@" : {
 
     },
@@ -300,10 +551,19 @@
     "Save" : {
 
     },
+    "Save an API key first" : {
+
+    },
+    "Seal" : {
+
+    },
     "Search" : {
 
     },
     "Select All" : {
+
+    },
+    "Selection in “%@”" : {
 
     },
     "Set in the note’s source" : {
@@ -339,10 +599,58 @@
     "Something else is in the place of its file." : {
 
     },
+    "Something to search for is missing here." : {
+
+    },
     "Source" : {
 
     },
     "Source Font:" : {
+
+    },
+    "Space after Paragraphs" : {
+
+    },
+    "Space after:" : {
+
+    },
+    "Space before Paragraphs" : {
+
+    },
+    "Space before:" : {
+
+    },
+    "Space between Characters" : {
+
+    },
+    "Space between Lines" : {
+
+    },
+    "Space between characters:" : {
+
+    },
+    "Square" : {
+
+    },
+    "Stop  esc" : {
+
+    },
+    "Stopped. The answer from %@ isn't complete." : {
+
+    },
+    "Stored key: %@." : {
+
+    },
+    "Strikethrough" : {
+
+    },
+    "Structured Queries" : {
+
+    },
+    "Structured Query" : {
+
+    },
+    "Structured Query…" : {
 
     },
     "Tags" : {
@@ -351,7 +659,22 @@
     "Text Size:" : {
 
     },
+    "The answer from %@ became too long and stops here." : {
+
+    },
+    "The answer is complete." : {
+
+    },
+    "The closing quotation mark is missing." : {
+
+    },
+    "The connection to %@ broke off. The answer isn't complete." : {
+
+    },
     "The file isn't UTF-8 text." : {
+
+    },
+    "The first %lld notes" : {
 
     },
     "The notes folder can no longer be found." : {
@@ -360,10 +683,28 @@
     "The unsaved text can't be kept elsewhere either and will be lost." : {
 
     },
+    "There are too many parentheses inside each other." : {
+
+    },
+    "Thinking…" : {
+
+    },
+    "This is a token of a Claude subscription, which doesn't work here. Create an API key in the Claude Console." : {
+
+    },
+    "This is more than the model from %@ can read at once. Attach fewer notes." : {
+
+    },
     "This note changed on disk while you were editing it." : {
 
     },
     "This note was saved without the latest changes." : {
+
+    },
+    "This parenthesis is never closed." : {
+
+    },
+    "This parenthesis was never opened." : {
 
     },
     "Tight" : {
@@ -387,6 +728,9 @@
     "Typography" : {
 
     },
+    "Underline" : {
+
+    },
     "Undo" : {
 
     },
@@ -395,6 +739,16 @@
     },
     "Use the File" : {
 
+    },
+    "Version %@ (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Version %1$@ (%2$@)"
+          }
+        }
+      }
     },
     "View" : {
 
@@ -408,10 +762,69 @@
     "Window" : {
 
     },
+    "Writing…" : {
+
+    },
+    "Your %@ credit or spending limit is used up." : {
+
+    },
+    "Your message goes to %@, with %lld notes of %@ characters together." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your message goes to %1$@, with %2$lld notes of %3$@ characters together."
+          }
+        }
+      }
+    },
+    "Your message goes to %@, with 1 note of %@ characters." : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your message goes to %1$@, with 1 note of %2$@ characters."
+          }
+        }
+      }
+    },
+    "Your message goes to %@, without any note." : {
+
+    },
+    "Your notes stay on this Mac until you ask an AI query. Then your message and the notes you attach go to the provider chosen here. This tab only asks for the list of models. The keys are in your keychain, which iCloud can sync to your other Macs." : {
+
+    },
     "Zoom" : {
 
     },
+    "pt" : {
+
+    },
+    "× the font's height" : {
+
+    },
+    "– Dash" : {
+
+    },
+    "• Bullet" : {
+
+    },
+    "• ◦ ▪ By Level" : {
+
+    },
+    "‣ Triangle" : {
+
+    },
+    "↩ Open   ⌘↩ Open in New Tab" : {
+
+    },
     "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close" : {
+
+    },
+    "▪ Square" : {
+
+    },
+    "◦ Circle" : {
 
     }
   },

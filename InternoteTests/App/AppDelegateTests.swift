@@ -1,5 +1,6 @@
 import AppKit
 import IntertextHost
+import Security
 import Testing
 
 @testable import Internote
@@ -189,6 +190,78 @@ struct AppDelegateTests {
         _ = NSApplication.shared.sendAction(action, to: delegate, from: nil)
         #expect(delegate.mainWindow.window.isVisible == true)
         await self.finish(delegate)
+    }
+
+    @Test func theQueryPopupOpensWithTheNamesOfTheNotes() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        delegate.mainWindow.window.orderOut(nil)
+        delegate.queryNotes(nil)
+        #expect(delegate.mainWindow.window.isVisible == true)
+        #expect(delegate.mainWindow.query.isShown == true)
+        #expect(delegate.mainWindow.query.store === delegate.indexer?.store)
+        let offered = await delegate.mainWindow.query.mentionPicker.suggestions()
+        #expect(offered == (await delegate.mentionSuggestions()))
+        delegate.queryNotes(nil)
+        #expect(delegate.mainWindow.query.isShown == false)
+        await self.finish(delegate)
+    }
+
+    @Test func anAIQueryIsAskedAboutTheOpenNoteAndItsAnswerUsed() async throws {
+        self.test.keychain = KeychainDouble([.claude: "sk-ant-api03-key"])
+        self.test.http = HTTPClientStub(.response(AnswerStreams.claudeStart + AnswerStreams.claudeEnd("end_turn")))
+        let (delegate, url) = try await self.launchWithNote()
+        let popup = delegate.mainWindow.aiQuery
+        await delegate.mainWindow.tabs.open(url).value
+        delegate.queryAI(nil)
+        #expect(popup.isShown == true)
+        #expect(popup.sources == [.note(url.standardizedFileURL)])
+        #expect(await popup.mentionPicker.suggestions() == (await delegate.mentionSuggestions()))
+        await popup.collectTask?.value
+        #expect(popup.attachments?.notes.count == 1)
+        popup.panel.editor.insertText("Was fehlt?", replacementRange: NSRange(location: NSNotFound, length: 0))
+        popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await popup.answerTask?.value
+        #expect(popup.text == AnswerStreams.text)
+        #expect(self.test.http.requests.first?.value(forHTTPHeaderField: "x-api-key") == "sk-ant-api03-key")
+        let editor = try #require(delegate.mainWindow.editor)
+        popup.insert(nil)
+        #expect(popup.isShown == false)
+        #expect(editor.textView.string.contains(AnswerStreams.text) == true)
+        delegate.queryAI(nil)
+        popup.saveAnswer(nil)
+        await popup.saveTask?.value
+        #expect(popup.isShown == false)
+        #expect(delegate.mainWindow.tabs.editors.count == 2)
+        await delegate.mainWindow.editor?.switchTask?.value
+        #expect(delegate.mainWindow.editor?.textView.string.contains(AnswerStreams.text) == true)
+        #expect(delegate.mainWindow.editor?.url != url)
+        popup.onOpenLink("https://example.com")
+        #expect(self.test.urlOpener.opened.map(\.absoluteString) == ["https://example.com"])
+        await self.finish(delegate)
+    }
+
+    @Test func withoutAKeyAnAIQueryLeadsToTheSettings() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        delegate.queryAI(nil)
+        #expect(delegate.mainWindow.aiQuery.isShown == false)
+        #expect(delegate.settingsWindow.window.title == "AI")
+        #expect(delegate.settingsWindow.window.isVisible == true)
+        await self.finish(delegate)
+        // A keychain that can't be read is reported when a question is asked.
+        self.test.keychain = KeychainDouble(failure: errSecMissingEntitlement)
+        let other = self.launch()
+        defer { self.close(other) }
+        #expect(other.mainWindow.aiQuery.hasKey(.claude) == true)
+    }
+
+    @Test func withoutANotesFolderAnAIQueryHasNothingToWorkWith() async {
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        let popup = delegate.mainWindow.aiQuery
+        #expect(await popup.collect([.note(URL(filePath: "/x.org"))]) == AIAttachments())
+        #expect(popup.title(URL(filePath: "/x.org")) == "x.org")
+        #expect(popup.canInsert() == false)
+        #expect(await popup.onSave("text") == false)
     }
 
     @Test func hotkeyAndNewNoteOpenTheCapturePanel() async throws {
@@ -547,7 +620,7 @@ struct AppDelegateTests {
 
     @Test func sourceChangesReachEveryTabAndTheCapturePanel() async throws {
         let (delegate, _) = try await self.launchWithNote()
-        let pane = try #require(delegate.settingsWindow.panes.last as? SourceSettingsViewController)
+        let pane = try #require(delegate.settingsWindow.panes[2] as? SourceSettingsViewController)
         _ = pane.view
         pane.textSizePopUp.selectItem(withTitle: "Large")
         pane.settingChanged(nil)
@@ -568,15 +641,23 @@ struct AppDelegateTests {
     @Test func capturingBeforeAFolderIsChosenFails() async {
         let delegate = self.launch()
         defer { self.close(delegate) }
-        #expect(await delegate.createNote(from: CaptureDraft(text: "x")) == false)
+        #expect(await delegate.createNote(from: CaptureDraft(text: "x")) == nil)
         #expect(await delegate.mentionSuggestions() == MentionSuggestions())
+    }
+
+    @Test func theFontsWindowShowsOnlyWhatNotesTakeFromIt() {
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        #expect(delegate.validModesForFontPanel(.shared) == [.collection, .face, .size])
     }
 
     @Test func showSettingsOpensTheSettingsWindow() async throws {
         let (delegate, _) = try await self.launchWithNote()
         delegate.showSettings(nil)
         #expect(delegate.settingsWindow.window.isVisible == true)
-        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source"])
+        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source", "AI", "About"])
+        delegate.showAbout(nil)
+        #expect(delegate.settingsWindow.window.title == "About")
         await self.finish(delegate)
     }
 
@@ -804,7 +885,7 @@ struct AppDelegateTests {
         let (delegate, url) = try await self.launchWithNote()
         let folder = try self.switchFolder(delegate, notes: [:])
         #expect(await waitUntil { delegate.library == nil || delegate.library?.folder == folder })
-        #expect(await delegate.createNote(from: CaptureDraft(title: "Neu", text: "Text")) == true)
+        #expect(await delegate.createNote(from: CaptureDraft(title: "Neu", text: "Text")) != nil)
         let names = { (folder: URL) in try FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false)) }
         #expect(try names(folder).count == 1)
         #expect(try names(url.deletingLastPathComponent()) == ["a.org"])

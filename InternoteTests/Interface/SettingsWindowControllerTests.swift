@@ -35,6 +35,21 @@ struct SettingsWindowControllerTests {
         #expect(controller.window.frame.size == expected)
     }
 
+    @Test func showOpensOnTheTabAskedForAndElseStaysOnTheLastOne() throws {
+        let general = self.test.makeGeneralSettings()
+        let about = AboutSettingsViewController(info: TestEnvironment.info, updater: self.test.updater, updatesEnabled: true)
+        let controller = SettingsWindowController(panes: [general, about], application: self.test.application)
+        defer { controller.window.close() }
+        let tabs = try #require(controller.window.contentViewController as? NSTabViewController)
+        controller.show(about)
+        #expect(tabs.selectedTabViewItemIndex == 1)
+        #expect(controller.window.title == "About")
+        controller.show()
+        #expect(tabs.selectedTabViewItemIndex == 1)
+        controller.show(self.test.makeGeneralSettings())
+        #expect(tabs.selectedTabViewItemIndex == 1)
+    }
+
     @Test func fittingWithoutAWindowDoesNothing() {
         let tabs = SettingsTabViewController()
         tabs.fitWindow(to: self.test.makeGeneralSettings())

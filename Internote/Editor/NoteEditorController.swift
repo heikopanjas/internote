@@ -55,6 +55,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal private(set) var noteUndoManager = UndoManager()
     /// Whether the text shows the note's whole source, header included, in the source font (⌘.).
     internal private(set) var isShowingSource = false
+    /// The note's folds while its source shows.
+    private var foldsBehindSource = Folds()
     /// The look of the source.
     internal var sourceSettings = SourceSettings(fontFamily: SourceSettings.systemMono)
     /// The note the latest switch shows, or is about to; asking for it again changes nothing.
@@ -62,10 +64,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     private var tracker: PresentationTracker?
     private var analyzer: DocumentAnalyzer
     private var styler: NoteStyler
+    private var settings: TypographySettings
     /// Set while the editor changes the text itself to follow the source, so the change isn't sent back.
     private var isFollowingSource = false
-    /// The paragraph whose hidden emphasis markers show, where the caret is.
-    internal private(set) var revealedRange: NSRange?
     private let transclusions: @Sendable (TransclusionBlock) -> [Block]
 
     /// `transclusions` gives the content a transclusion shows; none by default.
@@ -73,9 +74,10 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let theme = NotesTheme.make(from: settings)
         self.transclusions = transclusions
         self.mentionPicker = MentionPicker(textView: self.textView)
-        self.header = NoteHeaderView(inset: 29, body: self.textView)
+        self.header = NoteHeaderView(inset: 0, body: self.textView)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: transclusions)
-        self.styler = NoteStyler(theme: theme)
+        self.styler = NoteStyler(settings: settings)
+        self.settings = settings
         super.init(nibName: nil, bundle: nil)
         self.titleView.apply(settings)
         self.titleView.sharedUndoManager = { [weak self] in
@@ -112,9 +114,11 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.textView.isAutomaticDashSubstitutionEnabled = false
         self.textView.isAutomaticTextReplacementEnabled = false
         self.textView.isAutomaticSpellingCorrectionEnabled = false
-        self.textView.textContainerInset = NSSize(width: 24, height: 20)
-        // Links and checkboxes bring their own look from the styler; the text view only adds the pointing hand.
-        self.textView.linkTextAttributes = [.cursor: NSCursor.pointingHand]
+        self.textView.onInsetChange = { [weak self] inset in
+            self?.header.inset = inset
+        }
+        self.textView.margins = NSSize(width: 24, height: 20)
+        self.textView.columnWidth = self.styler.columnWidth
         self.textView.isVerticallyResizable = true
         self.textView.autoresizingMask = [.width]
         let scrollView = NSScrollView()
@@ -201,6 +205,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.url = url
         self.sessionView = view
         self.isShowingSource = false
+        self.textView.show(Folds())
+        self.foldsBehindSource = Folds()
         let source = document.text.string
         let shown = self.shown(source)
         self.bodyStart = shown.bodyStart
@@ -238,6 +244,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.bodyStart = 0
         self.isShowingSource = false
         self.noteUndoManager = UndoManager()
+        self.textView.show(Folds())
         self.following {
             self.textView.textStorage?.setAttributedString(NSAttributedString())
         }
@@ -276,12 +283,17 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let source = document.text.string
         let shown = self.shown(source)
         self.bodyStart = shown.bodyStart
+        let folds = self.isShowingSource == true ? Folds() : self.foldsBehindSource
+        self.foldsBehindSource = self.isShowingSource == true ? self.textView.folds : Folds()
+        self.textView.show(Folds())
         self.following {
             storage.setAttributedString(NSAttributedString(string: shown.text))
         }
         self.restyleAll()
         self.noteUndoManager.removeAllActions()
         let before = String(decoding: source.utf8.dropFirst(shown.bodyStart).prefix(max(caret - shown.bodyStart, 0)), as: UTF8.self)
+        // Nothing the caret is in stays folded.
+        self.textView.show(folds.restored(in: Outline(storage.mutableString)).revealing(before.utf16.count))
         self.textView.setSelectedRange(NSRange(location: before.utf16.count, length: 0))
         self.textView.scrollRangeToVisible(self.textView.selectedRange())
     }
@@ -294,16 +306,55 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
     }
 
-    /// Restyles the open note after the Typography settings changed.
+    /// Restyles the open note after the Typography settings changed. Another line length only moves the column, so a slider can set it.
     internal func apply(_ settings: TypographySettings) -> Void {
+        var previous = self.settings
+        previous.lineLength = settings.lineLength
+        previous.customLineLength = settings.customLineLength
+        self.settings = settings
+        guard previous != settings else {
+            self.styler = NoteStyler(settings: settings, language: self.styler.language)
+            self.showColumn()
+            return
+        }
         let theme = NotesTheme.make(from: settings)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: self.transclusions)
-        self.styler = NoteStyler(theme: theme)
+        self.styler = NoteStyler(settings: settings)
         self.titleView.apply(settings)
         self.restyleAll()
     }
 
     // MARK: - Title, contexts, and tags
+
+    /// What goes along with an AI query without a choice: the selected text, or else the whole note.
+    internal var aiSource: AISource? {
+        return self.url.map { url in
+            return self.textView.selectedSource.map { .selection($0, in: url) } ?? .note(url)
+        }
+    }
+
+    /// Puts an AI answer into the text as one step to undo, and the caret after it. A few words go right behind the caret or the selection,
+    /// which stays; anything with lines or a structure of its own goes below that line.
+    internal func insert(answer: String) -> Void {
+        let text = self.textView.string as NSString
+        let caret = self.textView.selectedRange().upperBound
+        let line = text.paragraphRange(for: NSRange(location: caret, length: 0))
+        let content = text.substring(with: line).trimmingCharacters(in: .whitespacesAndNewlines)
+        let isStructure = answer.contains(where: \.isNewline) == true || answer.prefixMatch(of: #/\*+ |[-+] |\d+[.)] |#|\|/#) != nil
+        var place = caret
+        var insertion = answer
+        if isStructure == true, content.isEmpty == false {
+            var end = 0
+            text.getParagraphStart(nil, end: nil, contentsEnd: &end, for: NSRange(location: caret, length: 0))
+            place = end
+            insertion = "\n" + answer
+        }
+        self.textView.breakUndoCoalescing()
+        self.textView.insertText(insertion, replacementRange: NSRange(location: place, length: 0))
+        self.textView.breakUndoCoalescing()
+        self.textView.setSelectedRange(NSRange(location: place + (insertion as NSString).length, length: 0))
+        self.textView.scrollRangeToVisible(self.textView.selectedRange())
+    }
 
     /// Shows the note's title, contexts, and tags above the text, or hides them with the focus going to the text.
     private func updateHeader() -> Void {
@@ -452,6 +503,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.tracker = tracker
         self.revision = document.revision
         self.styler.language = snapshot.content.metadata.fields["language"]
+        self.showColumn()
         let whole = NSRange(location: 0, length: storage.length)
         if self.isShowingSource == true {
             self.sourceSettings.style(storage, in: whole)
@@ -463,22 +515,17 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.restyled(storage)
     }
 
-    /// After styling: the markers on the caret's line show again, and a composition keeps its underline.
+    /// The source is as wide as the window.
+    private func showColumn() -> Void {
+        self.textView.columnWidth = self.isShowingSource == true ? nil : self.styler.columnWidth
+    }
+
+    /// After styling: the header follows, and a composition keeps its underline.
     private func restyled(_ storage: NSTextStorage) -> Void {
-        self.revealedRange = nil
-        self.revealMarkers()
         self.updateHeader()
         if self.textView.hasMarkedText() == true, let marked = self.textView.markedTextAttributes {
             storage.addAttributes(marked, range: NSIntersectionRange(self.textView.markedRange(), NSRange(location: 0, length: storage.length)))
         }
-    }
-
-    /// Shows the hidden emphasis markers where the selection is; the source hides none.
-    internal func revealMarkers() -> Void {
-        guard let storage = self.textView.textStorage, self.isShowingSource == false else {
-            return
-        }
-        self.revealedRange = NoteStyler.revealMarkers(in: storage, selection: self.textView.selectedRange(), revealed: self.revealedRange)
     }
 
     /// Shows a source the text doesn't follow yet, such as one Emacs or a ticked checkbox changed: the part of the text that
@@ -492,38 +539,27 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         let shown = self.shown(document.text.string)
         self.bodyStart = shown.bodyStart
-        let (range, replacement) = Self.difference(from: storage.mutableString, to: shown.text as NSString)
-        if range.length > 0 || replacement.isEmpty == false {
-            self.following {
-                if self.textView.shouldChangeText(in: range, replacementString: replacement) == true {
-                    storage.replaceCharacters(in: range, with: replacement)
-                    self.textView.didChangeText()
+        let selection = self.textView.selectedRange()
+        // A copy, since the storage's own string changes with it.
+        let old = NSString(string: storage.string)
+        let new = shown.text as NSString
+        let (range, replacement) = TextDifference.between(old, and: new)
+        let place = { (location: Int) in TextDifference.place(of: location, from: old, to: new) }
+        self.textView.keepingScrollPosition(place: place) {
+            if range.length > 0 || replacement.isEmpty == false {
+                self.following {
+                    if self.textView.shouldChangeText(in: range, replacementString: replacement) == true {
+                        storage.replaceCharacters(in: range, with: replacement)
+                        self.textView.didChangeText()
+                    }
                 }
             }
+            self.restyleAll()
         }
-        self.restyleAll()
-    }
-
-    /// The range of `old` to replace, and its replacement, to turn it into `new`: everything between their common start and
-    /// end. Surrogate pairs stay whole.
-    internal static func difference(from old: NSString, to new: NSString) -> (range: NSRange, replacement: String) {
-        let limit = min(old.length, new.length)
-        var prefix = 0
-        while prefix < limit, old.character(at: prefix) == new.character(at: prefix) {
-            prefix += 1
+        let kept = NSRange(location: place(selection.location), length: place(selection.upperBound) - place(selection.location))
+        if self.textView.hasMarkedText() == false, self.textView.selectedRange() != kept {
+            self.textView.setSelectedRange(kept)
         }
-        if prefix > 0, UTF16.isLeadSurrogate(old.character(at: prefix - 1)) == true {
-            prefix -= 1
-        }
-        var suffix = 0
-        while suffix < limit - prefix, old.character(at: old.length - 1 - suffix) == new.character(at: new.length - 1 - suffix) {
-            suffix += 1
-        }
-        if suffix > 0, UTF16.isTrailSurrogate(old.character(at: old.length - suffix)) == true {
-            suffix -= 1
-        }
-        let replacement = new.substring(with: NSRange(location: prefix, length: new.length - prefix - suffix))
-        return (NSRange(location: prefix, length: old.length - prefix - suffix), replacement)
     }
 
     // MARK: - Editing
@@ -532,6 +568,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal func textStorage(
         _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int
     ) {
+        if editedMask.contains(.editedCharacters) == true {
+            self.textView.foldsFollow(editedRange, changeInLength: delta)
+        }
         if editedMask.contains(.editedCharacters) == true, self.isFollowingSource == false {
             self.textChanged(in: editedRange, changeInLength: delta, storage: textStorage)
         }
@@ -653,7 +692,6 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     }
 
     internal func textViewDidChangeSelection(_ notification: Notification) {
-        self.revealMarkers()
         self.mentionPicker.follow()
     }
 
@@ -664,17 +702,29 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     }
 
     internal func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-        return self.mentionPicker.handle(commandSelector) == true || self.titleView.handleInBody(commandSelector) == true
+        return self.mentionPicker.handle(commandSelector) == true || self.fold(commandSelector) == true || self.titleView.handleInBody(commandSelector) == true
+    }
+
+    /// Tab on a heading opens or folds its next level, and ⇧Tab everything below it. The source always shows whole.
+    private func fold(_ command: Selector) -> Bool {
+        let isSection = command == #selector(NSResponder.insertBacktab(_:))
+        return self.isShowingSource == false && (isSection == true || command == #selector(NSResponder.insertTab(_:))) && self.textView.toggleFold(wholeSection: isSection)
     }
 
     internal func undoManager(for view: NSTextView) -> UndoManager? {
         return self.noteUndoManager
     }
 
-    /// A checkbox's link ticks it; every other link opens through the owner.
+    /// A checkbox's link ticks it and brings the caret to its item: AppKit leaves the caret alone when a link is clicked, so it would stay
+    /// where it was, in a note just opened at the top. Every other link opens through the owner.
     internal func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
         let destination = NoteStyler.destination(of: link)
         if destination == NoteStyler.checkboxLink, let storage = textView.textStorage {
+            var box = NSRange()
+            storage.attribute(.link, at: charIndex, longestEffectiveRange: &box, in: NSRange(location: 0, length: storage.length))
+            // After the space behind the checkbox; an item always has one there, or its line ends.
+            let hasSpace = box.upperBound < storage.length && storage.mutableString.character(at: box.upperBound) == 0x20
+            textView.setSelectedRange(NSRange(location: box.upperBound + (hasSpace == true ? 1 : 0), length: 0))
             self.toggleCheckbox(at: self.bodyStart + SourceMap.utf8Length(of: storage.mutableString, in: NSRange(location: 0, length: charIndex)))
         }
         else {

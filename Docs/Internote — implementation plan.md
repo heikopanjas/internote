@@ -173,7 +173,7 @@ Source folders:
 | `Model/` | `NoteRecord`, `NoteFileName`, `NoteTemplate`, `Context`, `Tag` |
 | `Interface/Main/` | main window: split view controller, sidebar, note list, search field |
 | `Interface/Capture/` | capture panel and its controller |
-| `Interface/Settings/` | General and Typography panes, adapted from Interdict |
+| `Interface/Settings/` | General, Typography, Source, and About panes, adapted from Interdict |
 | `Editor/` | TextKit 2 editor view, presentation-to-attributes layout, input bridge to Intertext commands |
 | `Text/` | typography, adapted from Interdict (see “Typography”) |
 | `Services/` | `Preferences`, shortcut registration |
@@ -292,7 +292,8 @@ Changed on 2026-12-20: the first version rendered the presentation and routed in
 
 - [x] An `NSTextView` subclass on TextKit 2 holds the note’s source from the body on; the header (property drawer and `#+` lines at the top) stays hidden
 - [x] AppKit does all editing; every change of characters goes to Intertext as the same source replacement, and the returned `DocumentChange`s feed `DocumentAnalyzer.update(_:to:through:)`, which restyles only the replaced blocks
-- [x] Styling comes from the `PresentationSnapshot` and “Typography”: blocks and runs get their styles, markup stays visible but dimmed
+- [x] Styling comes from the `PresentationSnapshot` and “Typography”: blocks and runs get their styles; emphasis markers, heading stars, and link brackets with their target are hidden, at the caret too, and only the source view shows them (changed 2026-12-27)
+- [x] Bullets and checkboxes are drawn in the style chosen in Settings › Typography; the file keeps its characters (added 2026-12-27)
 - [x] Undo and redo are the text view’s, with one undo manager per open note
 - [x] Checkboxes: the `[ ]` text is a link; a click calls `toggleCheckbox`; checked items use `secondaryLabelColor`
 - [x] Headings: a `TODO` keyword in the accent color, `DONE` in `secondaryLabelColor`; tags stay as dimmed source text
@@ -314,6 +315,8 @@ Copied into `Text/` from `Interdict/Text/`:
 - `TypographySettingsViewController` becomes the Typography settings pane, without the translation weight row, with a sample note as its preview; a change rebuilds the theme and reanalyzes open notes
 - The typography keys of Interdict’s `Preferences`
 
+Internote adds choices of its own (2026-12-27): the length of lines, about 75, 90, or 110 characters, a custom number, or as wide as the window; the bullet of lists (•, ◦, ▪, ‣, –, one by level, or as typed) and the look of checkboxes (seal, bubble, circle, square, diamond, app icon, or as typed), with three sizes. The reading font, the text size, and the three spacings also take a custom value: a font and size from the system’s Fonts window, and the spacings from a sheet with a group each for lines, paragraphs, and characters. With a custom font, ordinary text has the weight and slant of the chosen face, and headings and bold text a heavier weight than the table’s semibold where needed. `p` also grows with `s`, so the space between paragraphs follows the text size.
+
 ### Theme rules
 
 `NotesTheme.make(from: TypographySettings) -> Theme` builds these rules. `s` is `TextSize.scale`, `p` is `ParagraphSpacingLevel.factor`; all lengths are points. The sizes reuse Interdict’s: 20 for input, 17 for translations, 15 for explanations.
@@ -322,15 +325,18 @@ Copied into `Text/` from `Interdict/Text/`:
 | --- | --- | --- |
 | `.document` | reading font family, 15s, regular, line height `.multiple(LineSpacing.lineHeightMultiple)`, tracking `CharacterSpacing.em × 15s`, chosen figures, chosen ligatures | — |
 | `.paragraph` | — | after 6p, chosen alignment, chosen hyphenation |
-| `.heading(level: 1)` | 20s, semibold | before 20p, after 6p |
-| `.heading(level: 2)` | 17s, semibold | before 16p, after 4p |
-| `.heading(level: 3)` to `6` | 15s, semibold | before 12p, after 4p |
+| `.heading(level: 1)` | 20s, semibold | before 1.75 lines, after 0.3 |
+| `.heading(level: 2)` | 17s, semibold | before 1.5 lines, after 0.2 |
+| `.heading(level: 3)`, `4` | 15s, semibold; level 4 italic | before 1.25 lines, after 0.2 |
+| `.heading(level: 5)`, `6` | 13s, semibold; level 6 italic | before 1.25 lines, after 0.2 |
 | `.list(depth: n)` | — | indent 24 × n, after 4p |
 | `.strong` | semibold | — |
 | `.codeBlock` | `System Mono`, 13s, line height 1.2, tracking 0, lining figures, no ligatures | before 6p, after 6p, natural alignment, no hyphenation |
 | `.inlineCode` | `System Mono`, 13s, tracking 0, no ligatures | — |
 | `.orgTodoKeyword("TODO")`, `("DONE")` | `System`, 11s, semibold, tracking 0.6 | — |
 | `.orgPropertyDrawer` | `System Mono`, 11s | after 6p |
+
+The space around headings is counted in lines of ordinary text and follows the paragraph spacing between 0.7 and 1.3 times (since 2026-12-27). Above a heading it includes blank lines, half of it is enough after another heading, and there is none at the top of a note.
 
 The reading font maps to a Intertext family name: New York → `System Serif`, SF Pro → `System`, every other choice → its `familyName`.
 

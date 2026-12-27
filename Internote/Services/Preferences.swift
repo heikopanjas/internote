@@ -13,8 +13,18 @@ internal final class Preferences {
         case paragraphSpacing
         case characterSpacing
         case textAlignment
+        case lineLength
         case hyphenation
         case ligatures
+        case bulletStyle
+        case checkboxStyle
+        case checkboxSize
+        case customFont
+        case customTextSize
+        case customLineSpacing
+        case customParagraphSpacing
+        case customCharacterSpacing
+        case customLineLength
         case openNotes
         case activeNote
         case mainWindowFrame
@@ -24,6 +34,8 @@ internal final class Preferences {
         case sourceParagraphSpacing
         case sourceCharacterSpacing
         case captureHints
+        case aiModel
+        case aiEffort
     }
 
     private let store: any KeyValueStoring
@@ -54,8 +66,18 @@ internal final class Preferences {
             settings.paragraphSpacing = self.value(for: .paragraphSpacing, fallback: standard.paragraphSpacing)
             settings.characterSpacing = self.value(for: .characterSpacing, fallback: standard.characterSpacing)
             settings.alignment = self.value(for: .textAlignment, fallback: standard.alignment)
+            settings.lineLength = self.value(for: .lineLength, fallback: standard.lineLength)
             settings.hyphenation = (self.store.object(forKey: Key.hyphenation.rawValue) as? Bool) ?? standard.hyphenation
             settings.ligatures = (self.store.object(forKey: Key.ligatures.rawValue) as? Bool) ?? standard.ligatures
+            settings.bullets = self.value(for: .bulletStyle, fallback: standard.bullets)
+            settings.checkboxes = self.value(for: .checkboxStyle, fallback: standard.checkboxes)
+            settings.checkboxSize = self.value(for: .checkboxSize, fallback: standard.checkboxSize)
+            settings.customFont = (self.store.object(forKey: Key.customFont.rawValue) as? String).flatMap(CustomFont.init(name:))
+            settings.customTextSize = self.number(for: .customTextSize, in: TypographySettings.textSizes)
+            settings.customLineSpacing = (self.store.object(forKey: Key.customLineSpacing.rawValue) as? [Double]).flatMap(CustomLineSpacing.init(numbers:))
+            settings.customParagraphSpacing = (self.store.object(forKey: Key.customParagraphSpacing.rawValue) as? [Double]).flatMap(CustomParagraphSpacing.init(numbers:))
+            settings.customCharacterSpacing = self.number(for: .customCharacterSpacing, in: TypographySettings.characterSpacings)
+            settings.customLineLength = (self.store.object(forKey: Key.customLineLength.rawValue) as? Int).flatMap { TypographySettings.lineLengths.contains($0) ? $0 : nil }
             return settings
         }
         set {
@@ -66,9 +88,24 @@ internal final class Preferences {
             self.store.set(newValue.paragraphSpacing.rawValue, forKey: Key.paragraphSpacing.rawValue)
             self.store.set(newValue.characterSpacing.rawValue, forKey: Key.characterSpacing.rawValue)
             self.store.set(newValue.alignment.rawValue, forKey: Key.textAlignment.rawValue)
+            self.store.set(newValue.lineLength.rawValue, forKey: Key.lineLength.rawValue)
             self.store.set(newValue.hyphenation, forKey: Key.hyphenation.rawValue)
             self.store.set(newValue.ligatures, forKey: Key.ligatures.rawValue)
+            self.store.set(newValue.bullets.rawValue, forKey: Key.bulletStyle.rawValue)
+            self.store.set(newValue.checkboxes.rawValue, forKey: Key.checkboxStyle.rawValue)
+            self.store.set(newValue.checkboxSize.rawValue, forKey: Key.checkboxSize.rawValue)
+            self.store.set(newValue.customFont?.name, forKey: Key.customFont.rawValue)
+            self.store.set(newValue.customTextSize, forKey: Key.customTextSize.rawValue)
+            self.store.set(newValue.customLineSpacing?.numbers, forKey: Key.customLineSpacing.rawValue)
+            self.store.set(newValue.customParagraphSpacing?.numbers, forKey: Key.customParagraphSpacing.rawValue)
+            self.store.set(newValue.customCharacterSpacing, forKey: Key.customCharacterSpacing.rawValue)
+            self.store.set(newValue.customLineLength, forKey: Key.customLineLength.rawValue)
         }
+    }
+
+    /// A stored number, or nil for none and for one outside the range.
+    private func number(for key: Key, in range: ClosedRange<Double>) -> Double? {
+        return (self.store.object(forKey: key.rawValue) as? Double).flatMap { range.contains($0) == true ? $0 : nil }
     }
 
     private func value<Value: RawRepresentable>(for key: Key, fallback: Value) -> Value where Value.RawValue == String {
@@ -104,6 +141,18 @@ internal final class Preferences {
         }
         set {
             self.store.set(newValue.rawValue, forKey: Key.captureHints.rawValue)
+        }
+    }
+
+    /// The model that answers AI queries.
+    internal var modelChoice: ModelChoice {
+        get {
+            let effort = (self.store.object(forKey: Key.aiEffort.rawValue) as? String).flatMap(ReasoningEffort.init(rawValue:))
+            return (self.store.object(forKey: Key.aiModel.rawValue) as? String).flatMap { ModelChoice(stored: $0, effort: effort) } ?? .standard
+        }
+        set {
+            self.store.set(newValue.stored, forKey: Key.aiModel.rawValue)
+            self.store.set(newValue.effort?.rawValue, forKey: Key.aiEffort.rawValue)
         }
     }
 

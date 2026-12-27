@@ -1,12 +1,12 @@
 import AppKit
 
-/// Builds the standard AppKit menus: Internote, File, Edit, View, and Window.
+/// Builds the AppKit menus: Internote, File, Edit, Format, View, and Window.
 @MainActor
 internal enum MainMenu {
     internal static func install(in host: any MainMenuHosting, actions: any AppMenuActions) -> Void {
         let windowMenu = Self.windowMenu(actions: actions)
         let mainMenu = NSMenu()
-        for menu in [Self.appMenu(actions: actions), Self.fileMenu(actions: actions), Self.editMenu(actions: actions), Self.viewMenu(), windowMenu] {
+        for menu in [Self.appMenu(actions: actions), Self.fileMenu(actions: actions), Self.editMenu(actions: actions), Self.formatMenu(), Self.viewMenu(), windowMenu] {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
             item.submenu = menu
             mainMenu.addItem(item)
@@ -17,8 +17,7 @@ internal enum MainMenu {
 
     private static func appMenu(actions: any AppMenuActions) -> NSMenu {
         let menu = NSMenu(title: String(localized: "Internote"))
-        menu.addItem(
-            Self.item(String(localized: "About Internote"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), key: ""))
+        menu.addItem(Self.item(String(localized: "About Internote"), action: #selector(AppMenuActions.showAbout(_:)), key: "", target: actions))
         menu.addItem(Self.item(String(localized: "Check for Updates…"), action: #selector(AppMenuActions.checkForUpdates(_:)), key: "", target: actions))
         menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Settings…"), action: #selector(AppMenuActions.showSettings(_:)), key: ",", target: actions))
@@ -61,12 +60,41 @@ internal enum MainMenu {
         menu.addItem(Self.item(String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), key: "a"))
         menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Find…"), action: #selector(AppMenuActions.find(_:)), key: "f", target: actions))
+        menu.addItem(Self.item(String(localized: "Structured Query…"), action: #selector(AppMenuActions.queryNotes(_:)), key: "f", modifiers: [.command, .shift], target: actions))
+        menu.addItem(Self.item(String(localized: "AI Query…"), action: #selector(AppMenuActions.queryAI(_:)), key: "i", modifiers: [.command, .shift], target: actions))
         return menu
+    }
+
+    /// Its items go to the text view with the focus, which checks those its selection has.
+    private static func formatMenu() -> NSMenu {
+        let menu = NSMenu(title: String(localized: "Format"))
+        for format in TextFormat.allCases {
+            let shortcut = Self.shortcut(of: format)
+            let item = Self.item(format.displayName, action: #selector(MarkupTextView.toggleFormat(_:)), key: shortcut.key, modifiers: shortcut.modifiers)
+            item.representedObject = format
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    private static func shortcut(of format: TextFormat) -> (key: String, modifiers: NSEvent.ModifierFlags) {
+        switch format {
+            case .bold:
+                return ("b", [.command])
+            case .italic:
+                return ("i", [.command])
+            case .underline:
+                return ("u", [.command])
+            case .strikethrough:
+                return ("x", [.command, .shift])
+            case .code:
+                return ("c", [.command, .shift])
+        }
     }
 
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu(title: String(localized: "View"))
-        menu.addItem(Self.item(String(localized: "Show Sidebar"), action: #selector(MainWindowController.showOrHideSidebar(_:)), key: "b"))
+        menu.addItem(Self.item(String(localized: "Show Sidebar"), action: #selector(MainWindowController.showOrHideSidebar(_:)), key: "b", modifiers: [.command, .shift]))
         menu.addItem(Self.item(String(localized: "Show Source"), action: #selector(MainWindowController.toggleSource(_:)), key: "."))
         return menu
     }

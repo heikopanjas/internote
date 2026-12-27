@@ -8,10 +8,18 @@ internal final class NoteHeaderView: NSView {
 
     internal let titleView: NoteTitleView
     internal let mentionBar: MentionBarView
+    /// The space at both sides, which follows the text's.
+    internal var inset: CGFloat {
+        didSet {
+            self.titleView.inset = self.inset
+            self.mentionBar.inset = self.inset
+        }
+    }
     private let stack = NSStackView()
 
     /// `inset` is the space at both sides, so the title and the names start where the text, `body`, does.
     internal init(inset: CGFloat, body: NSTextView) {
+        self.inset = inset
         self.titleView = NoteTitleView(inset: inset, body: body)
         self.mentionBar = MentionBarView(inset: inset)
         super.init(frame: .zero)
