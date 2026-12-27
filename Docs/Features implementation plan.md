@@ -9,7 +9,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | **A** | **Reading** | | |
 | 1 | Line length | §7.1 | Done, 0.17.0 |
 | 2 | Hanging indents and clear list levels | §7.1 | Done, 0.18.0 |
-| 3 | Heading spacing | §7.1 | Open |
+| 3 | Heading spacing | §7.1 | Done, 0.19.0 |
 | **B** | **Formatting and shortcuts** | | |
 | 4 | ⇧⌘B for the sidebar | §3 | Open |
 | 5 | Bold, italic, and more from the keyboard | §2 | Open |
@@ -88,11 +88,12 @@ A wrapped line starts under the bullet, and nested lists move in by only two nar
 
 ### Step 3: Heading spacing
 
-- [ ] First check what is there: whether TextKit adds the space above a heading at the top of a note, and what a blank line plus the heading's margin adds up to
-- [ ] One rhythm: spaces as multiples of the line height in use, larger above a heading than below it
-- [ ] A blank line before a heading counts toward its space instead of adding to it
-- [ ] No extra space above the first line of a note
-- [ ] Update the theme table in `Internote — implementation plan.md`
+- [x] First check what is there: TextKit adds no space at the top of a note, and a blank line plus the heading's margin made 49 points instead of 26
+- [x] A heading right after another one stays closer, at half the space
+- [x] One rhythm: spaces as multiples of the line height in use, larger above a heading than below it
+- [x] A blank line before a heading counts toward its space instead of adding to it
+- [x] No extra space above the first line of a note
+- [x] Update the theme table in `Internote — implementation plan.md`
 
 **Done when** notes with and without blank lines around headings look alike, and the space above a heading is visibly larger than below at every text size and paragraph spacing.
 

@@ -29,7 +29,8 @@ struct NotesThemeTests {
         #expect(abs(styled.textStyle.tracking - 0.05 * 15 * 1.15) < 0.0001)
         #expect(styled.blocks[0].blockStyle == BlockStyle(marginAfter: 9 * 1.15, alignment: .justified, hyphenation: true))
         #expect(abs(styled.blocks[1].textStyle.fontSize - 20 * 1.15) < 0.0001)
-        #expect(styled.blocks[1].blockStyle.marginBefore == 30 * 1.15)
+        // 1.75 lines, and more with relaxed paragraphs.
+        #expect(abs(styled.blocks[1].blockStyle.marginBefore - 1.75 * 15 * 1.15 * 1.2 * 1.3 * 1.3) < 0.0001)
         #expect(styled.blocks[2].textStyle.fontFamily == "System Mono")
         #expect(styled.blocks[2].textStyle.ligatures == false)
         #expect(styled.blocks[3].blockStyle.indent == 24)

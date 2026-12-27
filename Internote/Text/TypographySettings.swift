@@ -320,7 +320,19 @@ internal struct TypographySettings: Equatable, Sendable {
         return self.customLineLength ?? self.lineLength.characters
     }
 
-    /// The space around paragraphs and headings, as a factor of the standard one at the medium size.
+    /// The height of a line of ordinary text in points, with the usual proportions of a font.
+    internal var lineHeight: Double {
+        let lines = self.lines
+        let least = max(lines.multiple * 1.2, lines.minimum)
+        return (min(least, lines.maximum == 0 ? least : max(lines.maximum, lines.minimum)) + lines.between) * self.pointSize
+    }
+
+    /// The space around headings, as a factor of the standard one. It follows the paragraph spacing, but not all the way.
+    internal var headingSpacingFactor: Double {
+        return min(max(self.paragraphs.after * Self.baseSize / Self.baseParagraphSpacing, 0.7), 1.3)
+    }
+
+    /// The space around paragraphs, as a factor of the standard one at the medium size.
     internal var paragraphSpacingFactor: Double {
         return self.paragraphs.after * self.pointSize / Self.baseParagraphSpacing
     }

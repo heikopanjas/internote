@@ -325,16 +325,18 @@ Internote adds choices of its own (2026-12-27): the length of lines, about 75, 9
 | --- | --- | --- |
 | `.document` | reading font family, 15s, regular, line height `.multiple(LineSpacing.lineHeightMultiple)`, tracking `CharacterSpacing.em × 15s`, chosen figures, chosen ligatures | — |
 | `.paragraph` | — | after 6p, chosen alignment, chosen hyphenation |
-| `.heading(level: 1)` | 20s, semibold | before 20p, after 6p |
-| `.heading(level: 2)` | 17s, semibold | before 16p, after 4p |
-| `.heading(level: 3)`, `4` | 15s, semibold; level 4 italic | before 12p, after 4p |
-| `.heading(level: 5)`, `6` | 13s, semibold; level 6 italic | before 12p, after 4p |
+| `.heading(level: 1)` | 20s, semibold | before 1.75 lines, after 0.3 |
+| `.heading(level: 2)` | 17s, semibold | before 1.5 lines, after 0.2 |
+| `.heading(level: 3)`, `4` | 15s, semibold; level 4 italic | before 1.25 lines, after 0.2 |
+| `.heading(level: 5)`, `6` | 13s, semibold; level 6 italic | before 1.25 lines, after 0.2 |
 | `.list(depth: n)` | — | indent 24 × n, after 4p |
 | `.strong` | semibold | — |
 | `.codeBlock` | `System Mono`, 13s, line height 1.2, tracking 0, lining figures, no ligatures | before 6p, after 6p, natural alignment, no hyphenation |
 | `.inlineCode` | `System Mono`, 13s, tracking 0, no ligatures | — |
 | `.orgTodoKeyword("TODO")`, `("DONE")` | `System`, 11s, semibold, tracking 0.6 | — |
 | `.orgPropertyDrawer` | `System Mono`, 11s | after 6p |
+
+The space around headings is counted in lines of ordinary text and follows the paragraph spacing between 0.7 and 1.3 times (since 2026-12-27). Above a heading it includes blank lines, half of it is enough after another heading, and there is none at the top of a note.
 
 The reading font maps to a Intertext family name: New York → `System Serif`, SF Pro → `System`, every other choice → its `familyName`.
 

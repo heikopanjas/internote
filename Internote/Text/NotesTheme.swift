@@ -6,11 +6,18 @@ internal enum NotesTheme {
     /// Lists nest this deep with their own indent; deeper lists keep the last one.
     internal static let maximumListDepth = 8
 
+    /// The space above and below headings, in lines of ordinary text, by level; the last is for all others. Above it includes blank lines.
+    private static let headingSpaces: [(above: Double, below: Double)] = [(1.75, 0.3), (1.5, 0.2), (1.25, 0.2)]
+
     internal static func make(from settings: TypographySettings) -> Theme {
         let s = settings.scale
         let p = settings.paragraphSpacingFactor
         let weight = settings.customFont?.weight ?? .regular
         let strong = Self.strongWeight(beside: weight)
+        let headings = Self.headingSpaces.map { space in
+            let line = settings.lineHeight * settings.headingSpacingFactor
+            return BlockStyleOverrides(marginBefore: space.above * line, marginAfter: space.below * line)
+        }
         var rules = [
             StyleRule(
                 selector: .document,
@@ -25,17 +32,17 @@ internal enum NotesTheme {
                     hyphenation: settings.hyphenation)),
             StyleRule(
                 selector: .heading(level: 1), textStyle: TextStyleOverrides(fontSize: 20 * s, fontWeight: strong),
-                blockStyle: BlockStyleOverrides(marginBefore: 20 * p, marginAfter: 6 * p)),
+                blockStyle: headings[0]),
             StyleRule(
                 selector: .heading(level: 2), textStyle: TextStyleOverrides(fontSize: 17 * s, fontWeight: strong),
-                blockStyle: BlockStyleOverrides(marginBefore: 16 * p, marginAfter: 4 * p))
+                blockStyle: headings[1])
         ]
         // The stars are hidden, so each level looks different.
         for (level, size, italic) in [(3, 15.0, false), (4, 15.0, true), (5, 13.0, false), (6, 13.0, true)] {
             rules.append(
                 StyleRule(
                     selector: .heading(level: level), textStyle: TextStyleOverrides(fontSize: size * s, fontWeight: strong, italic: italic),
-                    blockStyle: BlockStyleOverrides(marginBefore: 12 * p, marginAfter: 4 * p)))
+                    blockStyle: headings[2]))
         }
         for depth in 1 ... Self.maximumListDepth {
             rules.append(StyleRule(selector: .list(depth: depth), blockStyle: BlockStyleOverrides(marginAfter: 4 * p, indent: 24 * Double(depth))))

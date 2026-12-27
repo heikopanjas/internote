@@ -48,7 +48,8 @@ struct NoteStylerTests {
         #expect(second.paragraphSpacing == 6)
         #expect(second.paragraphSpacingBefore == 0)
         let heading = try #require(try self.attribute(.paragraphStyle, of: "* Titel", in: text) as? NSParagraphStyle)
-        #expect(heading.paragraphSpacingBefore == 20)
+        // Nothing is above it.
+        #expect(heading.paragraphSpacingBefore == 0)
     }
 
     @Test func lineHeightsGrowWithTheText() throws {

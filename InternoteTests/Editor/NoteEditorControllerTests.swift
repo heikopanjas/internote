@@ -389,6 +389,26 @@ struct NoteEditorControllerTests {
         #expect(self.editor.textView.columnWidth == column)
     }
 
+    @Test func blankLinesBesideAHeadingChangeItsSpaceAsTheyAreTyped() async throws {
+        try await self.open(Self.header + "Text\n* Kopf\nMehr\n")
+        func space() throws -> [CGFloat] {
+            let location = (self.shown as NSString).range(of: "* Kopf").location
+            let style = try #require(self.editor.textView.textStorage?.attribute(.paragraphStyle, at: location, effectiveRange: nil) as? NSParagraphStyle)
+            return [style.paragraphSpacingBefore, style.paragraphSpacing]
+        }
+        let before = try space()
+        try self.caret(after: "Text")
+        self.newline()
+        #expect(try space()[0] < before[0] - 20)
+        self.editor.textView.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        #expect(try space() == before)
+        try self.caret(after: "Kopf")
+        self.newline()
+        #expect(try space()[1] == 0)
+        self.editor.noteUndoManager.undo()
+        #expect(try space() == before)
+    }
+
     @Test func typographyChangesRestyleTheNote() async throws {
         try await self.open("Text\n")
         var settings = TypographySettings()

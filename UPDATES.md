@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.19.0, space around headings 18:33)
+
+- the space around headings is counted in lines of text, so it grows with the size and the line spacing: 1.75, 1.5, or 1.25 lines above by level, and much less below, so a heading clearly belongs to the text after it
+- blank lines above a heading are part of its space; before, they came on top of it, 49 instead of 26 points, and notes with and without them looked different
+- a subheading right below a heading stays close to it, at half the space
+- third step of the features implementation plan, which completes its first part
+- version bump: 0.18.0 to 0.19.0 (minor - new feature)
+
 ### 2026-12-27 (v0.18.0, hanging indents in lists 18:15)
 
 - wrapped lines of a list item start below its text instead of below its bullet, and so do lines the file breaks and later paragraphs of the item; lists were hard to scan before

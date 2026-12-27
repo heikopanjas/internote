@@ -20,12 +20,14 @@ internal struct NoteStyler {
     /// The attributes the styler owns; it removes them before styling, so others, such as marked text's underline, stay.
     internal static let keys: [NSAttributedString.Key] = [
         .font, .foregroundColor, .paragraphStyle, .kern, .ligature, .link, .toolTip, .obliqueness, .underlineStyle, .strikethroughStyle,
-        NotesTypography.languageAttribute, NoteStyler.hiddenMarkerAttribute, NoteStyler.listMarkerAttribute
+        NotesTypography.languageAttribute, NoteStyler.hiddenMarkerAttribute, NoteStyler.listMarkerAttribute, NoteStyler.headingSpaceAttribute
     ]
     /// Marks hidden markup; its value is a `HiddenMarkup`.
     internal static let hiddenMarkerAttribute = NSAttributedString.Key("internote.hiddenMarker")
     /// Marks the character a drawn bullet or checkbox stands in for; its value is a `ListMarker`.
     internal static let listMarkerAttribute = NSAttributedString.Key("internote.listMarker")
+    /// Marks the line of a heading; its value is a `HeadingSpace`.
+    internal static let headingSpaceAttribute = NSAttributedString.Key("internote.headingSpace")
     /// The characters that mark inline emphasis, code, and verbatim text in org.
     internal static let markerCharacters: Set<unichar> = Set("/*_+=~".utf16)
     /// A font too small to see, for hidden markers.
@@ -41,6 +43,8 @@ internal struct NoteStyler {
     /// How far each level of a list moves in, as a fraction of the text size.
     private static let levelIndent = 1.6
     private let indents = ListIndents()
+    /// The height of a blank line.
+    private let lineHeight: CGFloat
     /// The width of the column of text; nil for the full width.
     internal let columnWidth: CGFloat?
     /// The note's `#+LANGUAGE:`, for hyphenation.
@@ -54,6 +58,9 @@ internal struct NoteStyler {
         self.checkboxSize = settings.checkboxSize
         self.lines = settings.lines
         let font = typography.font(TextStyle(fontFamily: settings.fontFamily, fontSize: settings.pointSize, fontWeight: settings.customFont?.weight ?? .regular))
+        let least = max((font.ascender - font.descender + font.leading) * settings.lines.multiple, settings.lines.minimum * settings.pointSize)
+        let most = settings.lines.maximum == 0 ? least : max(settings.lines.maximum, settings.lines.minimum) * settings.pointSize
+        self.lineHeight = min(least, most) + settings.lines.between * settings.pointSize
         self.columnWidth = settings.charactersPerLine.map {
             LineLength.width(characters: $0, font: font, characterSpacing: settings.characterSpacingFraction * settings.pointSize)
         }
@@ -104,6 +111,7 @@ internal struct NoteStyler {
                 self.style(block, source: source, in: text, map: map)
             }
         }
+        self.spaceHeadings(around: region, in: text)
         text.endEditing()
     }
 
@@ -432,6 +440,83 @@ internal struct NoteStyler {
             text.addAttribute(.paragraphStyle, value: style, range: line)
             location = line.upperBound
         }
+        if case .heading = block.kind {
+            let space = HeadingSpace(above: CGFloat(block.blockStyle.marginBefore), below: CGFloat(block.blockStyle.marginAfter))
+            text.addAttribute(Self.headingSpaceAttribute, value: space, range: lines)
+        }
+    }
+
+    /// Gives the headings in a region and right beside it their space, which depends on the blank lines around them: those may have changed
+    /// while the heading didn't.
+    private func spaceHeadings(around region: NSRange, in text: NSMutableAttributedString) {
+        let string = text.mutableString
+        let start = Self.lines(before: region.location, in: string).text?.location ?? 0
+        let end = Self.lines(after: region.upperBound, in: string).text?.upperBound ?? string.length
+        text.enumerateAttribute(Self.headingSpaceAttribute, in: NSRange(location: start, length: end - start)) { value, range, _ in
+            guard let space = value as? HeadingSpace else {
+                return
+            }
+            // Headings of the same level right below each other are one range.
+            var location = range.location
+            while location < range.upperBound {
+                let line = string.paragraphRange(for: NSRange(location: location, length: 0))
+                self.space(line, space, in: text)
+                location = line.upperBound
+            }
+        }
+    }
+
+    private func space(_ heading: NSRange, _ space: HeadingSpace, in text: NSMutableAttributedString) {
+        let string = text.mutableString
+        let above = Self.lines(before: heading.location, in: string)
+        let isBlankLineBelow = Self.lines(after: heading.upperBound, in: string).blank > 0
+        let style = NSMutableParagraphStyle()
+        if let current = text.attribute(.paragraphStyle, at: heading.location, effectiveRange: nil) as? NSParagraphStyle {
+            style.setParagraphStyle(current)
+        }
+        style.paragraphSpacing = space.below(isBlankLineBelow: isBlankLineBelow)
+        // Nothing above the first line of a note.
+        style.paragraphSpacingBefore = 0
+        if let before = above.text, let paragraph = text.attribute(.paragraphStyle, at: before.location, effectiveRange: nil) as? NSParagraphStyle {
+            style.paragraphSpacingBefore = space.above(
+                blankLines: above.blank, lineHeight: self.lineHeight, spaceBefore: paragraph.paragraphSpacing, isBlankLineBelow: isBlankLineBelow,
+                isAfterHeading: text.attribute(Self.headingSpaceAttribute, at: before.location, effectiveRange: nil) != nil)
+        }
+        text.addAttribute(.paragraphStyle, value: style, range: heading)
+    }
+
+    /// The blank lines right before a line's start, and the line with text before them.
+    private static func lines(before location: Int, in string: NSString) -> (blank: Int, text: NSRange?) {
+        var blank = 0
+        var location = location
+        while location > 0 {
+            let line = string.paragraphRange(for: NSRange(location: location - 1, length: 0))
+            guard Self.isBlank(line, in: string) == true else {
+                return (blank, line)
+            }
+            blank += 1
+            location = line.location
+        }
+        return (blank, nil)
+    }
+
+    /// The blank lines right after a line's end, and the line with text after them.
+    private static func lines(after location: Int, in string: NSString) -> (blank: Int, text: NSRange?) {
+        var blank = 0
+        var location = location
+        while location < string.length {
+            let line = string.paragraphRange(for: NSRange(location: location, length: 0))
+            guard Self.isBlank(line, in: string) == true else {
+                return (blank, line)
+            }
+            blank += 1
+            location = line.upperBound
+        }
+        return (blank, nil)
+    }
+
+    private static func isBlank(_ line: NSRange, in string: NSString) -> Bool {
+        return string.rangeOfCharacter(from: CharacterSet.whitespacesAndNewlines.inverted, options: [], range: line).location == NSNotFound
     }
 
     /// The checkbox of a list item block, or nil.
