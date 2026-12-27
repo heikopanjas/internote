@@ -253,6 +253,7 @@ internal struct TypographySettings: Equatable, Sendable {
     internal var paragraphSpacing = ParagraphSpacingLevel.normal
     internal var characterSpacing = CharacterSpacing.normal
     internal var alignment = ReadingAlignment.left
+    internal var lineLength = LineLength.normal
     /// Hyphenation of paragraphs.
     internal var hyphenation = true
     /// Standard ligatures, such as fi and fl, in reading text.
@@ -268,7 +269,11 @@ internal struct TypographySettings: Equatable, Sendable {
     /// A fraction of the text size.
     internal var customCharacterSpacing: Double?
 
+    /// The characters of a full line.
+    internal var customLineLength: Int?
+
     internal static let textSizes = 8.0 ... 72.0
+    internal static let lineLengths = 40 ... 160
     internal static let characterSpacings = -0.1 ... 0.3
     /// The medium text size, in points.
     private static let baseSize = 15.0
@@ -308,6 +313,11 @@ internal struct TypographySettings: Equatable, Sendable {
         set {
             self.customParagraphSpacing = newValue
         }
+    }
+
+    /// The characters of a full line in use; nil for as many as fit.
+    internal var charactersPerLine: Int? {
+        return self.customLineLength ?? self.lineLength.characters
     }
 
     /// The space around paragraphs and headings, as a factor of the standard one at the medium size.

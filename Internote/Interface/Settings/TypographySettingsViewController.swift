@@ -16,6 +16,7 @@ extension LineSpacing: TypographyChoice {}
 extension ParagraphSpacingLevel: TypographyChoice {}
 extension CharacterSpacing: TypographyChoice {}
 extension ReadingAlignment: TypographyChoice {}
+extension LineLength: TypographyChoice {}
 extension BulletStyle: TypographyChoice {}
 extension CheckboxStyle: TypographyChoice {}
 extension CheckboxSize: TypographyChoice {}
@@ -25,6 +26,9 @@ extension CheckboxSize: TypographyChoice {}
 @MainActor
 internal final class TypographySettingsViewController: NSViewController, SettingsPane {
     internal static let popUpWidth: CGFloat = 170
+    /// Room for the slider below a menu, with its value beside it.
+    private static let controlWidth: CGFloat = 200
+    private static let sliderWidth: CGFloat = 104
     /// The note the preview shows: a heading with its counter and tag, a paragraph with figures and an italic word, a checklist, and
     /// a list with a nested one under a smaller heading.
     internal static let sampleNote = """
@@ -50,6 +54,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
     internal let paragraphSpacingPopUp = NSPopUpButton()
     internal let characterSpacingPopUp = NSPopUpButton()
     internal let alignmentPopUp = NSPopUpButton()
+    internal let lineLengthPopUp = NSPopUpButton()
     internal let bulletsPopUp = NSPopUpButton()
     internal let checkboxesPopUp = NSPopUpButton()
     internal let checkboxSizePopUp = NSPopUpButton()
@@ -57,12 +62,16 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         checkboxWithTitle: String(localized: "Hyphenation"), target: nil, action: nil)
     internal let ligaturesCheckbox = NSButton(checkboxWithTitle: String(localized: "Ligatures"), target: nil, action: nil)
     internal let restoreDefaultsButton = NSButton(title: String(localized: "Restore Defaults"), target: nil, action: nil)
+    internal let lineLengthSlider = NSSlider()
+    internal let lineLengthLabel = NSTextField(labelWithString: "")
     internal let previewView = MarkupTextView(frame: .zero)
     /// Called after a change, so open notes take the new typography.
     internal var onChange: () -> Void = {}
 
     private let preferences: Preferences
     private let fontChooser: any FontChoosing
+    private let lineLengthRow = NSStackView()
+    private var grid: NSGridView?
     internal init(preferences: Preferences, fontChooser: any FontChoosing) {
         self.preferences = preferences
         self.fontChooser = fontChooser
@@ -89,6 +98,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         Self.fill(self.paragraphSpacingPopUp, with: ParagraphSpacingLevel.self)
         Self.fill(self.characterSpacingPopUp, with: CharacterSpacing.self)
         Self.fill(self.alignmentPopUp, with: ReadingAlignment.self)
+        Self.fill(self.lineLengthPopUp, with: LineLength.self)
         Self.fill(self.bulletsPopUp, with: BulletStyle.self)
         Self.fill(self.checkboxesPopUp, with: CheckboxStyle.self)
         Self.fill(self.checkboxSizePopUp, with: CheckboxSize.self)
@@ -100,10 +110,22 @@ internal final class TypographySettingsViewController: NSViewController, Setting
             let sample = NotesFontProvider.shared.font(family: font.themeFamily, size: NSFont.systemFontSize)
             item.attributedTitle = NSAttributedString(string: font.displayName, attributes: [.font: sample])
         }
-        for popUp in [self.readingFontPopUp, self.textSizePopUp, self.lineSpacingPopUp, self.paragraphSpacingPopUp, self.characterSpacingPopUp] {
+        for popUp in [self.readingFontPopUp, self.textSizePopUp, self.lineSpacingPopUp, self.paragraphSpacingPopUp, self.characterSpacingPopUp, self.lineLengthPopUp] {
             popUp.menu?.addItem(.separator())
             popUp.addItem(withTitle: String(localized: "Custom…"))
         }
+        // Its value is set right here, without a window.
+        self.lineLengthPopUp.lastItem?.title = String(localized: "Custom")
+        self.lineLengthSlider.minValue = Double(TypographySettings.lineLengths.lowerBound)
+        self.lineLengthSlider.maxValue = Double(TypographySettings.lineLengths.upperBound)
+        self.lineLengthSlider.controlSize = .small
+        self.lineLengthSlider.target = self
+        self.lineLengthSlider.action = #selector(self.lineLengthChanged(_:))
+        self.lineLengthSlider.setAccessibilityLabel(String(localized: "Characters per Line"))
+        self.lineLengthSlider.widthAnchor.constraint(equalToConstant: Self.sliderWidth).isActive = true
+        self.lineLengthLabel.font = NSFont.monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        self.lineLengthLabel.textColor = .secondaryLabelColor
+        self.lineLengthRow.setViews([self.lineLengthSlider, self.lineLengthLabel], in: .leading)
         for popUp in self.popUps {
             popUp.target = self
             popUp.action = #selector(self.settingChanged(_:))
@@ -124,6 +146,8 @@ internal final class TypographySettingsViewController: NSViewController, Setting
             [SettingsLayout.label(String(localized: "Paragraph Spacing:")), self.paragraphSpacingPopUp],
             [SettingsLayout.label(String(localized: "Character Spacing:")), self.characterSpacingPopUp],
             [SettingsLayout.label(String(localized: "Alignment:")), self.alignmentPopUp],
+            [SettingsLayout.label(String(localized: "Line Length:")), self.lineLengthPopUp],
+            [NSGridCell.emptyContentView, self.lineLengthRow],
             [SettingsLayout.label(String(localized: "List Bullets:")), self.bulletsPopUp],
             [SettingsLayout.label(String(localized: "Checkboxes:")), self.checkboxesPopUp],
             [SettingsLayout.label(String(localized: "Checkbox Size:")), self.checkboxSizePopUp],
@@ -131,13 +155,14 @@ internal final class TypographySettingsViewController: NSViewController, Setting
             [NSGridCell.emptyContentView, self.ligaturesCheckbox],
             [NSGridCell.emptyContentView, self.restoreDefaultsButton]
         ])
-        grid.column(at: 1).width = Self.popUpWidth
+        grid.column(at: 1).width = Self.controlWidth
+        self.grid = grid
         // The labels keep their full width; the preview beside the grid has a fixed width instead.
         grid.setContentCompressionResistancePriority(.required, for: .horizontal)
         for row in 0 ..< grid.numberOfRows {
             grid.cell(atColumnIndex: 0, rowIndex: row).contentView?.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
-        for groupStart in [3, 6, 7, 10, 12] {
+        for groupStart in [3, 6, 9, 12, 14] {
             SettingsLayout.startGroup(at: groupStart, in: grid)
         }
 
@@ -149,7 +174,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         previewScroll.backgroundColor = .textBackgroundColor
         self.previewView.autoresizingMask = [.width]
         self.previewView.isEditable = false
-        self.previewView.textContainerInset = SettingsLayout.previewInset
+        self.previewView.margins = SettingsLayout.previewInset
         previewScroll.setAccessibilityLabel(String(localized: "Preview"))
         NSLayoutConstraint.activate([
             previewScroll.widthAnchor.constraint(equalToConstant: SettingsLayout.previewSize.width),
@@ -173,7 +198,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
     internal var popUps: [NSPopUpButton] {
         return [
             self.readingFontPopUp, self.textSizePopUp, self.figuresPopUp, self.lineSpacingPopUp,
-            self.paragraphSpacingPopUp, self.characterSpacingPopUp, self.alignmentPopUp,
+            self.paragraphSpacingPopUp, self.characterSpacingPopUp, self.alignmentPopUp, self.lineLengthPopUp,
             self.bulletsPopUp, self.checkboxesPopUp, self.checkboxSizePopUp
         ]
     }
@@ -190,7 +215,9 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         Self.select(settings.paragraphSpacing, in: self.paragraphSpacingPopUp)
         Self.select(settings.characterSpacing, in: self.characterSpacingPopUp)
         Self.select(settings.alignment, in: self.alignmentPopUp)
+        Self.select(settings.lineLength, in: self.lineLengthPopUp)
         self.showCustomValues(settings)
+        self.showLineLength(settings)
         Self.select(settings.bullets, in: self.bulletsPopUp)
         Self.select(settings.checkboxes, in: self.checkboxesPopUp)
         Self.select(settings.checkboxSize, in: self.checkboxSizePopUp)
@@ -228,10 +255,16 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         settings.paragraphSpacing = Self.choice(in: self.paragraphSpacingPopUp, saved: saved.paragraphSpacing)
         settings.characterSpacing = Self.choice(in: self.characterSpacingPopUp, saved: saved.characterSpacing)
         settings.alignment = Self.choice(in: self.alignmentPopUp, saved: saved.alignment)
+        settings.lineLength = Self.choice(in: self.lineLengthPopUp, saved: saved.lineLength)
         settings.bullets = Self.choice(in: self.bulletsPopUp, saved: saved.bullets)
         settings.checkboxes = Self.choice(in: self.checkboxesPopUp, saved: saved.checkboxes)
         settings.checkboxSize = Self.choice(in: self.checkboxSizePopUp, saved: saved.checkboxSize)
         // A menu that shows Custom, or nothing, keeps what is saved.
+        settings.customLineLength = Self.isPreset(self.lineLengthPopUp) == true ? nil : saved.customLineLength
+        if Self.isCustom(self.lineLengthPopUp) == true {
+            // The slider starts with the length in use, and at its end for the full width.
+            settings.customLineLength = saved.charactersPerLine ?? TypographySettings.lineLengths.upperBound
+        }
         settings.customFont = Self.isPreset(self.readingFontPopUp) == true ? nil : saved.customFont
         settings.customTextSize = Self.isPreset(self.textSizePopUp) == true ? nil : saved.customTextSize
         settings.customLineSpacing = Self.isPreset(self.lineSpacingPopUp) == true ? nil : saved.customLineSpacing
@@ -242,6 +275,12 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         if sender as? NSPopUpButton === self.readingFontPopUp {
             self.fontChooser.close()
         }
+        self.save(settings)
+    }
+
+    @objc internal func lineLengthChanged(_ sender: Any?) -> Void {
+        var settings = self.preferences.typographySettings
+        settings.customLineLength = self.lineLengthSlider.integerValue
         self.save(settings)
     }
 
@@ -296,6 +335,17 @@ internal final class TypographySettingsViewController: NSViewController, Setting
             settings.customParagraphSpacing.map { String(localized: "\((($0.before + $0.after) * settings.pointSize).formatted(number)) pt") },
             in: self.paragraphSpacingPopUp)
         Self.show(settings.customCharacterSpacing.map { String(localized: "\(($0 * 100).formatted(number)) %") }, in: self.characterSpacingPopUp)
+    }
+
+    /// The slider shows below the menu while the line length is a custom one.
+    private func showLineLength(_ settings: TypographySettings) -> Void {
+        let length = settings.customLineLength
+        if length != nil {
+            self.lineLengthPopUp.select(self.lineLengthPopUp.lastItem)
+        }
+        self.lineLengthSlider.integerValue = length ?? 0
+        self.lineLengthLabel.stringValue = String(localized: "\(length ?? 0) characters")
+        self.grid?.cell(for: self.lineLengthRow)?.row?.isHidden = length == nil
     }
 
     private static func show(_ value: String?, in popUp: NSPopUpButton, font: NSFont? = nil) -> Void {

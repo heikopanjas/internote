@@ -11,7 +11,13 @@ internal final class MentionBarView: NSView {
     internal private(set) var mentions: [ShownMention] = []
     internal private(set) var chips: [MentionChipView] = []
     /// The space at both sides, so the first chip starts where the text does.
-    private let inset: CGFloat
+    internal var inset: CGFloat {
+        didSet {
+            if self.inset != oldValue {
+                self.arrange()
+            }
+        }
+    }
     private var height: CGFloat = 0
 
     internal init(inset: CGFloat) {

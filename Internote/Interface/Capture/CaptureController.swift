@@ -64,7 +64,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.screens = screens
         self.styler = NoteStyler(settings: settings)
         self.mentionPicker = MentionPicker(textView: self.textView)
-        self.header = NoteHeaderView(inset: 13, body: self.textView)
+        self.header = NoteHeaderView(inset: 0, body: self.textView)
         super.init()
         self.configure()
         self.restyle()
@@ -261,6 +261,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         guard let storage = self.textView.textStorage, self.textView.hasMarkedText() == false else {
             return
         }
+        self.textView.columnWidth = self.panel.isShowingSource == true ? nil : self.styler.columnWidth
         if self.panel.isShowingSource == true {
             self.sourceSettings.style(storage, in: NSRange(location: 0, length: storage.length))
         }
@@ -329,7 +330,10 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.textView.allowsUndo = true
         self.textView.isAutomaticQuoteSubstitutionEnabled = false
         self.textView.isAutomaticDashSubstitutionEnabled = false
-        self.textView.textContainerInset = NSSize(width: 8, height: 8)
+        self.textView.onInsetChange = { [weak self] inset in
+            self?.header.inset = inset
+        }
+        self.textView.margins = NSSize(width: 8, height: 8)
         self.textView.isVerticallyResizable = true
         self.textView.autoresizingMask = [.width]
         self.textView.delegate = self

@@ -7,7 +7,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | Step | Subject | Note | Status |
 | --- | --- | --- | --- |
 | **A** | **Reading** | | |
-| 1 | Line length | §7.1 | Open |
+| 1 | Line length | §7.1 | Done, 0.17.0 |
 | 2 | Hanging indents and clear list levels | §7.1 | Open |
 | 3 | Heading spacing | §7.1 | Open |
 | **B** | **Formatting and shortcuts** | | |
@@ -50,7 +50,7 @@ Each has a default, which applies unless the maintainer says otherwise before th
 
 | # | Before step | Question | Default |
 | --- | --- | --- | --- |
-| 1 | 1 | Can the line length be changed? | Yes, one menu in Settings › Typography: Narrow, Normal, Wide, Full Width |
+| 1 | 1 | Can the line length be changed? | Decided: one menu in Settings › Typography with Narrow, Normal, Wide, Full Width, and Custom with a slider |
 | 2 | 5 | Which other formats get a shortcut? | Underline ⌘U, strikethrough ⇧⌘X, code ⌘E |
 | 3 | 10 | ⌥← and ⌥→ move the caret by a word on every Mac. Should they change the level instead on headings and list items? | Yes, as the note asks; ⌃← and ⌃→ are often taken by macOS for spaces. The alternative is ⌃⌘ with all four arrows |
 | 4 | 10 | Does changing a heading's level take its subtree along? | Yes |
@@ -64,13 +64,13 @@ Each has a default, which applies unless the maintainer says otherwise before th
 
 ### Step 1: Line length
 
-Text runs the full width of the window. It gets a column of about 70 characters, centered.
+Text runs the full width of the window. It gets a column of about 90 characters, centered; the first try with 70 was too narrow for the maintainer.
 
-- [ ] `LineLength` in `Text/` with its characters per line: Narrow 60, Normal 70, Wide 85, Full Width; stored by `Preferences`, a menu in the Typography pane
-- [ ] Column width from the font in use: the average width of lowercase text × characters, so it follows font, size, and character spacing
-- [ ] `MarkupTextView` centers the column through `textContainerInset` whenever its width changes, never below today's margins
-- [ ] `NoteHeaderView` takes its inset from the text, so title and chips stay above the column
-- [ ] Editor and capture panel use it; the source view keeps the full width
+- [x] `LineLength` in `Text/` with its characters per line: Narrow 75, Normal 90, Wide 110, Full Width, or 40 to 160 with a slider; stored by `Preferences`, a menu in the Typography pane
+- [x] Column width from the font in use: the average width of ordinary text × characters, so it follows font, size, and character spacing
+- [x] `MarkupTextView` centers the column through `textContainerInset` whenever its width changes, never below today's margins
+- [x] `NoteHeaderView` takes its inset from the text, so title and chips stay above the column
+- [x] Editor and capture panel use it; the source view keeps the full width
 
 **Done when** the column keeps its width and center while the window is resized, the title lines up with the text at every size, a narrow window looks as today, and the scroll position stays while resizing.
 

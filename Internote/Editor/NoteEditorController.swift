@@ -62,6 +62,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     private var tracker: PresentationTracker?
     private var analyzer: DocumentAnalyzer
     private var styler: NoteStyler
+    private var settings: TypographySettings
     /// Set while the editor changes the text itself to follow the source, so the change isn't sent back.
     private var isFollowingSource = false
     private let transclusions: @Sendable (TransclusionBlock) -> [Block]
@@ -71,9 +72,10 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let theme = NotesTheme.make(from: settings)
         self.transclusions = transclusions
         self.mentionPicker = MentionPicker(textView: self.textView)
-        self.header = NoteHeaderView(inset: 29, body: self.textView)
+        self.header = NoteHeaderView(inset: 0, body: self.textView)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: transclusions)
         self.styler = NoteStyler(settings: settings)
+        self.settings = settings
         super.init(nibName: nil, bundle: nil)
         self.titleView.apply(settings)
         self.titleView.sharedUndoManager = { [weak self] in
@@ -110,7 +112,11 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.textView.isAutomaticDashSubstitutionEnabled = false
         self.textView.isAutomaticTextReplacementEnabled = false
         self.textView.isAutomaticSpellingCorrectionEnabled = false
-        self.textView.textContainerInset = NSSize(width: 24, height: 20)
+        self.textView.onInsetChange = { [weak self] inset in
+            self?.header.inset = inset
+        }
+        self.textView.margins = NSSize(width: 24, height: 20)
+        self.textView.columnWidth = self.styler.columnWidth
         self.textView.isVerticallyResizable = true
         self.textView.autoresizingMask = [.width]
         let scrollView = NSScrollView()
@@ -290,8 +296,17 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
     }
 
-    /// Restyles the open note after the Typography settings changed.
+    /// Restyles the open note after the Typography settings changed. Another line length only moves the column, so a slider can set it.
     internal func apply(_ settings: TypographySettings) -> Void {
+        var previous = self.settings
+        previous.lineLength = settings.lineLength
+        previous.customLineLength = settings.customLineLength
+        self.settings = settings
+        guard previous != settings else {
+            self.styler = NoteStyler(settings: settings, language: self.styler.language)
+            self.showColumn()
+            return
+        }
         let theme = NotesTheme.make(from: settings)
         self.analyzer = DocumentAnalyzer(theme: theme, transclusions: self.transclusions)
         self.styler = NoteStyler(settings: settings)
@@ -448,6 +463,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.tracker = tracker
         self.revision = document.revision
         self.styler.language = snapshot.content.metadata.fields["language"]
+        self.showColumn()
         let whole = NSRange(location: 0, length: storage.length)
         if self.isShowingSource == true {
             self.sourceSettings.style(storage, in: whole)
@@ -457,6 +473,11 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             self.styler.style(storage, in: whole, bodyStart: self.bodyStart, snapshot: snapshot)
         }
         self.restyled(storage)
+    }
+
+    /// The source is as wide as the window.
+    private func showColumn() -> Void {
+        self.textView.columnWidth = self.isShowingSource == true ? nil : self.styler.columnWidth
     }
 
     /// After styling: the header follows, and a composition keeps its underline.

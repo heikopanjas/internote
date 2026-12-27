@@ -7,7 +7,7 @@ import Testing
 struct TypographySettingsViewControllerTests {
     static let changed = TypographySettings(
         readingFont: .charter, textSize: .large, figures: .oldStyle, lineSpacing: .loose, paragraphSpacing: .compact, characterSpacing: .tight,
-        alignment: .justified, hyphenation: false, ligatures: false, bullets: .byLevel, checkboxes: .circle, checkboxSize: .large)
+        alignment: .justified, lineLength: .wide, hyphenation: false, ligatures: false, bullets: .byLevel, checkboxes: .circle, checkboxSize: .large)
 
     let preferences = Preferences(store: KeyValueStoreDouble())
     let fontChooser = FontChooserStub()
@@ -26,7 +26,7 @@ struct TypographySettingsViewControllerTests {
 
     @Test func controlsShowTheStandardSettings() {
         let controller = self.makeController()
-        #expect(controller.popUps.map(\.titleOfSelectedItem) == ["New York", "Medium", "Lining", "Normal", "Normal", "Normal", "Left", "• Bullet", "Square", "Medium"])
+        #expect(controller.popUps.map(\.titleOfSelectedItem) == ["New York", "Medium", "Lining", "Normal", "Normal", "Normal", "Left", "Normal", "• Bullet", "Square", "Medium"])
         #expect(controller.hyphenationCheckbox.state == .on)
         #expect(controller.restoreDefaultsButton.isEnabled == false)
         let georgia = controller.readingFontPopUp.item(withTitle: "Georgia")?.attributedTitle
@@ -74,11 +74,35 @@ struct TypographySettingsViewControllerTests {
     @Test func theMenusEndWithCustomAfterASeparator() {
         let controller = self.makeController()
         let menus = [
-            controller.readingFontPopUp, controller.textSizePopUp, controller.lineSpacingPopUp, controller.paragraphSpacingPopUp, controller.characterSpacingPopUp
+            controller.readingFontPopUp, controller.textSizePopUp, controller.lineSpacingPopUp, controller.paragraphSpacingPopUp, controller.characterSpacingPopUp,
+            controller.lineLengthPopUp
         ]
-        #expect(menus.map { $0.lastItem?.title } == ["Custom…", "Custom…", "Custom…", "Custom…", "Custom…"])
+        #expect(menus.map { $0.lastItem?.title } == ["Custom…", "Custom…", "Custom…", "Custom…", "Custom…", "Custom"])
         #expect(menus.allSatisfy { $0.item(at: $0.numberOfItems - 2)?.isSeparatorItem == true } == true)
         #expect(controller.alignmentPopUp.lastItem?.title == "Justified")
+    }
+
+    @Test func aCustomLineLengthHasASliderBelowTheMenu() {
+        let controller = self.makeController()
+        #expect(controller.lineLengthSlider.isHiddenOrHasHiddenAncestor == true)
+        controller.lineLengthPopUp.selectItem(withTitle: "Custom")
+        controller.settingChanged(controller.lineLengthPopUp)
+        // It starts with the length in use.
+        #expect(controller.lineLengthSlider.isHiddenOrHasHiddenAncestor == false)
+        #expect(controller.lineLengthSlider.integerValue == 90)
+        controller.lineLengthSlider.integerValue = 125
+        controller.lineLengthChanged(controller.lineLengthSlider)
+        #expect(self.preferences.typographySettings.customLineLength == 125)
+        #expect(controller.lineLengthLabel.stringValue == "125 characters")
+        controller.settingChanged(nil)
+        #expect(self.preferences.typographySettings.customLineLength == 125)
+        controller.lineLengthPopUp.selectItem(withTitle: "Full Width")
+        controller.settingChanged(controller.lineLengthPopUp)
+        #expect(self.preferences.typographySettings.customLineLength == nil)
+        #expect(controller.lineLengthSlider.isHiddenOrHasHiddenAncestor == true)
+        controller.lineLengthPopUp.selectItem(withTitle: "Custom")
+        controller.settingChanged(controller.lineLengthPopUp)
+        #expect(self.preferences.typographySettings.customLineLength == 160)
     }
 
     @Test func customSpacingsComeFromOneSheet() async throws {
@@ -158,6 +182,13 @@ struct TypographySettingsViewControllerTests {
         #expect(self.fontChooser.shown == nil)
         controller.viewWillDisappear()
         #expect(self.fontChooser.closeCount == closed + 2)
+    }
+
+    @Test func previewKeepsItsMarginsInTheWindow() {
+        let controller = self.makeController()
+        controller.view.layoutSubtreeIfNeeded()
+        #expect(controller.previewView.frame.width > 400)
+        #expect(controller.previewView.textContainerInset == SettingsLayout.previewInset)
     }
 
     @Test func previewShowsTheSampleNote() {

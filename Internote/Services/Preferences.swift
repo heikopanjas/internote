@@ -13,6 +13,7 @@ internal final class Preferences {
         case paragraphSpacing
         case characterSpacing
         case textAlignment
+        case lineLength
         case hyphenation
         case ligatures
         case bulletStyle
@@ -23,6 +24,7 @@ internal final class Preferences {
         case customLineSpacing
         case customParagraphSpacing
         case customCharacterSpacing
+        case customLineLength
         case openNotes
         case activeNote
         case mainWindowFrame
@@ -62,6 +64,7 @@ internal final class Preferences {
             settings.paragraphSpacing = self.value(for: .paragraphSpacing, fallback: standard.paragraphSpacing)
             settings.characterSpacing = self.value(for: .characterSpacing, fallback: standard.characterSpacing)
             settings.alignment = self.value(for: .textAlignment, fallback: standard.alignment)
+            settings.lineLength = self.value(for: .lineLength, fallback: standard.lineLength)
             settings.hyphenation = (self.store.object(forKey: Key.hyphenation.rawValue) as? Bool) ?? standard.hyphenation
             settings.ligatures = (self.store.object(forKey: Key.ligatures.rawValue) as? Bool) ?? standard.ligatures
             settings.bullets = self.value(for: .bulletStyle, fallback: standard.bullets)
@@ -72,6 +75,7 @@ internal final class Preferences {
             settings.customLineSpacing = (self.store.object(forKey: Key.customLineSpacing.rawValue) as? [Double]).flatMap(CustomLineSpacing.init(numbers:))
             settings.customParagraphSpacing = (self.store.object(forKey: Key.customParagraphSpacing.rawValue) as? [Double]).flatMap(CustomParagraphSpacing.init(numbers:))
             settings.customCharacterSpacing = self.number(for: .customCharacterSpacing, in: TypographySettings.characterSpacings)
+            settings.customLineLength = (self.store.object(forKey: Key.customLineLength.rawValue) as? Int).flatMap { TypographySettings.lineLengths.contains($0) ? $0 : nil }
             return settings
         }
         set {
@@ -82,6 +86,7 @@ internal final class Preferences {
             self.store.set(newValue.paragraphSpacing.rawValue, forKey: Key.paragraphSpacing.rawValue)
             self.store.set(newValue.characterSpacing.rawValue, forKey: Key.characterSpacing.rawValue)
             self.store.set(newValue.alignment.rawValue, forKey: Key.textAlignment.rawValue)
+            self.store.set(newValue.lineLength.rawValue, forKey: Key.lineLength.rawValue)
             self.store.set(newValue.hyphenation, forKey: Key.hyphenation.rawValue)
             self.store.set(newValue.ligatures, forKey: Key.ligatures.rawValue)
             self.store.set(newValue.bullets.rawValue, forKey: Key.bulletStyle.rawValue)
@@ -92,6 +97,7 @@ internal final class Preferences {
             self.store.set(newValue.customLineSpacing?.numbers, forKey: Key.customLineSpacing.rawValue)
             self.store.set(newValue.customParagraphSpacing?.numbers, forKey: Key.customParagraphSpacing.rawValue)
             self.store.set(newValue.customCharacterSpacing, forKey: Key.customCharacterSpacing.rawValue)
+            self.store.set(newValue.customLineLength, forKey: Key.customLineLength.rawValue)
         }
     }
 

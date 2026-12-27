@@ -364,6 +364,15 @@ struct CaptureControllerTests {
         #expect(controller.textView.typingAttributes[.font] as? NSFont == self.attribute(.font, at: 0, in: controller))
     }
 
+    @Test func theDraftHasTheColumnOfANote() {
+        let controller = self.make()
+        #expect(controller.textView.columnWidth == NoteStyler(settings: .standard).columnWidth)
+        #expect(controller.header.inset == controller.textView.textContainerInset.width + 5)
+        controller.toggleSource()
+        #expect(controller.textView.columnWidth == nil)
+        #expect(controller.header.inset == 13)
+    }
+
     @Test func markersStayHiddenAtTheCaret() {
         let controller = self.make()
         self.type("/eins/\n\nzwei", in: controller)

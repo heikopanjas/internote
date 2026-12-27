@@ -366,6 +366,29 @@ struct NoteEditorControllerTests {
         #expect(grown.replacement == "x")
     }
 
+    @Test func theTitleLinesUpWithTheColumnAndTheSourceIsAsWideAsTheWindow() async throws {
+        try await self.open("Text\n")
+        self.editor.view.frame = NSRect(x: 0, y: 0, width: 1_200, height: 500)
+        self.editor.view.layoutSubtreeIfNeeded()
+        let column = try #require(self.editor.textView.columnWidth)
+        let start = self.editor.textView.textContainerInset.width + 5
+        #expect(abs(start - (self.editor.textView.frame.width - column) / 2) < 0.01)
+        #expect(self.editor.header.inset == start)
+        #expect(self.editor.titleView.textView.frame.minX == start)
+        var settings = TypographySettings()
+        settings.lineLength = .full
+        // The text isn't styled anew for that.
+        self.editor.textView.textStorage?.addAttribute(.font, value: NSFont.systemFont(ofSize: 9), range: NSRange(location: 0, length: 4))
+        self.editor.apply(settings)
+        #expect(self.editor.header.inset == 29)
+        #expect((self.editor.textView.textStorage?.attribute(.font, at: 0, effectiveRange: nil) as? NSFont)?.pointSize == 9)
+        self.editor.apply(.standard)
+        self.editor.toggleSource()
+        #expect(self.editor.textView.columnWidth == nil)
+        self.editor.toggleSource()
+        #expect(self.editor.textView.columnWidth == column)
+    }
+
     @Test func typographyChangesRestyleTheNote() async throws {
         try await self.open("Text\n")
         var settings = TypographySettings()
@@ -416,7 +439,7 @@ struct NoteEditorControllerTests {
         _ = editor.view
         editor.toggleCheckbox(at: 0)
         editor.banner.onResolve(true)
-        editor.apply(.standard)
+        editor.apply(TypographySettings(textSize: .large))
         editor.followSource()
         let storage = try #require(editor.textView.textStorage)
         editor.textStorage(storage, didProcessEditing: .editedCharacters, range: NSRange(location: 0, length: 0), changeInLength: 0)

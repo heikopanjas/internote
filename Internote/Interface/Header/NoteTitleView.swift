@@ -22,7 +22,13 @@ internal final class NoteTitleView: NSView, NSTextViewDelegate {
     /// The text below the title.
     private weak var body: NSTextView?
     /// The space at both sides, so the title starts where the text does.
-    private let inset: CGFloat
+    internal var inset: CGFloat {
+        didSet {
+            if self.inset != oldValue {
+                self.arrange()
+            }
+        }
+    }
     private var textHeight: CGFloat = 0
     /// The look of the whole title.
     private var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.labelColor]

@@ -14,7 +14,7 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 - **Checklists.** Org checkboxes can be ticked in the note or straight from the sidebar, which lists the open items of all notes.
 - **Full-text search.** Results appear while you type.
 - **Tabs.** Each note keeps its own caret, scroll position, and undo history.
-- **Typography.** Choose the font, size, and spacing for your notes, from a list or with values of your own, the look of bullets and checkboxes, and a separate monospaced font for the source view.
+- **Typography.** Text keeps a comfortable line length in the middle of the window. Choose the font, size, and spacing for your notes, from a list or with values of your own, the look of bullets and checkboxes, and a separate monospaced font for the source view.
 - **Safe with other editors.** If another app changes a note while you edit it, Internote asks which version to keep. Text you hadn't saved comes back after a crash.
 
 ## Install

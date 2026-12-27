@@ -10,6 +10,21 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// Plain text, under its name and the older one AppKit copies it with.
     private static let textTypes: [NSPasteboard.PasteboardType] = [.string, NSPasteboard.PasteboardType("NSStringPboardType")]
 
+    /// The least space around the text.
+    internal var margins = NSSize.zero {
+        didSet {
+            self.centerColumn(in: self.frame.width)
+        }
+    }
+    /// The width of the column of text, which stays in the middle of a wider view; nil for the full width.
+    internal var columnWidth: CGFloat? {
+        didSet {
+            self.centerColumn(in: self.frame.width)
+        }
+    }
+    /// Called with the space before the text whenever it changes, for what lines up with the text.
+    internal var onInsetChange: (CGFloat) -> Void = { _ in }
+
     /// The change a command asks for, while it is only measured.
     private var measured: (range: NSRange, replacement: String)?
     private var isMeasuring = false
@@ -36,6 +51,26 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     private var hiddenText: HiddenText {
         return HiddenText(text: self.textStorage ?? NSTextStorage())
+    }
+
+    // MARK: - The column
+
+    override internal func setFrameSize(_ newSize: NSSize) {
+        // Before the text is laid out in the new size, so it is laid out once.
+        self.centerColumn(in: newSize.width)
+        super.setFrameSize(newSize)
+    }
+
+    /// Gives both sides the space the column leaves. It isn't rounded, or the column would change its width, and the lines their breaks,
+    /// by a point back and forth while the window is resized.
+    private func centerColumn(in width: CGFloat) -> Void {
+        let padding = self.textContainer?.lineFragmentPadding ?? 0
+        let side = self.columnWidth.map { max(self.margins.width, (width - $0) / 2 - padding) } ?? self.margins.width
+        let inset = NSSize(width: side, height: self.margins.height)
+        if inset != self.textContainerInset {
+            self.textContainerInset = inset
+            self.onInsetChange(side + padding)
+        }
     }
 
     // MARK: - List markers

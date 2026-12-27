@@ -124,6 +124,8 @@ struct EditorTitleTests {
         let url = try await self.open("Milch *fett* und @wort\n\n- [ ] Eier\n")
         let same = { () -> Bool in
             let text = NSAttributedString(attributedString: self.editor.textView.attributedString())
+            // The same settings again would style nothing.
+            self.editor.apply(TypographySettings(textSize: .large))
             self.editor.apply(.standard)
             return text.looksLike(self.editor.textView.attributedString())
         }

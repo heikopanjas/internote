@@ -158,6 +158,28 @@ struct MarkupTextViewTests {
         }
     }
 
+    @Test func theColumnStaysInTheMiddleAndKeepsItsWidth() {
+        var insets: [CGFloat] = []
+        let view = MarkupTextView(frame: NSRect(x: 0, y: 0, width: 900, height: 300))
+        view.onInsetChange = { insets.append($0) }
+        view.margins = NSSize(width: 24, height: 20)
+        #expect(insets.last == 29)
+        view.columnWidth = 500
+        // The text starts after the column's side and the container's padding.
+        #expect(insets.last == 200)
+        #expect(view.textContainerInset == NSSize(width: 195, height: 20))
+        for width in [901.0, 903.5, 1_200, 700] {
+            view.setFrameSize(NSSize(width: width, height: 300))
+            #expect(view.textContainer?.size.width == 510)
+        }
+        // A narrow view has the least margins, and so has the full width.
+        view.setFrameSize(NSSize(width: 400, height: 300))
+        #expect(insets.last == 29)
+        view.setFrameSize(NSSize(width: 900, height: 300))
+        view.columnWidth = nil
+        #expect(insets.last == 29)
+    }
+
     @Test func markersAreDrawnAndTheTextStaysTheSource() throws {
         let source = "Text\n- [X] Brot\n"
         try self.show(source)
@@ -171,6 +193,8 @@ struct MarkupTextViewTests {
         #expect(MarkupTextView(coder: NSCoder()) == nil)
         // A text view without a text has nothing to draw.
         let bare = MarkupTextView(frame: .zero, textContainer: nil)
+        bare.margins = NSSize(width: 10, height: 0)
+        #expect(bare.textContainerInset.width == 10)
         #expect(bare.textContentStorage(storage, textParagraphWith: NSRange(location: 0, length: 0)) == nil)
     }
 }

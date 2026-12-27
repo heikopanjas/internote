@@ -4,6 +4,21 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.17.0, wider lines and a custom length 18:07)
+
+- narrow, normal, and wide have about 75, 90, and 110 characters instead of 60, 70, and 85, since the user found all three too narrow
+- line length has custom at the end of its menu like the others, with a slider below it for 40 to 160 characters; it starts with the length in use
+- another line length only moves the column and doesn't style the text anew, so notes follow the slider smoothly
+- version bump: none, 0.17.0 is not committed yet
+
+### 2026-12-27 (v0.17.0, line length 17:58)
+
+- notes have a column of about 70 characters in the middle of the window instead of lines as wide as the window, because long lines are hard to read; the title and the chips line up with it, and so does the new note panel
+- line length in the typography settings offers narrow, normal, wide, and full width; the source view stays as wide as the window
+- the width comes from a mixed english and german sample in the font in use, which gives lines of 62 to 74 characters in both languages
+- first step of the features implementation plan
+- version bump: 0.16.0 to 0.17.0 (minor - new feature)
+
 ### 2026-12-27 (v0.16.0, plan for the next features 17:54)
 
 - docs/features implementation plan.md turns the open items of the note features & ideas into 18 steps in six parts: reading, formatting and shortcuts, structured query, folding and structuring, ai settings, and ai query

@@ -38,6 +38,8 @@ internal struct NoteStyler {
     internal let checkboxSize: CheckboxSize
     /// The heights and the space of lines the theme has no rules for.
     internal let lines: CustomLineSpacing
+    /// The width of the column of text; nil for the full width.
+    internal let columnWidth: CGFloat?
     /// The note's `#+LANGUAGE:`, for hyphenation.
     internal var language: String?
 
@@ -48,6 +50,10 @@ internal struct NoteStyler {
         self.checkboxes = settings.checkboxes
         self.checkboxSize = settings.checkboxSize
         self.lines = settings.lines
+        let font = typography.font(TextStyle(fontFamily: settings.fontFamily, fontSize: settings.pointSize, fontWeight: settings.customFont?.weight ?? .regular))
+        self.columnWidth = settings.charactersPerLine.map {
+            LineLength.width(characters: $0, font: font, characterSpacing: settings.characterSpacingFraction * settings.pointSize)
+        }
         self.language = language
     }
 
