@@ -30,7 +30,7 @@ struct HiddenTextTests {
 
     @Test(arguments: [
         ("/kursiv/|\n", "e", "/kursiv|/\n"), ("/kursiv/|\n", "7", "/kursiv|/\n"), ("/kursiv/|\n", " ", "/kursiv/|\n"), ("/kursiv/|\n", ".", "/kursiv/|\n"),
-        ("Ein |/kursiv/\n", "x", "Ein /|kursiv/\n"), ("Ein |/kursiv/\n", "(", "Ein |/kursiv/\n"), ("/*b*/|\n", "x", "/*b*|/\n"),
+        ("Ein |/kursiv/\n", "x", "Ein /|kursiv/\n"), ("Ein |/kursiv/\n", "(", "Ein |/kursiv/\n"), ("/*b*/|\n", "x", "/*b|*/\n"),
         ("[[id:a][Link]]|\n", "x", "[[id:a][Link]]|\n"), ("/[[id:a][Link]]/|\n", "x", "/[[id:a][Link]]|/\n"), ("* |Kopf\n", "\n", "|* Kopf\n"),
         ("|- [ ] Milch\n", "x", "- [ ] |Milch\n"), ("|- [ ] Milch\n", " ", "|- [ ] Milch\n"), ("|- [ ] Milch\n", "\n", "|- [ ] Milch\n"),
         ("* |Kopf\n", "x", "* |Kopf\n"), ("Text|\n", "x", "Text|\n"), ("/kursiv/|\n", "", "/kursiv/|\n")

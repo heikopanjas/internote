@@ -44,6 +44,7 @@ internal final class NoteTitleView: NSView, NSTextViewDelegate {
         self.textView.isRichText = false
         self.textView.allowsUndo = true
         self.textView.importsGraphics = false
+        self.textView.takesFormats = false
         self.textView.drawsBackground = false
         self.textView.isAutomaticQuoteSubstitutionEnabled = false
         self.textView.isAutomaticDashSubstitutionEnabled = false

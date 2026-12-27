@@ -46,6 +46,9 @@
     "Baskerville" : {
 
     },
+    "Bold" : {
+
+    },
     "Bottom" : {
 
     },
@@ -106,6 +109,9 @@
     "Close Window" : {
 
     },
+    "Code" : {
+
+    },
     "Compact" : {
 
     },
@@ -162,6 +168,9 @@
 
     },
     "Find…" : {
+
+    },
+    "Format" : {
 
     },
     "Full Width" : {
@@ -238,6 +247,9 @@
 
     },
     "Iowan Old Style" : {
+
+    },
+    "Italic" : {
 
     },
     "Its file no longer exists." : {
@@ -468,6 +480,9 @@
     "Square" : {
 
     },
+    "Strikethrough" : {
+
+    },
     "Structured Queries" : {
 
     },
@@ -511,6 +526,9 @@
 
     },
     "Typography" : {
+
+    },
+    "Underline" : {
 
     },
     "Undo" : {

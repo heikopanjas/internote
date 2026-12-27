@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.20.0, formats from the keyboard 18:50)
+
+- a format menu turns bold, italic, underline, strikethrough, and code on and off for the selection, the word at the caret, or what is typed next, with command b, i, and u, and shift command x and c; code is shift command c instead of command e, as the user chose
+- the sidebar opens and closes with shift command b, since command b is bold on every mac
+- org takes markers only at the borders of words, so part of a word becomes the whole word; what org can't express is refused instead of leaving stray markers
+- a word can have two formats: intertext 0.20.1 reads markers that touch, as emacs does; its fix was made and pushed for this
+- fourth and fifth step of the features implementation plan
+- version bump: 0.19.0 to 0.20.0 (minor - new feature)
+
 ### 2026-12-27 (v0.19.0, space around headings 18:33)
 
 - the space around headings is counted in lines of text, so it grows with the size and the line spacing: 1.75, 1.5, or 1.25 lines above by level, and much less below, so a heading clearly belongs to the text after it

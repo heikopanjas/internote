@@ -112,8 +112,7 @@ internal struct Mention: Hashable, Sendable {
         guard Self.isOpener(before.last) == true, isInMarkup == false else {
             return false
         }
-        let lines = text.substring(to: line.location).split(separator: "\n").reversed().lazy.map { $0.trimmingCharacters(in: .whitespaces).lowercased() }
-        return lines.first { $0.hasPrefix("#+begin_") || $0.hasPrefix("#+end_") }?.hasPrefix("#+begin_") != true
+        return OrgBlocks.isInside(line.location, of: text) == false
     }
 
     /// Whether a link, `[[target][description]]`, is still open at the end of the text, in either part.

@@ -32,6 +32,12 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// is typed next stays there, since it may show that the characters were no markup, as in `/usr/local`.
     private var typedMarkupEnd: Int?
 
+    /// A format turned on without a selection, and what was typed in it. It ends when the caret goes elsewhere.
+    private var formattedTyping: FormattedTyping?
+    private var isTypingFormatted = false
+    /// Whether the text takes formats, unlike a note's title.
+    internal var takesFormats = true
+
     override internal init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         self.textContentStorage?.delegate = self
@@ -85,6 +91,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// Every caret goes through here, also a click's. In hidden markup it moves to the place where it shows.
     override internal func setSelectedRanges(_ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool) {
         self.typedMarkupEnd = nil
+        if self.isTypingFormatted == false {
+            self.formattedTyping = nil
+        }
         guard ranges.count == 1, let range = ranges.first?.rangeValue, range.length == 0, self.hasMarkedText() == false else {
             super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
             return
@@ -114,7 +123,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
                 #selector(self.moveRightAndModifySelection(_:)), #selector(self.moveForwardAndModifySelection(_:)):
                 self.extendSelection(by: selector)
             case #selector(self.deleteBackward(_:)) where self.selectedRange().length == 0:
-                self.deleteBackwardAtCaret(by: selector)
+                if self.deleteFormatted() == false {
+                    self.deleteBackwardAtCaret(by: selector)
+                }
             case #selector(self.deleteForward(_:)) where self.selectedRange().length == 0:
                 self.deleteCharacter(by: selector) { $0.character(after: $1) }
             default:
@@ -180,6 +191,92 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         }
     }
 
+    // MARK: - Formats
+
+    private var emphasis: EmphasisEdit {
+        return EmphasisEdit(text: self.hiddenText.text.mutableString)
+    }
+
+    /// Turns a format on or off for the selection or the word at the caret, and between words for what is typed next. The format is that of
+    /// the menu item.
+    @objc internal func toggleFormat(_ sender: Any?) -> Void {
+        guard let item = sender as? NSMenuItem, let format = item.representedObject as? TextFormat else {
+            return
+        }
+        let selection = self.selectedRange()
+        if let typing = self.formattedTyping {
+            let formats = typing.formats.contains(format) == true ? typing.formats.filter { $0 != format } : typing.formats + [format]
+            self.formattedTyping = formats.isEmpty == true ? nil : FormattedTyping(start: selection.location, formats: formats)
+        }
+        else if selection.length == 0, self.emphasis.hasTarget(in: selection) == false {
+            self.startTyping(format)
+        }
+        else if let change = self.emphasis.toggle(format, in: selection) {
+            self.apply(HiddenText.Edit(range: change.range, replacement: change.replacement, caret: change.selection.location))
+            self.setSelectedRange(change.selection)
+        }
+        else {
+            NSSound.beep()
+        }
+    }
+
+    /// Between words, and only where org takes a marker.
+    private func startTyping(_ format: TextFormat) -> Void {
+        let caret = self.selectedRange().location
+        let before = self.hiddenText.character(before: caret)
+        if before.length == 0 || TextFormat.canOpen(after: Character(self.hiddenText.text.mutableString.substring(with: before))) == true {
+            self.formattedTyping = FormattedTyping(start: caret, formats: [format])
+        }
+        else {
+            NSSound.beep()
+        }
+    }
+
+    /// Types into the format that is on. Returns whether it did; anything it doesn't take ends the format.
+    private func typeFormatted(_ text: String) -> Bool {
+        guard let typing = self.formattedTyping, typing.takes(text) == true else {
+            self.formattedTyping = nil
+            return false
+        }
+        if self.hasMarkedText() == true {
+            // A composition, such as a dead key's, is done; its letter goes into the format instead.
+            self.isTypingFormatted = true
+            super.insertText("", replacementRange: self.markedRange())
+            self.isTypingFormatted = false
+        }
+        self.replaceFormatted(typing, with: typing.typed + text)
+        return true
+    }
+
+    /// Backspace in what was just typed in a format. Returns whether there was anything.
+    private func deleteFormatted() -> Bool {
+        guard let typing = self.formattedTyping, typing.typed.isEmpty == false else {
+            return false
+        }
+        self.replaceFormatted(typing, with: String(typing.typed.dropLast()))
+        return true
+    }
+
+    private func replaceFormatted(_ typing: FormattedTyping, with typed: String) -> Void {
+        var changed = typing
+        changed.typed = typed
+        self.isTypingFormatted = true
+        let range = NSRange(location: typing.start, length: (typing.source as NSString).length)
+        self.apply(HiddenText.Edit(range: range, replacement: changed.source, caret: typing.start + (changed.source as NSString).length))
+        self.isTypingFormatted = false
+        self.formattedTyping = changed
+    }
+
+    /// Checks a format in the menu while the selection, or what is typed next, has it.
+    override internal func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        guard item.action == #selector(self.toggleFormat(_:)), let menuItem = item as? NSMenuItem, let format = menuItem.representedObject as? TextFormat else {
+            return super.validateUserInterfaceItem(item)
+        }
+        let isOn = self.formattedTyping.map { $0.formats.contains(format) } ?? self.emphasis.isOn(format, in: self.selectedRange())
+        menuItem.state = isOn == true && self.takesFormats == true ? .on : .off
+        return self.isEditable == true && self.takesFormats == true
+    }
+
     // MARK: - Changes
 
     override internal func shouldChangeText(in affectedCharRange: NSRange, replacementString: String?) -> Bool {
@@ -233,9 +330,12 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     }
 
     override internal func insertText(_ string: Any, replacementRange: NSRange) {
+        let typed = (string as? NSAttributedString)?.string ?? "\(string)"
+        if replacementRange.location == NSNotFound, self.typeFormatted(typed) == true {
+            return
+        }
         let isAtCaret = replacementRange.location == NSNotFound
         let range = isAtCaret == true ? self.selectedRange() : replacementRange
-        let typed = (string as? NSAttributedString)?.string ?? "\(string)"
         guard self.hasMarkedText() == false else {
             super.insertText(string, replacementRange: replacementRange)
             return
@@ -274,7 +374,10 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
                 place = location == selection.location ? place : NSRange(location: location, length: 0)
             }
         }
+        // A format that is on stays on for the letter to come.
+        self.isTypingFormatted = true
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: place)
+        self.isTypingFormatted = false
     }
 
     /// Cutting comes here too, after it copied the selection.

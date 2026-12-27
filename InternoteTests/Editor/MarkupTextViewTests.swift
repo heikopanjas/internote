@@ -180,6 +180,97 @@ struct MarkupTextViewTests {
         #expect(insets.last == 29)
     }
 
+    /// The menu item of a format.
+    func item(_ format: TextFormat) -> NSMenuItem {
+        let item = NSMenuItem(title: format.displayName, action: #selector(MarkupTextView.toggleFormat(_:)), keyEquivalent: "")
+        item.representedObject = format
+        return item
+    }
+
+    @Test func aFormatGoesOnAndOffAndIsCheckedInTheMenu() throws {
+        try self.show("Ein |Wort| hier\n")
+        let bold = self.item(.bold)
+        #expect(self.textView.validateUserInterfaceItem(bold) == true)
+        #expect(bold.state == .off)
+        self.textView.toggleFormat(bold)
+        #expect(self.state == "Ein *|Wort|* hier\n")
+        #expect(self.textView.validateUserInterfaceItem(bold) == true)
+        #expect(bold.state == .on)
+        self.textView.toggleFormat(self.item(.italic))
+        #expect(self.textView.string == "Ein /*Wort*/ hier\n")
+        self.textView.toggleFormat(bold)
+        #expect(self.textView.string == "Ein /Wort/ hier\n")
+        self.textView.undoManager?.undo()
+        #expect(self.textView.string == "Ein Wort hier\n")
+        // Without a format nothing happens, and neither where org takes none.
+        self.textView.toggleFormat(nil)
+        try self.show("|a*b|\n")
+        self.textView.toggleFormat(bold)
+        #expect(self.state == "|a*b|\n")
+        self.textView.isEditable = false
+        #expect(self.textView.validateUserInterfaceItem(bold) == false)
+        self.textView.isEditable = true
+        self.textView.takesFormats = false
+        #expect(self.textView.validateUserInterfaceItem(bold) == false)
+        #expect(self.textView.validateUserInterfaceItem(NSMenuItem(title: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")) == true)
+    }
+
+    @Test func aFormatTurnedOnBetweenWordsAppliesToWhatIsTyped() throws {
+        try self.show("Ein | hier\n")
+        let bold = self.item(.bold)
+        self.textView.toggleFormat(bold)
+        #expect(self.textView.string == "Ein  hier\n")
+        _ = self.textView.validateUserInterfaceItem(bold)
+        #expect(bold.state == .on)
+        self.type("zwei Worte")
+        #expect(self.textView.string == "Ein *zwei Worte* hier\n")
+        self.textView.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        #expect(self.textView.string == "Ein *zwei Wort* hier\n")
+        // Off again, and the next word is ordinary.
+        self.type(" ")
+        self.textView.toggleFormat(bold)
+        self.type("und")
+        #expect(self.textView.string == "Ein *zwei Wort* und hier\n")
+        while self.textView.undoManager?.canUndo == true {
+            self.textView.undoManager?.undo()
+        }
+        #expect(self.textView.string == "Ein  hier\n")
+    }
+
+    @Test func aSecondFormatJoinsAndMovingTheCaretEndsBoth() throws {
+        try self.show("|\n")
+        self.textView.toggleFormat(self.item(.bold))
+        self.textView.toggleFormat(self.item(.italic))
+        self.type("ab")
+        #expect(self.textView.string == "*/ab/*\n")
+        self.textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: Self.none)
+        self.textView.insertText("é", replacementRange: Self.none)
+        #expect(self.textView.string == "*/abé/*\n")
+        // Also as the first letter of the next word.
+        self.type(" ")
+        self.textView.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: Self.none)
+        self.textView.insertText("é", replacementRange: Self.none)
+        #expect(self.textView.string == "*/abé é/*\n")
+        self.type(" ")
+        self.textView.setSelectedRange(NSRange(location: (self.textView.string as NSString).length, length: 0))
+        self.type("c")
+        #expect(self.textView.string == "*/abé é/* \nc")
+        // A new line ends a format, and Backspace with nothing typed is an ordinary one.
+        try self.show("a |\n")
+        self.textView.toggleFormat(self.item(.code))
+        self.type("x\ny")
+        #expect(self.textView.string == "a ~x~\ny\n")
+        try self.show("a |\n")
+        self.textView.toggleFormat(self.item(.code))
+        self.textView.doCommand(by: #selector(NSResponder.deleteBackward(_:)))
+        #expect(self.textView.string == "a\n")
+        // Org takes no marker after this one.
+        try self.show("a;|\n")
+        self.textView.toggleFormat(self.item(.code))
+        self.type("x")
+        #expect(self.textView.string == "a;x\n")
+    }
+
     @Test func markersAreDrawnAndTheTextStaysTheSource() throws {
         let source = "Text\n- [X] Brot\n"
         try self.show(source)

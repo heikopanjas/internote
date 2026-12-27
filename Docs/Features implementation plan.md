@@ -11,8 +11,8 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 2 | Hanging indents and clear list levels | §7.1 | Done, 0.18.0 |
 | 3 | Heading spacing | §7.1 | Done, 0.19.0 |
 | **B** | **Formatting and shortcuts** | | |
-| 4 | ⇧⌘B for the sidebar | §3 | Open |
-| 5 | Bold, italic, and more from the keyboard | §2 | Open |
+| 4 | ⇧⌘B for the sidebar | §3 | Done, 0.20.0 |
+| 5 | Bold, italic, and more from the keyboard | §2 | Done, 0.20.0 |
 | **C** | **Structured query** | | |
 | 6 | Query language | §5 | Open |
 | 7 | Queries on the index | §5 | Open |
@@ -51,7 +51,7 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | # | Before step | Question | Default |
 | --- | --- | --- | --- |
 | 1 | 1 | Can the line length be changed? | Decided: one menu in Settings › Typography with Narrow, Normal, Wide, Full Width, and Custom with a slider |
-| 2 | 5 | Which other formats get a shortcut? | Underline ⌘U, strikethrough ⇧⌘X, code ⌘E |
+| 2 | 5 | Which other formats get a shortcut? | Decided: underline ⌘U, strikethrough ⇧⌘X, code ⇧⌘C |
 | 3 | 10 | ⌥← and ⌥→ move the caret by a word on every Mac. Should they change the level instead on headings and list items? | Yes, as the note asks; ⌃← and ⌃→ are often taken by macOS for spaces. The alternative is ⌃⌘ with all four arrows |
 | 4 | 10 | Does changing a heading's level take its subtree along? | Yes |
 | 5 | 12 | Are folded headings remembered? | While the note is open in its tab. Never in the file |
@@ -101,20 +101,21 @@ A wrapped line starts under the bullet, and nested lists move in by only two nar
 
 ### Step 4: ⇧⌘B for the sidebar
 
-- [ ] `MainMenu`: Show Sidebar gets ⇧⌘B; ⌘B is free
-- [ ] README and the shortcut's tests
+- [x] `MainMenu`: Show Sidebar gets ⇧⌘B; ⌘B is free
+- [x] README and the shortcut's tests
 
 **Done when** ⇧⌘B opens and closes the sidebar and ⌘B does nothing yet. Can be committed together with step 5.
 
 ### Step 5: Bold, italic, and more from the keyboard
 
-- [ ] A Format menu with Bold ⌘B, Italic ⌘I, and the formats of decision 2, sent up the responder chain; the item is checked while the caret is in that format
-- [ ] `EmphasisEdit`, pure functions like `HiddenText`: the replacement that adds or removes a format for a range
-- [ ] Without a selection it applies to the word at the caret; between words it opens a pair to type in
-- [ ] Org allows markers only at word boundaries: spaces at a selection's ends stay outside, and part of a word grows to the whole word
-- [ ] A selection over several paragraphs or list items marks each on its own, without bullets, checkboxes, and stars
-- [ ] Overlapping formats, a second press to remove one, and a selection that is only partly formatted
-- [ ] Editor, capture panel, and source view; one step to undo
+- [x] A Format menu with Bold ⌘B, Italic ⌘I, and the formats of decision 2, sent up the responder chain; the item is checked while the caret is in that format
+- [x] `EmphasisEdit`, pure functions like `HiddenText`: the replacement that adds or removes a format for a range
+- [x] Without a selection it applies to the word at the caret; between words it is on for what is typed next, until it is turned off or the caret moves
+- [x] Two formats on the same words, `/*both*/`, which Intertext read wrong until 0.20.1
+- [x] Org allows markers only at word boundaries: spaces at a selection's ends stay outside, and part of a word grows to the whole word
+- [x] A selection over several paragraphs or list items marks each on its own, without bullets, checkboxes, and stars
+- [x] Overlapping formats, a second press to remove one, and a selection that is only partly formatted
+- [x] Editor, capture panel, and source view; one step to undo
 
 **Done when** every format can be put on and taken off again with the exact bytes from before, and Emacs shows the same formatting.
 

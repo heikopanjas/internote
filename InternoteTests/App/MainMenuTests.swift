@@ -22,7 +22,7 @@ struct MainMenuTests {
     }
 
     @Test func menusAreInTheStandardOrder() {
-        #expect(self.host.mainMenu?.items.map(\.title) == ["Internote", "File", "Edit", "View", "Window"])
+        #expect(self.host.mainMenu?.items.map(\.title) == ["Internote", "File", "Edit", "Format", "View", "Window"])
         #expect(self.host.windowsMenu?.title == "Window")
     }
 
@@ -45,18 +45,22 @@ struct MainMenuTests {
         #expect(try #require(self.item("Show Previous Tab")).keyEquivalentModifierMask == [.control, .shift])
     }
 
-    @Test func theSidebarOpensAndClosesWithCommandB() throws {
-        let item = try #require(self.item("Show Sidebar"))
-        #expect(item.keyEquivalent == "b")
-        #expect(item.keyEquivalentModifierMask == [.command])
-        #expect(item.action == #selector(MainWindowController.showOrHideSidebar(_:)))
-        #expect(item.target == nil)
-    }
-
     @Test func pasteAndMatchStyleUsesOptionShiftCommandV() throws {
         let item = try #require(self.item("Paste and Match Style"))
         #expect(item.keyEquivalentModifierMask == [.command, .option, .shift])
         #expect(item.action == #selector(NSTextView.pasteAsPlainText(_:)))
+    }
+
+    @Test(arguments: [
+        ("Bold", "b", false), ("Italic", "i", false), ("Underline", "u", false), ("Strikethrough", "x", true),
+        ("Code", "c", true), ("Show Sidebar", "b", true)
+    ])
+    func formatsAndTheSidebarHaveShortcuts(title: String, key: String, hasShift: Bool) throws {
+        let item = try #require(self.item(title))
+        #expect(item.keyEquivalent == key)
+        #expect(item.keyEquivalentModifierMask == (hasShift == true ? [.command, .shift] : [.command]))
+        #expect(item.target == nil)
+        #expect(item.action == (title == "Show Sidebar" ? #selector(MainWindowController.showOrHideSidebar(_:)) : #selector(MarkupTextView.toggleFormat(_:))))
     }
 
     @Test func appActionsTargetTheDelegate() throws {

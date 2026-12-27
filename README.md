@@ -38,7 +38,9 @@ The prereleases on the [releases page](https://github.com/heikopanjas/internote/
 | ⌘L | Turn a line of the new note into a checklist item, and back |
 | ⌘F | Search |
 | ⌘T, ⌘W | New tab, close tab |
-| ⌘B | Show or hide the sidebar |
+| ⇧⌘B | Show or hide the sidebar |
+| ⌘B, ⌘I, ⌘U | Bold, italic, underline |
+| ⇧⌘X, ⇧⌘C | Strikethrough, code |
 | ⌘. | Switch between the note and its org source |
 
 ## What a note looks like on disk
