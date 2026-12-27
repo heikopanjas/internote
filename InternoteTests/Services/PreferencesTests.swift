@@ -54,6 +54,25 @@ struct PreferencesTests {
         #expect(Set(store.writtenKeys) == Set(Preferences.Key.allCases.map(\.rawValue)))
     }
 
+    @Test func customTypographyRoundTripsAndNumbersOutOfRangeAreIgnored() {
+        let store = KeyValueStoreDouble()
+        var settings = TypographySettings()
+        settings.customFont = CustomFont(name: "HelveticaNeue-Light")
+        settings.customTextSize = 17.5
+        settings.customLineSpacing = CustomLineSpacing(multiple: 1.25, minimum: 1, maximum: 2, between: 0.1)
+        settings.customParagraphSpacing = CustomParagraphSpacing(before: 0, after: 0.3)
+        settings.customCharacterSpacing = -0.02
+        Preferences(store: store).typographySettings = settings
+        #expect(settings.customFont != nil)
+        #expect(Preferences(store: store).typographySettings == settings)
+        store.set(1_000.0, forKey: Preferences.Key.customTextSize.rawValue)
+        store.set("No Such Font", forKey: Preferences.Key.customFont.rawValue)
+        #expect(Preferences(store: store).typographySettings.customTextSize == nil)
+        #expect(Preferences(store: store).typographySettings.customFont == nil)
+        Preferences(store: store).typographySettings = .standard
+        #expect(store.values[Preferences.Key.customLineSpacing.rawValue] == nil)
+    }
+
     @Test func valuesOfTheWrongTypeFallBackToDefaults() {
         let store = KeyValueStoreDouble(values: [
             Preferences.Key.notesFolderBookmark.rawValue: "not data"

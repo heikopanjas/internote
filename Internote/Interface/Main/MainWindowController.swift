@@ -41,6 +41,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     /// Called with the window's frame, as `frameDescriptor` writes it, whenever it moved or resized.
     internal var onFrameChange: (String) -> Void = { _ in }
     private let reloadDelay: Duration
+    private var sidebarObservation: NSKeyValueObservation?
 
     internal init(reloadDelay: Duration = .milliseconds(100), settings: TypographySettings = .standard) {
         self.reloadDelay = reloadDelay
@@ -73,6 +74,12 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         sidebarItem.allowsFullHeightLayout = false
         split.addSplitViewItem(sidebarItem)
         split.addSplitViewItem(NSSplitViewItem(viewController: self.tabs))
+        // The sidebar also opens for a search and closes when its edge is dragged to the side, so its button follows the sidebar itself.
+        self.sidebarObservation = sidebarItem.observe(\.isCollapsed) { [weak self] _, _ in
+            MainActor.assumeIsolated {
+                self?.titleBar.isSidebarVisible = self?.split.splitViewItems.first?.isCollapsed == false
+            }
+        }
         self.window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
         self.window.isReleasedWhenClosed = false
         self.window.title = String(localized: "Internote")

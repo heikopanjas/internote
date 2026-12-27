@@ -12,6 +12,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal let welcomeWindow: WelcomeWindowController
     internal let mainWindow: MainWindowController
     internal let settingsWindow: SettingsWindowController
+    internal let about: AboutSettingsViewController
     internal let capture: CaptureController
     /// True once a notes folder is available and the app is running normally.
     internal private(set) var isStarted = false
@@ -42,11 +43,11 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let settings = environment.preferences.typographySettings
         self.mainWindow = MainWindowController(settings: settings)
         let general = GeneralSettingsViewController(
-            notesFolder: self.notesFolder, chooser: environment.folderChooser, preferences: environment.preferences, updater: environment.updater,
-            updatesEnabled: environment.updatesEnabled)
-        let typography = TypographySettingsViewController(preferences: environment.preferences)
+            notesFolder: self.notesFolder, chooser: environment.folderChooser, preferences: environment.preferences)
+        let typography = TypographySettingsViewController(preferences: environment.preferences, fontChooser: environment.fontChooser)
         let source = SourceSettingsViewController(preferences: environment.preferences)
-        self.settingsWindow = SettingsWindowController(panes: [general, typography, source], application: environment.application)
+        self.about = AboutSettingsViewController(info: environment.info, updater: environment.updater, updatesEnabled: environment.updatesEnabled)
+        self.settingsWindow = SettingsWindowController(panes: [general, typography, source, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         super.init()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
@@ -478,5 +479,16 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     @objc internal func showSettings(_ sender: Any?) -> Void {
         self.settingsWindow.show()
+    }
+
+    /// Which parts the Fonts window shows: no colors and lines, which notes don't take from it. It asks the responder chain, which ends
+    /// here, and not the object its changes go to.
+    @objc internal func validModesForFontPanel(_ fontPanel: NSFontPanel) -> NSFontPanel.ModeMask {
+        return [.collection, .face, .size]
+    }
+
+    /// Opens the Settings window on the About tab.
+    @objc internal func showAbout(_ sender: Any?) -> Void {
+        self.settingsWindow.show(self.about)
     }
 }

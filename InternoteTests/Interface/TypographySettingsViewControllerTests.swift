@@ -10,9 +10,10 @@ struct TypographySettingsViewControllerTests {
         alignment: .justified, hyphenation: false, ligatures: false, bullets: .byLevel, checkboxes: .circle, checkboxSize: .large)
 
     let preferences = Preferences(store: KeyValueStoreDouble())
+    let fontChooser = FontChooserStub()
 
     func makeController() -> TypographySettingsViewController {
-        let controller = TypographySettingsViewController(preferences: self.preferences)
+        let controller = TypographySettingsViewController(preferences: self.preferences, fontChooser: self.fontChooser)
         _ = controller.view
         return controller
     }
@@ -70,6 +71,95 @@ struct TypographySettingsViewControllerTests {
         #expect(controller.checkboxSizePopUp.isEnabled == false)
     }
 
+    @Test func theMenusEndWithCustomAfterASeparator() {
+        let controller = self.makeController()
+        let menus = [
+            controller.readingFontPopUp, controller.textSizePopUp, controller.lineSpacingPopUp, controller.paragraphSpacingPopUp, controller.characterSpacingPopUp
+        ]
+        #expect(menus.map { $0.lastItem?.title } == ["Custom…", "Custom…", "Custom…", "Custom…", "Custom…"])
+        #expect(menus.allSatisfy { $0.item(at: $0.numberOfItems - 2)?.isSeparatorItem == true } == true)
+        #expect(controller.alignmentPopUp.lastItem?.title == "Justified")
+    }
+
+    @Test func customSpacingsComeFromOneSheet() async throws {
+        let controller = self.makeController()
+        let window = NSWindow(contentViewController: controller)
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        defer { window.orderOut(nil) }
+        for popUp in [controller.lineSpacingPopUp, controller.paragraphSpacingPopUp, controller.characterSpacingPopUp] {
+            popUp.select(popUp.lastItem)
+            controller.settingChanged(popUp)
+            // Until something changes, the menu shows what it did.
+            #expect(popUp.titleOfSelectedItem == "Normal")
+            let sheet = try #require(controller.presentedViewControllers?.first as? SpacingSheetController)
+            sheet.finish(nil)
+            #expect(await waitUntil { controller.presentedViewControllers?.isEmpty != false } == true)
+        }
+        controller.lineSpacingPopUp.select(controller.lineSpacingPopUp.lastItem)
+        controller.settingChanged(controller.lineSpacingPopUp)
+        let sheet = try #require(controller.presentedViewControllers?.first as? SpacingSheetController)
+        // As large as its content.
+        #expect(await waitUntil { controller.presentedViewControllers?.first?.view.frame.size == sheet.view.fittingSize } == true)
+        #expect(sheet.view.frame.width > 300)
+        sheet.afterField.onChange(0.8)
+        #expect(controller.paragraphSpacingPopUp.titleOfSelectedItem == "Custom: 12 pt…")
+        #expect(controller.lineSpacingPopUp.titleOfSelectedItem == "Normal")
+        sheet.multipleField.onChange(2)
+        #expect(controller.lineSpacingPopUp.titleOfSelectedItem == "Custom: 2×…")
+        sheet.charactersField.onChange(0.03)
+        #expect(controller.characterSpacingPopUp.titleOfSelectedItem == "Custom: 3 %…")
+        sheet.finish(nil)
+        // Another setting leaves them alone, and a choice from the menu ends its own.
+        controller.settingChanged(nil)
+        #expect(self.preferences.typographySettings.customCharacterSpacing == 0.03)
+        controller.paragraphSpacingPopUp.selectItem(withTitle: "Relaxed")
+        controller.settingChanged(controller.paragraphSpacingPopUp)
+        #expect(self.preferences.typographySettings.customParagraphSpacing == nil)
+        #expect(self.preferences.typographySettings.customLineSpacing == CustomLineSpacing(multiple: 2))
+    }
+
+    @Test func aCustomFontComesFromTheFontsWindow() throws {
+        let controller = self.makeController()
+        controller.readingFontPopUp.selectItem(withTitle: "Georgia")
+        controller.settingChanged(controller.readingFontPopUp)
+        #expect(self.preferences.typographySettings.readingFont == .georgia)
+        controller.readingFontPopUp.select(controller.readingFontPopUp.lastItem)
+        controller.settingChanged(controller.readingFontPopUp)
+        // Until a font is picked, everything stays.
+        #expect(controller.readingFontPopUp.titleOfSelectedItem == "Georgia")
+        #expect(self.fontChooser.shown?.familyName == "Georgia")
+        #expect(self.fontChooser.shown?.pointSize == 15)
+        self.fontChooser.pick(try #require(NSFont(name: "HelveticaNeue-Light", size: 15)))
+        #expect(self.preferences.typographySettings.customFont?.name == "HelveticaNeue-Light")
+        #expect(self.preferences.typographySettings.customTextSize == nil)
+        #expect(controller.readingFontPopUp.titleOfSelectedItem == "Custom: Helvetica Neue…")
+        self.fontChooser.pick(try #require(NSFont(name: "HelveticaNeue-Light", size: 100)))
+        #expect(self.preferences.typographySettings.customTextSize == 72)
+        self.fontChooser.pick(try #require(NSFont(name: "HelveticaNeue-Light", size: 20)))
+        #expect(self.preferences.typographySettings.customTextSize == 20)
+        #expect(controller.textSizePopUp.titleOfSelectedItem == "Custom: 20 pt…")
+        // An open window follows a size from the menu, whose Custom opens the window too.
+        controller.textSizePopUp.selectItem(withTitle: "Large")
+        controller.settingChanged(controller.textSizePopUp)
+        #expect(self.preferences.typographySettings.customTextSize == nil)
+        #expect(self.fontChooser.shown?.pointSize == 17.25)
+        #expect(self.fontChooser.shown?.fontName == "HelveticaNeue-Light")
+        controller.textSizePopUp.select(controller.textSizePopUp.lastItem)
+        controller.settingChanged(controller.textSizePopUp)
+        #expect(controller.textSizePopUp.titleOfSelectedItem == "Large")
+        #expect(self.preferences.typographySettings.customFont?.name == "HelveticaNeue-Light")
+        // A choice from the menu ends the custom font and closes the window, as leaving the tab does.
+        let closed = self.fontChooser.closeCount
+        controller.readingFontPopUp.selectItem(withTitle: "Charter")
+        controller.settingChanged(controller.readingFontPopUp)
+        #expect(self.preferences.typographySettings.customFont == nil)
+        #expect(self.preferences.typographySettings.readingFont == .charter)
+        #expect(self.fontChooser.shown == nil)
+        controller.viewWillDisappear()
+        #expect(self.fontChooser.closeCount == closed + 2)
+    }
+
     @Test func previewShowsTheSampleNote() {
         let preview = TypographySettingsViewController.preview(.standard).string
         #expect(preview.hasPrefix("* Wochenendeinkauf") == true)
@@ -77,7 +167,7 @@ struct TypographySettingsViewControllerTests {
     }
 
     @Test func refreshWaitsForTheView() {
-        let controller = TypographySettingsViewController(preferences: self.preferences)
+        let controller = TypographySettingsViewController(preferences: self.preferences, fontChooser: self.fontChooser)
         controller.refresh()
         #expect(controller.isViewLoaded == false)
     }

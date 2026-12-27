@@ -10,6 +10,7 @@ final class MenuActionsSpy: NSObject, AppMenuActions {
     private(set) var findCount = 0
     private(set) var showMainWindowCount = 0
     private(set) var showSettingsCount = 0
+    private(set) var showAboutCount = 0
     private(set) var closeTabCount = 0
     private(set) var checkForUpdatesCount = 0
 
@@ -31,6 +32,10 @@ final class MenuActionsSpy: NSObject, AppMenuActions {
 
     func showSettings(_ sender: Any?) {
         self.showSettingsCount += 1
+    }
+
+    func showAbout(_ sender: Any?) {
+        self.showAboutCount += 1
     }
 
     func checkForUpdates(_ sender: Any?) {

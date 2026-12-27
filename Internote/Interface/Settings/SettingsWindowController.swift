@@ -30,7 +30,11 @@ internal final class SettingsWindowController {
         self.window.center()
     }
 
-    internal func show() -> Void {
+    /// Opens the window, on the given pane's tab when there is one.
+    internal func show(_ pane: (NSViewController & SettingsPane)? = nil) -> Void {
+        if let pane = pane, let tabs = self.window.contentViewController as? NSTabViewController, let item = tabs.tabViewItem(for: pane) {
+            tabs.tabView.selectTabViewItem(item)
+        }
         for pane in self.panes {
             pane.refresh()
         }

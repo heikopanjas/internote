@@ -18,6 +18,11 @@ internal final class Preferences {
         case bulletStyle
         case checkboxStyle
         case checkboxSize
+        case customFont
+        case customTextSize
+        case customLineSpacing
+        case customParagraphSpacing
+        case customCharacterSpacing
         case openNotes
         case activeNote
         case mainWindowFrame
@@ -62,6 +67,11 @@ internal final class Preferences {
             settings.bullets = self.value(for: .bulletStyle, fallback: standard.bullets)
             settings.checkboxes = self.value(for: .checkboxStyle, fallback: standard.checkboxes)
             settings.checkboxSize = self.value(for: .checkboxSize, fallback: standard.checkboxSize)
+            settings.customFont = (self.store.object(forKey: Key.customFont.rawValue) as? String).flatMap(CustomFont.init(name:))
+            settings.customTextSize = self.number(for: .customTextSize, in: TypographySettings.textSizes)
+            settings.customLineSpacing = (self.store.object(forKey: Key.customLineSpacing.rawValue) as? [Double]).flatMap(CustomLineSpacing.init(numbers:))
+            settings.customParagraphSpacing = (self.store.object(forKey: Key.customParagraphSpacing.rawValue) as? [Double]).flatMap(CustomParagraphSpacing.init(numbers:))
+            settings.customCharacterSpacing = self.number(for: .customCharacterSpacing, in: TypographySettings.characterSpacings)
             return settings
         }
         set {
@@ -77,7 +87,17 @@ internal final class Preferences {
             self.store.set(newValue.bullets.rawValue, forKey: Key.bulletStyle.rawValue)
             self.store.set(newValue.checkboxes.rawValue, forKey: Key.checkboxStyle.rawValue)
             self.store.set(newValue.checkboxSize.rawValue, forKey: Key.checkboxSize.rawValue)
+            self.store.set(newValue.customFont?.name, forKey: Key.customFont.rawValue)
+            self.store.set(newValue.customTextSize, forKey: Key.customTextSize.rawValue)
+            self.store.set(newValue.customLineSpacing?.numbers, forKey: Key.customLineSpacing.rawValue)
+            self.store.set(newValue.customParagraphSpacing?.numbers, forKey: Key.customParagraphSpacing.rawValue)
+            self.store.set(newValue.customCharacterSpacing, forKey: Key.customCharacterSpacing.rawValue)
         }
+    }
+
+    /// A stored number, or nil for none and for one outside the range.
+    private func number(for key: Key, in range: ClosedRange<Double>) -> Double? {
+        return (self.store.object(forKey: key.rawValue) as? Double).flatMap { range.contains($0) == true ? $0 : nil }
     }
 
     private func value<Value: RawRepresentable>(for key: Key, fallback: Value) -> Value where Value.RawValue == String {

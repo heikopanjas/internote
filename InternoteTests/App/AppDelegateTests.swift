@@ -547,7 +547,7 @@ struct AppDelegateTests {
 
     @Test func sourceChangesReachEveryTabAndTheCapturePanel() async throws {
         let (delegate, _) = try await self.launchWithNote()
-        let pane = try #require(delegate.settingsWindow.panes.last as? SourceSettingsViewController)
+        let pane = try #require(delegate.settingsWindow.panes[2] as? SourceSettingsViewController)
         _ = pane.view
         pane.textSizePopUp.selectItem(withTitle: "Large")
         pane.settingChanged(nil)
@@ -572,11 +572,19 @@ struct AppDelegateTests {
         #expect(await delegate.mentionSuggestions() == MentionSuggestions())
     }
 
+    @Test func theFontsWindowShowsOnlyWhatNotesTakeFromIt() {
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        #expect(delegate.validModesForFontPanel(.shared) == [.collection, .face, .size])
+    }
+
     @Test func showSettingsOpensTheSettingsWindow() async throws {
         let (delegate, _) = try await self.launchWithNote()
         delegate.showSettings(nil)
         #expect(delegate.settingsWindow.window.isVisible == true)
-        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source"])
+        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source", "About"])
+        delegate.showAbout(nil)
+        #expect(delegate.settingsWindow.window.title == "About")
         await self.finish(delegate)
     }
 

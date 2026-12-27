@@ -36,6 +36,8 @@ internal struct NoteStyler {
     internal let bullets: BulletStyle
     internal let checkboxes: CheckboxStyle
     internal let checkboxSize: CheckboxSize
+    /// The heights and the space of lines the theme has no rules for.
+    internal let lines: CustomLineSpacing
     /// The note's `#+LANGUAGE:`, for hyphenation.
     internal var language: String?
 
@@ -45,6 +47,7 @@ internal struct NoteStyler {
         self.bullets = settings.bullets
         self.checkboxes = settings.checkboxes
         self.checkboxSize = settings.checkboxSize
+        self.lines = settings.lines
         self.language = language
     }
 
@@ -53,6 +56,7 @@ internal struct NoteStyler {
         let style = self.theme.rules.filter { $0.selector == .document }.reduce(TextStyle.builtInDefault) { $1.textStyle.applied(to: $0) }
         var attributes = self.typography.attributes(text: style, block: BlockStyle(), language: self.language)
         attributes[.foregroundColor] = NSColor.secondaryLabelColor
+        attributes[.paragraphStyle] = self.paragraphStyle(BlockStyle(), text: style)
         return attributes
     }
 
@@ -281,13 +285,23 @@ internal struct NoteStyler {
         return (link as? String) ?? (link as? URL)?.absoluteString ?? ""
     }
 
+    /// The paragraph style of a text, whose line heights are in proportion to its size, so larger headings have room.
+    private func paragraphStyle(_ block: BlockStyle, text: TextStyle) -> NSMutableParagraphStyle {
+        let style = NotesTypography.paragraphStyle(block, text: text)
+        style.minimumLineHeight = self.lines.minimum * text.fontSize
+        // A greatest height below the least one would cut the text.
+        style.maximumLineHeight = self.lines.maximum == 0 ? 0 : max(self.lines.maximum, self.lines.minimum) * text.fontSize
+        style.lineSpacing = self.lines.between * text.fontSize
+        return style
+    }
+
     /// The block's paragraph style on each of its lines: the space before on the first, the space after on the last. Lines
     /// show their own indentation, so there is no indent.
     private func styleParagraphs(of block: PresentationBlock, in lines: NSRange, text: NSMutableAttributedString) {
         var location = lines.location
         while location < lines.upperBound {
             let line = text.mutableString.paragraphRange(for: NSRange(location: location, length: 0))
-            let style = NotesTypography.paragraphStyle(block.blockStyle, text: block.textStyle)
+            let style = self.paragraphStyle(block.blockStyle, text: block.textStyle)
             style.headIndent = 0
             style.firstLineHeadIndent = 0
             style.paragraphSpacingBefore = line.location == lines.location ? style.paragraphSpacingBefore : 0

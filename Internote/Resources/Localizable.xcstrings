@@ -1,6 +1,24 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "% of the text size" : {
+
+    },
+    "%@ %%" : {
+
+    },
+    "%@ pt" : {
+
+    },
+    "0 means no limit. The same height in both is an exact one." : {
+
+    },
+    "AI Queries" : {
+
+    },
+    "About" : {
+
+    },
     "About Internote" : {
 
     },
@@ -47,6 +65,9 @@
 
     },
     "Character Spacing:" : {
+
+    },
+    "Characters" : {
 
     },
     "Charter" : {
@@ -98,6 +119,12 @@
         }
       }
     },
+    "Custom: %@…" : {
+
+    },
+    "Custom…" : {
+
+    },
     "Cut" : {
 
     },
@@ -114,6 +141,9 @@
 
     },
     "Extra Large" : {
+
+    },
+    "Extra space between lines:" : {
 
     },
     "Figures:" : {
@@ -219,7 +249,16 @@
     "Ligatures" : {
 
     },
+    "Line Height" : {
+
+    },
     "Line Spacing:" : {
+
+    },
+    "Line height:" : {
+
+    },
+    "Lines" : {
 
     },
     "Lining" : {
@@ -231,10 +270,22 @@
     "Loose" : {
 
     },
+    "Maximum Line Height" : {
+
+    },
+    "Maximum height:" : {
+
+    },
     "Medium" : {
 
     },
     "Minimize" : {
+
+    },
+    "Minimum Line Height" : {
+
+    },
+    "Minimum height:" : {
 
     },
     "New Note" : {
@@ -280,6 +331,9 @@
 
     },
     "Paragraph Spacing:" : {
+
+    },
+    "Paragraphs" : {
 
     },
     "Paste" : {
@@ -372,7 +426,31 @@
     "Source Font:" : {
 
     },
+    "Space after Paragraphs" : {
+
+    },
+    "Space after:" : {
+
+    },
+    "Space before Paragraphs" : {
+
+    },
+    "Space before:" : {
+
+    },
+    "Space between Characters" : {
+
+    },
+    "Space between Lines" : {
+
+    },
+    "Space between characters:" : {
+
+    },
     "Square" : {
+
+    },
+    "Structured Queries" : {
 
     },
     "Tags" : {
@@ -426,6 +504,16 @@
     "Use the File" : {
 
     },
+    "Version %@ (%@)" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Version %1$@ (%2$@)"
+          }
+        }
+      }
+    },
     "View" : {
 
     },
@@ -439,6 +527,12 @@
 
     },
     "Zoom" : {
+
+    },
+    "pt" : {
+
+    },
+    "× the font's height" : {
 
     },
     "– Dash" : {

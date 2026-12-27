@@ -20,6 +20,8 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     override internal init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         self.textContentStorage?.delegate = self
+        // Fonts come from the settings, whose Fonts window must not follow the selection here.
+        self.usesFontPanel = false
         // Links and checkboxes bring their own look from the styler; the text view only adds the pointing hand.
         self.linkTextAttributes = [.cursor: NSCursor.pointingHand]
     }

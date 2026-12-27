@@ -14,7 +14,7 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 - **Checklists.** Org checkboxes can be ticked in the note or straight from the sidebar, which lists the open items of all notes.
 - **Full-text search.** Results appear while you type.
 - **Tabs.** Each note keeps its own caret, scroll position, and undo history.
-- **Typography.** Choose the font, size, and spacing for your notes, the look of bullets and checkboxes, and a separate monospaced font for the source view.
+- **Typography.** Choose the font, size, and spacing for your notes, from a list or with values of your own, the look of bullets and checkboxes, and a separate monospaced font for the source view.
 - **Safe with other editors.** If another app changes a note while you edit it, Internote asks which version to keep. Text you hadn't saved comes back after a crash.
 
 ## Install
@@ -25,7 +25,7 @@ You need macOS 15 or later and a Mac with Apple Silicon.
 2. Move Internote to your Applications folder and open it.
 3. Choose a folder for your notes. A folder that already holds org files works too.
 
-Releases are notarized by Apple. Internote updates itself through [Sparkle](https://sparkle-project.org): choose **Check for Updates…** in the app menu, or turn on automatic checks in the settings.
+Releases are notarized by Apple. Internote updates itself through [Sparkle](https://sparkle-project.org): choose **Check for Updates…** in the app menu, or turn on automatic checks in Settings > About.
 
 The prereleases on the [releases page](https://github.com/heikopanjas/internote/releases) are test builds. They are signed but not notarized, so macOS asks you to allow them in System Settings > Privacy & Security.
 

@@ -51,6 +51,21 @@ struct NoteStylerTests {
         #expect(heading.paragraphSpacingBefore == 20)
     }
 
+    @Test func lineHeightsGrowWithTheText() throws {
+        var settings = TypographySettings()
+        settings.customLineSpacing = CustomLineSpacing(multiple: 1, minimum: 1.2, maximum: 2, between: 0.2)
+        let text = NoteStyler(settings: settings).styled("* Titel\nText\n\n")
+        let title = try #require(try self.attribute(.paragraphStyle, of: "Titel", in: text) as? NSParagraphStyle)
+        #expect([title.minimumLineHeight, title.maximumLineHeight, title.lineSpacing] == [24, 40, 4])
+        // A greatest height below the least one doesn't cut the text.
+        settings.customLineSpacing = CustomLineSpacing(multiple: 1, minimum: 2, maximum: 1)
+        let limited = NoteStyler(settings: settings).styled("Text\n")
+        #expect((try self.attribute(.paragraphStyle, of: "Text", in: limited) as? NSParagraphStyle)?.maximumLineHeight == 30)
+        // Blank lines have the text's.
+        let blank = try #require(text.attribute(.paragraphStyle, at: text.length - 1, effectiveRange: nil) as? NSParagraphStyle)
+        #expect([blank.minimumLineHeight, blank.maximumLineHeight, blank.lineSpacing] == [18, 30, 3])
+    }
+
     @Test func keywordsAndCheckboxesStandOut() throws {
         let text = self.styler.styled("* TODO Kaufen\n** DONE Erledigt\n- [ ] Milch\n- [X] Brot\n  + [-] Teil\n")
         #expect(try self.color(of: "TODO", in: text) == .controlAccentColor)

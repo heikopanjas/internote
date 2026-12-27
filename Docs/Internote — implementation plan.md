@@ -173,7 +173,7 @@ Source folders:
 | `Model/` | `NoteRecord`, `NoteFileName`, `NoteTemplate`, `Context`, `Tag` |
 | `Interface/Main/` | main window: split view controller, sidebar, note list, search field |
 | `Interface/Capture/` | capture panel and its controller |
-| `Interface/Settings/` | General and Typography panes, adapted from Interdict |
+| `Interface/Settings/` | General, Typography, Source, and About panes, adapted from Interdict |
 | `Editor/` | TextKit 2 editor view, presentation-to-attributes layout, input bridge to Intertext commands |
 | `Text/` | typography, adapted from Interdict (see “Typography”) |
 | `Services/` | `Preferences`, shortcut registration |
@@ -315,7 +315,7 @@ Copied into `Text/` from `Interdict/Text/`:
 - `TypographySettingsViewController` becomes the Typography settings pane, without the translation weight row, with a sample note as its preview; a change rebuilds the theme and reanalyzes open notes
 - The typography keys of Interdict’s `Preferences`
 
-Internote adds two choices of its own (2026-12-27): the bullet of lists (•, ◦, ▪, ‣, –, one by level, or as typed) and the look of checkboxes (seal, bubble, circle, square, diamond, app icon, or as typed), with three sizes.
+Internote adds two choices of its own (2026-12-27): the bullet of lists (•, ◦, ▪, ‣, –, one by level, or as typed) and the look of checkboxes (seal, bubble, circle, square, diamond, app icon, or as typed), with three sizes. The reading font, the text size, and the three spacings also take a custom value: a font and size from the system’s Fonts window, and the spacings from a sheet with a group each for lines, paragraphs, and characters. With a custom font, ordinary text has the weight and slant of the chosen face, and headings and bold text a heavier weight than the table’s semibold where needed. `p` also grows with `s`, so the space between paragraphs follows the text size.
 
 ### Theme rules
 

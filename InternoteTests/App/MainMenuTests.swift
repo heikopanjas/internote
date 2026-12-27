@@ -60,13 +60,14 @@ struct MainMenuTests {
     }
 
     @Test func appActionsTargetTheDelegate() throws {
-        for title in ["Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Notes"] {
+        for title in ["About Internote", "Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Notes"] {
             let item = try #require(self.item(title))
             #expect(item.target === self.actions)
             _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
         }
         #expect(self.actions.checkForUpdatesCount == 1)
         #expect(self.actions.showSettingsCount == 1)
+        #expect(self.actions.showAboutCount == 1)
         #expect(self.actions.newNoteCount == 1)
         #expect(self.actions.saveCount == 1)
         #expect(self.actions.findCount == 1)
@@ -77,8 +78,5 @@ struct MainMenuTests {
         let quit = try #require(self.item("Quit Internote"))
         #expect(quit.target == nil)
         #expect(quit.action == #selector(NSApplication.terminate(_:)))
-        let about = try #require(self.item("About Internote"))
-        #expect(about.target == nil)
-        #expect(about.action == #selector(NSApplication.orderFrontStandardAboutPanel(_:)))
     }
 }

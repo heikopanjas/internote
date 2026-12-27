@@ -62,9 +62,10 @@ internal final class TypographySettingsViewController: NSViewController, Setting
     internal var onChange: () -> Void = {}
 
     private let preferences: Preferences
-
-    internal init(preferences: Preferences) {
+    private let fontChooser: any FontChoosing
+    internal init(preferences: Preferences, fontChooser: any FontChoosing) {
         self.preferences = preferences
+        self.fontChooser = fontChooser
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -98,6 +99,10 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         for (item, font) in zip(self.readingFontPopUp.itemArray, ReadingFont.allCases) {
             let sample = NotesFontProvider.shared.font(family: font.themeFamily, size: NSFont.systemFontSize)
             item.attributedTitle = NSAttributedString(string: font.displayName, attributes: [.font: sample])
+        }
+        for popUp in [self.readingFontPopUp, self.textSizePopUp, self.lineSpacingPopUp, self.paragraphSpacingPopUp, self.characterSpacingPopUp] {
+            popUp.menu?.addItem(.separator())
+            popUp.addItem(withTitle: String(localized: "Custom…"))
         }
         for popUp in self.popUps {
             popUp.target = self
@@ -158,6 +163,12 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         self.refresh()
     }
 
+    /// The Fonts window belongs to this tab.
+    override internal func viewWillDisappear() {
+        super.viewWillDisappear()
+        self.fontChooser.close()
+    }
+
     /// The menus in the order of the grid.
     internal var popUps: [NSPopUpButton] {
         return [
@@ -179,6 +190,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         Self.select(settings.paragraphSpacing, in: self.paragraphSpacingPopUp)
         Self.select(settings.characterSpacing, in: self.characterSpacingPopUp)
         Self.select(settings.alignment, in: self.alignmentPopUp)
+        self.showCustomValues(settings)
         Self.select(settings.bullets, in: self.bulletsPopUp)
         Self.select(settings.checkboxes, in: self.checkboxesPopUp)
         Self.select(settings.checkboxSize, in: self.checkboxSizePopUp)
@@ -191,7 +203,22 @@ internal final class TypographySettingsViewController: NSViewController, Setting
     }
 
     /// Saves what the controls show. A menu without a selection keeps its saved choice.
+    ///
+    /// Custom opens the Fonts window or the sheet for spacings, also when it is chosen already, and the setting changes only once something is
+    /// picked there.
     @objc internal func settingChanged(_ sender: Any?) -> Void {
+        if let popUp = sender as? NSPopUpButton, Self.isCustom(popUp) == true {
+            if popUp === self.readingFontPopUp || popUp === self.textSizePopUp {
+                self.refresh()
+                self.chooseFont()
+                return
+            }
+            if [self.lineSpacingPopUp, self.paragraphSpacingPopUp, self.characterSpacingPopUp].contains(popUp) == true {
+                self.refresh()
+                self.chooseSpacing()
+                return
+            }
+        }
         let saved = self.preferences.typographySettings
         var settings = TypographySettings()
         settings.readingFont = Self.choice(in: self.readingFontPopUp, saved: saved.readingFont)
@@ -204,9 +231,82 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         settings.bullets = Self.choice(in: self.bulletsPopUp, saved: saved.bullets)
         settings.checkboxes = Self.choice(in: self.checkboxesPopUp, saved: saved.checkboxes)
         settings.checkboxSize = Self.choice(in: self.checkboxSizePopUp, saved: saved.checkboxSize)
+        // A menu that shows Custom, or nothing, keeps what is saved.
+        settings.customFont = Self.isPreset(self.readingFontPopUp) == true ? nil : saved.customFont
+        settings.customTextSize = Self.isPreset(self.textSizePopUp) == true ? nil : saved.customTextSize
+        settings.customLineSpacing = Self.isPreset(self.lineSpacingPopUp) == true ? nil : saved.customLineSpacing
+        settings.customParagraphSpacing = Self.isPreset(self.paragraphSpacingPopUp) == true ? nil : saved.customParagraphSpacing
+        settings.customCharacterSpacing = Self.isPreset(self.characterSpacingPopUp) == true ? nil : saved.customCharacterSpacing
         settings.hyphenation = self.hyphenationCheckbox.state == .on
         settings.ligatures = self.ligaturesCheckbox.state == .on
+        if sender as? NSPopUpButton === self.readingFontPopUp {
+            self.fontChooser.close()
+        }
         self.save(settings)
+    }
+
+    private static func isCustom(_ popUp: NSPopUpButton) -> Bool {
+        return popUp.selectedItem != nil && popUp.selectedItem == popUp.lastItem
+    }
+
+    private static func isPreset(_ popUp: NSPopUpButton) -> Bool {
+        return popUp.selectedItem != nil && Self.isCustom(popUp) == false
+    }
+
+    private func chooseFont() -> Void {
+        self.fontChooser.show(Self.font(self.preferences.typographySettings)) { [weak self] font in
+            self?.use(font)
+        }
+    }
+
+    private func chooseSpacing() -> Void {
+        self.presentAsSheet(
+            SpacingSheetController(settings: self.preferences.typographySettings) { [weak self] settings in
+                self?.save(settings)
+            })
+    }
+
+    /// Takes the font picked in the Fonts window, and its size when that is another one. The spacings grow and shrink with the size.
+    private func use(_ font: NSFont) -> Void {
+        var settings = self.preferences.typographySettings
+        let current = Self.font(settings)
+        if font.fontName != current.fontName, let custom = CustomFont(name: font.fontName) {
+            settings.customFont = custom
+        }
+        if font.pointSize != current.pointSize {
+            settings.customTextSize = min(max(Double(font.pointSize), TypographySettings.textSizes.lowerBound), TypographySettings.textSizes.upperBound)
+        }
+        self.save(settings)
+    }
+
+    /// The font of ordinary text.
+    private static func font(_ settings: TypographySettings) -> NSFont {
+        let size = settings.pointSize
+        return settings.customFont.flatMap { NSFont(name: $0.name, size: size) } ?? NotesFontProvider.shared.font(family: settings.fontFamily, size: size)
+    }
+
+    /// The last item of a menu names the custom value, the font in itself, and is selected while there is one.
+    private func showCustomValues(_ settings: TypographySettings) -> Void {
+        let number = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0 ... 2))
+        let font = settings.customFont.map(\.family)
+        Self.show(font, in: self.readingFontPopUp, font: font.map { NotesFontProvider.shared.font(family: $0, size: NSFont.systemFontSize) })
+        Self.show(settings.customTextSize.map { String(localized: "\($0.formatted(number)) pt") }, in: self.textSizePopUp)
+        Self.show(settings.customLineSpacing.map { "\($0.multiple.formatted(number))×" }, in: self.lineSpacingPopUp)
+        Self.show(
+            settings.customParagraphSpacing.map { String(localized: "\((($0.before + $0.after) * settings.pointSize).formatted(number)) pt") },
+            in: self.paragraphSpacingPopUp)
+        Self.show(settings.customCharacterSpacing.map { String(localized: "\(($0 * 100).formatted(number)) %") }, in: self.characterSpacingPopUp)
+    }
+
+    private static func show(_ value: String?, in popUp: NSPopUpButton, font: NSFont? = nil) -> Void {
+        guard let value = value else {
+            popUp.lastItem?.attributedTitle = nil
+            popUp.lastItem?.title = String(localized: "Custom…")
+            return
+        }
+        let font = font ?? NSFont.menuFont(ofSize: NSFont.systemFontSize)
+        popUp.lastItem?.attributedTitle = NSAttributedString(string: String(localized: "Custom: \(value)…"), attributes: [.font: font])
+        popUp.select(popUp.lastItem)
     }
 
     @objc internal func restoreDefaults(_ sender: Any?) -> Void {
@@ -221,6 +321,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
     private func save(_ settings: TypographySettings) -> Void {
         self.preferences.typographySettings = settings
         self.refresh()
+        self.fontChooser.follow(Self.font(settings))
         self.onChange()
     }
 

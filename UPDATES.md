@@ -4,6 +4,45 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.16.0, own sheet for custom spacings 17:32)
+
+- custom for the line, paragraph, and character spacing opens one sheet of internote's own instead of the spacing panel of macos: the user found it cramped and unclear which value belongs to what, and its layout can't be changed
+- the sheet has a named group each for lines, paragraphs, and characters, labels that say what they set, and more room; the character spacing moved there from its field in the pane
+- an exact line height is the same minimum and maximum, so the panel's three choices for it are gone
+- values keep two decimals, while the system's panel rounded them to one
+- version bump: none, 0.16.0 is not committed yet
+
+### 2026-12-27 (v0.16.0, system panels for custom values 17:25)
+
+- custom for the text size opens the fonts window, and custom for the line and paragraph spacing opens the spacing panel of macos, which textedit has too, instead of number fields, as the user prefers; notes follow each change, and cancel brings the values back
+- this corrects the entry below: macos does have a panel for spacing, just not in the fonts window; only character spacing has none with a number, so it keeps its field
+- the panel also sets a least, greatest, or exact line height, the space between lines, and the space before paragraphs; headings get them in proportion to their size
+- the panel's points are stored as fractions of the text size, so the spacings still grow with it
+- version bump: none, 0.16.0 is not committed yet
+
+### 2026-12-27 (v0.16.0, custom fonts and spacings 17:11)
+
+- the menus for the reading font, the text size, and the line, paragraph, and character spacing end with custom after a separator, as the user asked
+- a custom reading font comes from the system's fonts window with its style, so light or medium text is possible; headings and bold text are always heavier than it
+- a size picked in that window becomes the custom text size; the other custom values are numbers in a field beside their menu, since the window has none for spacing
+- the space around paragraphs grows with the text size, so the spacings fit a custom size; this also changes notes with a small, large, or extra large text size a little, while medium stays the same
+- the source tab keeps its menus as they are
+- version bump: 0.15.0 to 0.16.0 (minor - new feature)
+
+### 2026-12-27 (v0.15.0, about tab 17:02)
+
+- the settings have an about tab with the icon, the name, the version, and the copyright, adapted from interdict, and about internote in the app menu opens it instead of the standard panel, as the user asked
+- the update controls moved there from the general tab, with a button to check for updates now as in interdict; check for updates in the app menu stays
+- about internote is disabled until a notes folder is chosen, like settings, since both open the same window
+- version bump: 0.14.1 to 0.15.0 (minor - new feature)
+
+### 2026-12-27 (v0.14.1, buttons for queries in the title bar 16:06)
+
+- the sidebar button is square.stack.3d.up, filled while the sidebar shows, instead of rex's rectangle.stack; it also follows a sidebar that opens for a search or closes when its edge is dragged
+- two new buttons to its right, rectangle.stack for structured queries and sparkles.rectangle.stack for ai queries, have a tooltip but do nothing yet, as the user asked
+- the tabs start 60 points further to the right, so the title bar no longer matches rex there
+- version bump: 0.14.0 to 0.14.1 (patch - new look, the queries themselves come later)
+
 ### 2026-12-27 (v0.14.0, six checkbox shapes in three sizes 15:53)
 
 - checkboxes come in six shapes of sf symbols, seal, bubble, circle, square, diamond, and app icon, besides as typed, and in three sizes, small, medium, and large, both in the typography settings, as the user asked; ticked ones are outlined like checkmark.square now, not filled
