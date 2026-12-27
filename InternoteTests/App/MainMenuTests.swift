@@ -64,7 +64,7 @@ struct MainMenuTests {
     }
 
     @Test func appActionsTargetTheDelegate() throws {
-        for title in ["About Internote", "Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Notes"] {
+        for title in ["About Internote", "Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Structured Query…", "Notes"] {
             let item = try #require(self.item(title))
             #expect(item.target === self.actions)
             _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
@@ -75,6 +75,9 @@ struct MainMenuTests {
         #expect(self.actions.newNoteCount == 1)
         #expect(self.actions.saveCount == 1)
         #expect(self.actions.findCount == 1)
+        #expect(self.actions.queryCount == 1)
+        #expect(self.item("Structured Query…")?.keyEquivalent == "f")
+        #expect(self.item("Structured Query…")?.keyEquivalentModifierMask == [.command, .shift])
         #expect(self.actions.showMainWindowCount == 1)
     }
 

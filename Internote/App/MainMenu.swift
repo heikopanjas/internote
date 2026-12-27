@@ -60,6 +60,7 @@ internal enum MainMenu {
         menu.addItem(Self.item(String(localized: "Select All"), action: #selector(NSText.selectAll(_:)), key: "a"))
         menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Find…"), action: #selector(AppMenuActions.find(_:)), key: "f", target: actions))
+        menu.addItem(Self.item(String(localized: "Structured Query…"), action: #selector(AppMenuActions.queryNotes(_:)), key: "f", modifiers: [.command, .shift], target: actions))
         return menu
     }
 

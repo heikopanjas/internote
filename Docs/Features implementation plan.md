@@ -16,7 +16,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | **C** | **Structured query** | | |
 | 6 | Query language | §5 | Done, 0.20.1 |
 | 7 | Queries on the index | §5 | Done, 0.20.2 |
-| 8 | Query popup, ⇧⌘F | §3, §5 | Open |
+| 8 | Query popup, ⇧⌘F | §3, §5 | Done, 0.21.0 |
 | **D** | **Folding and structuring** | | |
 | 9 | Outline of a note, and moving up and down | §4 | Open |
 | 10 | Changing the level | §4 | Open |
@@ -123,15 +123,15 @@ A wrapped line starts under the bullet, and nested lists move in by only two nar
 
 ### Step 6: Query language
 
-`@Home AND (#shopping OR milk) NOT "oat milk"`
+`@Home and (#shopping or milk) not "oat milk"`
 
 - [x] `Query` in `Model/`: a tree of context, tag, word, phrase, AND, OR, and NOT
-- [x] Parser: operators in capitals, words side by side mean AND, NOT binds before AND before OR, parentheses group
+- [x] Parser: operators in capitals or not, words side by side mean AND, NOT binds before AND before OR, parentheses group
 - [x] Names compare by `Mention.key(_:)`, so umlauts and hyphens work as in the sidebar
 - [x] A word finds every word that starts with it, as in the sidebar; text in quotes, German ones too, must match exactly
 - [x] Errors say what is wrong and where, such as a missing parenthesis; an unfinished query is no error while it is typed
 
-**Done when** tests cover precedence, nesting, quotes, operators as ordinary lowercase words, and every error.
+**Done when** tests cover precedence, nesting, quotes, operators as ordinary words in quotes, and every error.
 
 ### Step 7: Queries on the index
 
@@ -145,11 +145,11 @@ FTS5 has these operators for words, but contexts and tags are in tables of their
 
 ### Step 8: Query popup, ⇧⌘F
 
-- [ ] A popup over the main window for queries now and AI later: a field on top, content below, Escape and a second ⇧⌘F close it
-- [ ] The title bar's `rectangle.stack` button and a menu item open it too
-- [ ] Results as typed, with title, contexts, and snippet; arrows select, Return opens, ⌘Return opens a new tab
-- [ ] `@` and `#` offer names from the picker's list and complete them in place; today's picker takes a name out of the text, so it needs a second way to finish
-- [ ] The error or the number of results below the field; the last query is there when the popup opens again
+- [x] A popup that hangs from its title bar button, for queries now and AI later: a field on top, content below, Escape and a second ⇧⌘F close it
+- [x] The title bar's `rectangle.stack` button and a menu item open it too
+- [x] Results as typed, with title, contexts, and snippet; arrows select, Return opens, ⌘Return opens a new tab
+- [x] `@` and `#` offer names from the picker's list and complete them in place; today's picker takes a name out of the text, so it needs a second way to finish
+- [x] The error or the number of results below the field; the last query is there when the popup opens again
 
 **Done when** a query can be written, corrected, and its note opened without the mouse, and VoiceOver reads the results.
 

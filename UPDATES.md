@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.21.0, query popup 19:31)
+
+- structured queries have an interface: shift command f, edit > structured query, or the title bar button opens a popup, and the same or escape closes it; as the user chose, it hangs from its button by a triangle and is 840 points wide
+- notes appear while typing with their contexts and the text around the match; the arrows select, return opens, and command return opens in a new tab, so the hands stay on the keyboard
+- at and number signs offer the names the notes have and complete them in place; the picker of the notes takes them out of the text instead
+- and, or, and not are operators in lowercase too, as the user chose, which 0.20.1 allowed in capitals only; in quotes they are ordinary words
+- an unfinished query finds the notes of its finished part, since otherwise the list would vanish while typing an operator; only a wrong query is reported, with its wrong part in red
+- the popup is a panel of its own instead of a view in the window, so the mouse pointer, the shadow, and voiceover work as in any window; formats and close tab stop at it instead of reaching the note behind it
+- eighth step of the features implementation plan, which completes its third part
+- version bump: 0.20.2 to 0.21.0 (minor - new feature)
+
 ### 2026-12-27 (v0.20.2, queries on the index 19:09)
 
 - the index answers structured queries, still without an interface: every term is a condition of its own, because contexts and tags are in other tables than the words

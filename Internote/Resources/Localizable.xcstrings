@@ -13,7 +13,13 @@
     "%lld characters" : {
 
     },
+    "%lld notes" : {
+
+    },
     "0 means no limit. The same height in both is an exact one." : {
+
+    },
+    "1 note" : {
 
     },
     "A name is missing after this sign." : {
@@ -156,6 +162,9 @@
 
     },
     "Edit" : {
+
+    },
+    "Example: @Home and (#shopping or milk) not \"oat milk\"" : {
 
     },
     "Extra Large" : {
@@ -336,6 +345,9 @@
     "No folder chosen" : {
 
     },
+    "No notes" : {
+
+    },
     "Normal" : {
 
     },
@@ -492,6 +504,12 @@
     "Structured Queries" : {
 
     },
+    "Structured Query" : {
+
+    },
+    "Structured Query…" : {
+
+    },
     "Tags" : {
 
     },
@@ -502,6 +520,9 @@
 
     },
     "The file isn't UTF-8 text." : {
+
+    },
+    "The first %lld notes" : {
 
     },
     "The notes folder can no longer be found." : {
@@ -599,6 +620,9 @@
 
     },
     "‣ Triangle" : {
+
+    },
+    "↩ Open   ⌘↩ Open in New Tab" : {
 
     },
     "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close" : {

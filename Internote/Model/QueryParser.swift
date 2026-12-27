@@ -28,7 +28,7 @@ internal struct QueryParser {
         return query
     }
 
-    /// `a OR b`
+    /// `a or b`
     private mutating func alternatives() throws(QueryError) -> Query {
         var queries = [try self.conditions()]
         while self.take(.or) != nil {
@@ -37,7 +37,7 @@ internal struct QueryParser {
         return .any(queries)
     }
 
-    /// `a AND b`, and `a b`
+    /// `a and b`, and `a b`
     private mutating func conditions() throws(QueryError) -> Query {
         var queries = [try self.condition()]
         while let next = self.tokens.first, next.kind != .or, next.kind != .closing {
@@ -47,7 +47,7 @@ internal struct QueryParser {
         return .all(queries)
     }
 
-    /// `NOT a`; two of them cancel each other out.
+    /// `not a`; two of them cancel each other out.
     private mutating func condition() throws(QueryError) -> Query {
         var isNegated = false
         while self.take(.not) != nil {

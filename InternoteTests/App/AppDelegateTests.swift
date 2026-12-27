@@ -191,6 +191,20 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    @Test func theQueryPopupOpensWithTheNamesOfTheNotes() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        delegate.mainWindow.window.orderOut(nil)
+        delegate.queryNotes(nil)
+        #expect(delegate.mainWindow.window.isVisible == true)
+        #expect(delegate.mainWindow.query.isShown == true)
+        #expect(delegate.mainWindow.query.store === delegate.indexer?.store)
+        let offered = await delegate.mainWindow.query.mentionPicker.suggestions()
+        #expect(offered == (await delegate.mentionSuggestions()))
+        delegate.queryNotes(nil)
+        #expect(delegate.mainWindow.query.isShown == false)
+        await self.finish(delegate)
+    }
+
     @Test func hotkeyAndNewNoteOpenTheCapturePanel() async throws {
         let (delegate, _) = try await self.launchWithNote()
         defer { delegate.capture.panel.orderOut(nil) }

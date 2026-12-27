@@ -17,6 +17,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal let tabs: NoteTabsController
     internal let titleBar: TitleBarView
     internal let split = NSSplitViewController()
+    internal let query = QueryController()
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
     internal var onToggle: (OpenTodo) -> Void = { _ in }
@@ -31,6 +32,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
             if self.store !== oldValue {
                 self.sidebar.show(SidebarContent())
             }
+            self.query.store = self.store
             self.scheduleReload()
         }
     }
@@ -42,6 +44,12 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal var onFrameChange: (String) -> Void = { _ in }
     private let reloadDelay: Duration
     private var sidebarObservation: NSKeyValueObservation?
+    /// The event the app is handling; a seam, since tests have none.
+    internal var currentEvent: () -> NSEvent? = {
+        return NSApp.currentEvent
+    }
+    /// When the click happened that closed the query popup by making this window the key window.
+    private var closingClick: TimeInterval?
 
     internal init(reloadDelay: Duration = .milliseconds(100), settings: TypographySettings = .standard) {
         self.reloadDelay = reloadDelay
@@ -68,6 +76,15 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         ])
         self.titleBar.sidebarButton.target = self
         self.titleBar.sidebarButton.action = #selector(self.showOrHideSidebar(_:))
+        self.titleBar.queryButton.target = self
+        self.titleBar.queryButton.action = #selector(self.clickedQueryButton(_:))
+        self.titleBar.queryButton.sendAction(on: .leftMouseDown)
+        self.query.onVisibilityChange = { [weak self] isVisible in
+            self?.titleBar.isQueryVisible = isVisible
+        }
+        self.query.onOpen = { [weak self] path, inNewTab in
+            self?.onOpenNote(path, inNewTab)
+        }
         let sidebarItem = NSSplitViewItem(sidebarWithViewController: self.sidebar)
         sidebarItem.minimumThickness = 220
         // The sidebar starts below the title bar, which spans the whole window.
@@ -132,11 +149,17 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
 
     internal func windowDidResize(_ notification: Notification) {
         self.placeWindowButtons()
+        self.query.panel.place()
         self.onFrameChange(self.window.frameDescriptor)
     }
 
+    /// The query popup has the keyboard while it shows, so it is done when this window gets it.
     internal func windowDidBecomeKey(_ notification: Notification) {
         self.placeWindowButtons()
+        if self.query.isShown == true {
+            self.closingClick = self.currentEvent()?.timestamp
+            self.query.close()
+        }
     }
 
     internal func windowDidResignKey(_ notification: Notification) {
@@ -205,6 +228,26 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.window.makeFirstResponder(self.sidebar.searchField)
     }
 
+    /// Opens the popup for structured queries under its button, or closes it.
+    internal func toggleQuery() -> Void {
+        if self.query.isShown == true {
+            self.query.close()
+        }
+        else {
+            self.show()
+            self.query.show(over: self.window, under: self.titleBar.queryButton)
+        }
+    }
+
+    /// The title bar's button does the same. A click on it while the popup shows closes the popup before the button gets the click, which
+    /// would open it again.
+    @objc internal func clickedQueryButton(_ sender: Any?) -> Void {
+        let click = self.currentEvent()?.timestamp
+        if click == nil || click != self.closingClick {
+            self.toggleQuery()
+        }
+    }
+
     /// The text typed in the search field.
     internal var searchText: String {
         return self.sidebar.searchField.stringValue
@@ -228,6 +271,9 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     /// Shows what the index has for the search text. Reloads can overlap, and an older one may end last, so only the latest shows, and
     /// only while its index and its text are still the ones in the window.
     internal func reload() async -> Void {
+        if self.query.isShown == true {
+            self.query.reload()
+        }
         self.reloadCount += 1
         let number = self.reloadCount
         guard let store = self.store else {
@@ -301,6 +347,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     }
 
     internal func windowWillClose(_ notification: Notification) {
+        self.query.close()
         self.onClose()
     }
 }

@@ -54,6 +54,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.capture.suggestions = { [unowned self] in
             return await self.mentionSuggestions()
         }
+        self.mainWindow.query.mentionPicker.suggestions = { [unowned self] in
+            return await self.mentionSuggestions()
+        }
         self.mainWindow.tabs.mentionSuggestions = { [unowned self] in
             return await self.mentionSuggestions()
         }
@@ -336,6 +339,11 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     /// Opens the main window with the focus in the search field.
     @objc internal func find(_ sender: Any?) -> Void {
         self.mainWindow.focusSearch()
+    }
+
+    /// Opens or closes the popup for structured queries over the main window.
+    @objc internal func queryNotes(_ sender: Any?) -> Void {
+        self.mainWindow.toggleQuery()
     }
 
     /// Ticks an open item in its note; the index change then removes it from the list. A failed tick reloads the list.

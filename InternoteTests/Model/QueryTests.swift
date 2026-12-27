@@ -37,8 +37,9 @@ struct QueryTests {
         // Parentheses.
         ("(a)", "a"), ("((a b))", "(a & b)"), ("(a OR b) c", "((a | b) & c)"), ("NOT (a OR b)", "!(a | b)"), ("a(b)c", "(a & b & c)"),
         ("@Home AND (#shopping OR milk) NOT \"oat milk\"", "(@Home & (#shopping | milk) & !'oat milk')"),
-        // Operators are in capitals, and quotes make them words.
-        ("this and that or not", "(this & and & that & or & not)"), ("a \"AND\" b", "(a & 'AND' & b)"), ("ANDY", "ANDY"),
+        // Operators work in capitals or not, and quotes make them words.
+        ("@Home and (#shopping or milk) not \"oat milk\"", "(@Home & (#shopping | milk) & !'oat milk')"), ("this And that oR Not a", "((this & that) | !a)"),
+        ("this \"and\" that", "(this & 'and' & that)"), ("android order nothing", "(android & order & nothing)"), ("a \"AND\" b", "(a & 'AND' & b)"), ("ANDY", "ANDY"),
         // Signs no note can be searched for.
         ("a & b", "(a & b)"), ("- milk", "milk"), ("a \"...\" b", "(a & b)")
     ])
@@ -89,7 +90,7 @@ struct QueryTests {
     }
 
     /// While a correct query is typed, no beginning of it is a mistake.
-    @Test(arguments: ["@Home AND (#shopping OR milk) NOT \"oat milk\"", "NOT (a OR (b c)) @x"])
+    @Test(arguments: ["@Home AND (#shopping OR milk) NOT \"oat milk\"", "NOT (a OR (b c)) @x", "@Home and (#shopping or milk) not \"oat milk\""])
     func typingAQueryNeverComplains(text: String) {
         for end in text.indices {
             do {
@@ -99,5 +100,22 @@ struct QueryTests {
                 #expect(error.isUnfinished == true, "\(text[..<end])")
             }
         }
+    }
+
+    /// What is found while a query is typed: its finished part.
+    @Test(arguments: [
+        ("milk A", "milk"), ("milk AN", "milk"), ("milk AND", "milk"), ("milk AND NOT (", "milk"), ("milk O", "milk"), ("milk NO", "milk"),
+        ("(milk OR (oat", "(milk OR oat)"), ("(milk OR (", "milk"), ("milk \"oat dr", "milk"), ("milk #", "milk"), ("milk A ", "milk A"), ("milk an", "milk"), ("milk an ", "milk an"),
+        ("milk and not (", "milk"), ("milk n", "milk"), ("milk ant", "milk ant")
+    ])
+    func theFinishedPartOfAnUnfinishedQueryCounts(text: String, part: String) throws {
+        #expect(try Query.whileTyping(text) == Query(part))
+    }
+
+    @Test func withoutAFinishedPartThereIsNothingToSearchFor() throws {
+        for text in ["", "(", "NOT (", "@", "\"milk", String(repeating: "NOT ", count: 100_000)] {
+            #expect(try Query.whileTyping(text) == nil)
+        }
+        #expect(throws: QueryError.self) { try Query.whileTyping("milk) AND") }
     }
 }

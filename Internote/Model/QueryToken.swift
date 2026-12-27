@@ -62,13 +62,18 @@ internal struct QueryToken: Equatable {
         return tokens
     }
 
+    /// Whether this place is in quotes, closed or not yet.
+    internal static func isInPhrase(at location: Int, of text: NSString) -> Bool {
+        return text.substring(to: location).count(where: Self.quotes.contains) % 2 == 1
+    }
+
     private static func kind(of word: String) -> Kind? {
-        switch word {
-            case "AND":
+        switch word.lowercased() {
+            case "and":
                 return .and
-            case "OR":
+            case "or":
                 return .or
-            case "NOT":
+            case "not":
                 return .not
             default:
                 return Self.isSearchable(word) == true ? .term(.word(word)) : nil

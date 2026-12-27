@@ -8,6 +8,7 @@ final class MenuActionsSpy: NSObject, AppMenuActions {
     private(set) var newNoteCount = 0
     private(set) var saveCount = 0
     private(set) var findCount = 0
+    private(set) var queryCount = 0
     private(set) var showMainWindowCount = 0
     private(set) var showSettingsCount = 0
     private(set) var showAboutCount = 0
@@ -24,6 +25,10 @@ final class MenuActionsSpy: NSObject, AppMenuActions {
 
     func find(_ sender: Any?) {
         self.findCount += 1
+    }
+
+    func queryNotes(_ sender: Any?) {
+        self.queryCount += 1
     }
 
     func showMainWindow(_ sender: Any?) {
