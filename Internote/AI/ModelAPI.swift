@@ -11,6 +11,10 @@ internal protocol ModelAPI: Sendable {
     func modelsRequest(apiKey: String) -> URLRequest
     /// The models of an answer that can take part in a conversation, the best to choose from first.
     func models(from data: Data) throws(AIError) -> [ModelInfo]
+    /// A request whose answer comes as a stream.
+    func answerRequest(for query: AIQuery, apiKey: String) -> URLRequest
+    /// Reads one event of that stream.
+    func event(from data: Data) throws(AIError) -> AnswerEvent
     func error(status: Int, body: Data, retryAfter: String?) -> AIError
 }
 
@@ -18,6 +22,11 @@ extension ModelAPI {
     /// Listing models takes a moment; a connection that hangs shouldn't take longer.
     internal static var listTimeout: TimeInterval {
         return 30
+    }
+
+    /// How long an answer's stream may be silent. A model can think for minutes before it writes.
+    internal static var answerTimeout: TimeInterval {
+        return 600
     }
 
     internal func decode<Answer: Decodable>(_ type: Answer.Type, from data: Data) throws(AIError) -> Answer {

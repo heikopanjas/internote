@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-27 (v0.25.1, ai answers 21:38)
+
+- the app can ask claude or openai a question with notes attached and read the answer as it arrives, still without an interface
+- answers are asked for in org format, in the language of the question, and without a file header, so they can become notes
+- an answer counts as complete only when the provider says so; one that breaks off, is stopped, or gets too long keeps what arrived and says why it ended
+- openai is told not to store the questions and answers, which it would do for at least 30 days otherwise
+- sixteenth step of the features implementation plan
+- version bump: 0.25.0 to 0.25.1 (patch - nothing to use yet)
+
 ### 2026-12-27 (v0.25.0, ai settings 21:12)
 
 - settings have an ai tab with the api keys of claude and openai, and menus for the provider, model, and effort of ai queries, which come next

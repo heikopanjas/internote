@@ -7,6 +7,10 @@ import Synchronization
 final class HTTPClientStub: HTTPClient {
     enum Reply: Sendable {
         case response(String, status: Int = 200, headers: [String: String] = [:])
+        /// A successful response whose connection breaks after this.
+        case interrupted(String)
+        /// A successful response that says no more after this, until it is cancelled.
+        case silent(String)
         case failure
         case notHTTP
     }
@@ -31,10 +35,28 @@ final class HTTPClientStub: HTTPClient {
                     throw URLError(.badServerResponse)
                 }
                 return (Data(body.utf8), response)
-            case .failure:
+            case .interrupted, .silent, .failure:
                 throw URLError(.notConnectedToInternet)
             case .notHTTP:
                 return (Data(), URLResponse(url: url, mimeType: nil, expectedContentLength: 0, textEncodingName: nil))
+        }
+    }
+
+    func lines(for request: URLRequest) async throws -> (any AsyncSequence<Data, any Error> & Sendable, URLResponse) {
+        switch self.reply {
+            case .response, .failure, .notHTTP:
+                let (data, response) = try await self.data(for: request, delegate: nil)
+                return (LineSequence(bytes: ByteSequence(data: data)), response)
+            case .interrupted(let body):
+                let (_, response) = try await HTTPClientStub(.response("")).data(for: request, delegate: nil)
+                return (LineSequence(bytes: ByteSequence(data: Data(body.utf8), error: URLError(.networkConnectionLost))), response)
+            case .silent(let body):
+                let (_, response) = try await HTTPClientStub(.response("")).data(for: request, delegate: nil)
+                let (stream, continuation) = AsyncThrowingStream.makeStream(of: Data.self)
+                for line in body.split(separator: "\n") {
+                    continuation.yield(Data(line.utf8))
+                }
+                return (stream, response)
         }
     }
 }

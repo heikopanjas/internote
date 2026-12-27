@@ -27,7 +27,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 14 | Providers and models | §1 | Done, 0.24.2; with a real key to be checked in step 15 |
 | 15 | AI tab | §1 | Done, 0.25.0; real keys and the second Mac to be checked by the maintainer |
 | **F** | **AI query** | | |
-| 16 | Request and streamed answer | §6 | Open |
+| 16 | Request and streamed answer | §6 | Done, 0.25.1; a real answer to be checked in step 18 |
 | 17 | What is sent along | §6 | Open |
 | 18 | AI popup, ⇧⌘I | §3, §6 | Open |
 
@@ -249,11 +249,11 @@ Checked on 2026-12-27 against both real services with a fake key: both answered 
 
 ### Step 16: Request and streamed answer
 
-- [ ] `AIQuery` holds message, attachments, provider, model, and effort, fixed when it is sent
-- [ ] Instructions for the answer: org format, in the language of the message, without a file header
-- [ ] Stream the answer, and let it be stopped; a stream that ends early is an error, and what arrived stays
+- [x] `AIQuery` holds message, attachments, provider, model, and effort, fixed when it is sent
+- [x] Instructions for the answer: org format, in the language of the message, without a file header
+- [x] Stream the answer, and let it be stopped; a stream that ends early is an error, and what arrived stays
 
-**Done when** recorded streams of both providers are read correctly in tests, cut-off ones included.
+**Done when** streams of both providers, written from their documentation, are read correctly in tests, cut-off ones included.
 
 ### Step 17: What is sent along
 

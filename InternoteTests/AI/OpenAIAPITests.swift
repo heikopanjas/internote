@@ -55,4 +55,42 @@ struct OpenAIAPITests {
     func aSpentLimitIsNotTooManyRequests(status: Int, body: String, error: AIError) {
         #expect(self.api.error(status: status, body: Data(body.utf8), retryAfter: "3") == error)
     }
+
+    @Test func aQuestionIsNeverStored() throws {
+        let query = AIQuery(message: "Hello", attachments: [], choice: ModelChoice(provider: .openAI, model: "gpt-6.2-sol", effort: .maximum))
+        let request = self.api.answerRequest(for: query, apiKey: "sk-test")
+        #expect(request.url?.absoluteString == "https://api.openai.com/v1/responses")
+        #expect(request.httpMethod == "POST")
+        #expect(request.value(forHTTPHeaderField: "authorization") == "Bearer sk-test")
+        let data = try #require(request.httpBody)
+        let body = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(Set(body.keys) == ["model", "instructions", "input", "stream", "store", "reasoning"])
+        #expect(body["store"] as? Bool == false)
+        #expect(body["stream"] as? Bool == true)
+        #expect(body["input"] as? String == "Hello")
+        #expect(body["instructions"] as? String == AIQuery.instructions)
+        #expect(body["reasoning"] as? [String: String] == ["effort": "max"])
+        let withoutEffort = AIQuery(message: "Hello", attachments: [], choice: ModelChoice(provider: .openAI, model: "gpt-6.2-sol"))
+        let plain = try #require(self.api.answerRequest(for: withoutEffort, apiKey: "").httpBody)
+        #expect((try JSONSerialization.jsonObject(with: plain) as? [String: Any])?["reasoning"] == nil)
+    }
+
+    @Test(arguments: [
+        ("{\"type\": \"response.refusal.delta\", \"delta\": \"No\"}", AIError.refused),
+        ("{\"type\": \"response.incomplete\", \"response\": {\"incomplete_details\": {\"reason\": \"max_output_tokens\"}}}", .answerCutOff),
+        ("{\"type\": \"response.incomplete\", \"response\": {\"incomplete_details\": {\"reason\": \"content_filter\"}}}", .refused),
+        ("{\"type\": \"response.failed\", \"response\": {\"error\": {\"code\": \"server_error\"}}}", .temporarilyUnavailable),
+        ("{\"type\": \"response.failed\", \"response\": {\"error\": {\"code\": \"context_length_exceeded\"}}}", .tooLong),
+        ("{\"type\": \"error\", \"code\": \"rate_limit_exceeded\"}", .rateLimited(retryAfter: nil)), ("{\"type\": \"error\", \"code\": \"credit_balance_exhausted\"}", .usageLimitReached),
+        ("{}", .unusableResponse)
+    ])
+    func anAnswerThatFailsSaysWhy(event: String, error: AIError) {
+        #expect(throws: error) { try self.api.event(from: Data(event.utf8)) }
+    }
+
+    @Test func aModelThatIsGoneIsReported() {
+        let body = Data("{\"error\": {\"type\": \"invalid_request_error\", \"code\": \"model_not_found\"}}".utf8)
+        #expect(self.api.error(status: 400, body: body, retryAfter: nil) == .modelUnavailable)
+        #expect(self.api.error(status: 429, body: Data("{\"error\": {\"code\": \"rate_limit_exceeded\"}}".utf8), retryAfter: "5") == .rateLimited(retryAfter: 5))
+    }
 }

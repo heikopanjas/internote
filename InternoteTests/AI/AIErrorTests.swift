@@ -5,7 +5,7 @@ import Testing
 struct AIErrorTests {
     static let errors: [AIError] = [
         .missingAPIKey, .subscriptionTokenNotSupported, .rejectedAPIKey, .notAllowed, .keychainUnavailable, .usageLimitReached, .rateLimited(retryAfter: nil), .rateLimited(retryAfter: 9),
-        .temporarilyUnavailable, .networkUnavailable, .requestFailed, .unusableResponse
+        .temporarilyUnavailable, .networkUnavailable, .requestFailed, .unusableResponse, .modelUnavailable, .tooLong, .refused, .answerCutOff, .interrupted, .stopped
     ]
 
     @Test func everyErrorHasAMessageOfItsOwn() {
@@ -18,7 +18,7 @@ struct AIErrorTests {
 
     @Test(arguments: [
         (401, AIError.rejectedAPIKey), (402, .usageLimitReached), (403, .notAllowed), (408, .temporarilyUnavailable), (429, .rateLimited(retryAfter: nil)), (500, .temporarilyUnavailable),
-        (529, .temporarilyUnavailable), (400, .requestFailed), (404, .requestFailed)
+        (529, .temporarilyUnavailable), (400, .requestFailed), (404, .modelUnavailable), (413, .tooLong)
     ])
     func theStatusDecides(status: Int, error: AIError) {
         // Only whole seconds count.

@@ -13,7 +13,13 @@
     "%@ couldn't handle the request." : {
 
     },
+    "%@ declined to answer this." : {
+
+    },
     "%@ doesn't allow this. The API key may lack a permission, or the service isn't available where you are." : {
+
+    },
+    "%@ doesn't have this model for you. Choose another one in Settings." : {
 
     },
     "%@ gets too many requests. Try again in %lld seconds." : {
@@ -583,6 +589,9 @@
     "Square" : {
 
     },
+    "Stopped. The answer from %@ isn't complete." : {
+
+    },
     "Stored key: %@." : {
 
     },
@@ -604,7 +613,13 @@
     "Text Size:" : {
 
     },
+    "The answer from %@ became too long and stops here." : {
+
+    },
     "The closing quotation mark is missing." : {
+
+    },
+    "The connection to %@ broke off. The answer isn't complete." : {
 
     },
     "The file isn't UTF-8 text." : {
@@ -623,6 +638,9 @@
 
     },
     "This is a token of a Claude subscription, which doesn't work here. Create an API key in the Claude Console." : {
+
+    },
+    "This is more than the model from %@ can read at once. Attach fewer notes." : {
 
     },
     "This note changed on disk while you were editing it." : {
