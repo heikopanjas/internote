@@ -154,7 +154,9 @@ internal final class NoteTitleView: NSView, NSTextViewDelegate {
     internal func handleInBody(_ command: Selector) -> Bool {
         // The first place that shows, which is after the stars of a heading.
         let start = self.body?.textStorage.map { NSRange(location: HiddenText(text: $0).caret(at: 0), length: 0) }
-        let isUp = command == #selector(NSResponder.moveUp(_:)) && self.body?.selectedRange() == start
+        // A table there is selected as a whole.
+        let isAtStart = self.body?.selectedRange() == start || (self.body as? MarkupTextView)?.selectedTable?.location == 0
+        let isUp = command == #selector(NSResponder.moveUp(_:)) && isAtStart == true
         guard isUp == true || command == #selector(NSResponder.insertBacktab(_:)), self.isHiddenOrHasHiddenAncestor == false else {
             return false
         }

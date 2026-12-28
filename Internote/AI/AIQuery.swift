@@ -18,16 +18,14 @@ internal struct AIQuery: Equatable, Sendable {
     }
 
     /// The part every question has. In English whatever the user's language is, since models follow that best.
-    ///
-    /// Tables are ruled out only until notes show them with aligned columns; until then they appear as raw text.
     internal static let instructions = """
         You answer questions in Internote, an app for notes in org-mode format. Your answer is shown as a note, and the user may keep it as one.
 
         Format:
         - Write org-mode syntax, never Markdown: * and ** for headings, - or 1. for lists, - [ ] for things to do, *bold*, /italic/, =code=, \
         [[https://example.com][links]], and #+begin_src with the language and #+end_src for code.
-        - Never write tables, since the app can't show them yet. Use a list instead, also for comparisons: one item for each row, with its values \
-        named in the item or in items below it.
+        - A comparison with several values for each thing can be a table: rows such as | Name | Price |, and below the header a line such as \
+        |------+-------|. Keep cells short, and use | nowhere inside them. For anything else a list is better.
         - Use only the structure the answer needs. A short answer needs no heading.
         - Begin with the answer itself: no #+TITLE or other keywords, no property drawer, no introduction, and no code block around everything.
 

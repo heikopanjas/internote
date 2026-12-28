@@ -63,6 +63,13 @@ internal final class NotesFontProvider {
         return NSFont(descriptor: italic, size: size).flatMap { Self.isItalic($0) == true ? $0 : nil } ?? font
     }
 
+    /// The font with figures of one width, so numbers below each other line up.
+    nonisolated internal static func withTabularFigures(_ font: NSFont) -> NSFont? {
+        let features = (font.fontDescriptor.object(forKey: .featureSettings) as? [[NSFontDescriptor.FeatureKey: Int]]) ?? []
+        let tabular: [NSFontDescriptor.FeatureKey: Int] = [.typeIdentifier: kNumberSpacingType, .selectorIdentifier: kMonospacedNumbersSelector]
+        return NSFont(descriptor: font.fontDescriptor.addingAttributes([.featureSettings: features + [tabular]]), size: font.pointSize)
+    }
+
     /// Whether the font is an italic face.
     nonisolated internal static func isItalic(_ font: NSFont) -> Bool {
         return font.fontDescriptor.symbolicTraits.contains(.italic)

@@ -20,7 +20,8 @@ internal struct NoteStyler {
     /// The attributes the styler owns; it removes them before styling, so others, such as marked text's underline, stay.
     internal static let keys: [NSAttributedString.Key] = [
         .font, .foregroundColor, .paragraphStyle, .kern, .ligature, .link, .toolTip, .obliqueness, .underlineStyle, .strikethroughStyle,
-        NotesTypography.languageAttribute, NoteStyler.hiddenMarkerAttribute, NoteStyler.listMarkerAttribute, NoteStyler.headingSpaceAttribute
+        NotesTypography.languageAttribute, NoteStyler.hiddenMarkerAttribute, NoteStyler.listMarkerAttribute, NoteStyler.headingSpaceAttribute,
+        NoteStyler.tableAttribute, NoteStyler.tableRowAttribute
     ]
     /// Marks hidden markup; its value is a `HiddenMarkup`.
     internal static let hiddenMarkerAttribute = NSAttributedString.Key("internote.hiddenMarker")
@@ -99,7 +100,10 @@ internal struct NoteStyler {
     /// the indices of the blocks that may lie there; every block when nil.
     internal func style(_ text: NSMutableAttributedString, in range: NSRange, bodyStart: Int, snapshot: PresentationSnapshot, blocks: Range<Int>? = nil) {
         let string = text.mutableString
-        let region = string.paragraphRange(for: range)
+        let touched = string.paragraphRange(for: range)
+        let region = Self.wholeTables(around: touched, in: string)
+        // More lines than the caller knows of have more blocks.
+        let blocks = region == touched ? blocks : nil
         let map = SourceMap(text: string, range: region, sourceStart: bodyStart + SourceMap.utf8Length(of: string, in: NSRange(location: 0, length: region.location)))
         text.beginEditing()
         for key in Self.keys {
@@ -123,6 +127,15 @@ internal struct NoteStyler {
         attributes[.paragraphStyle] = nil
         text.addAttributes(attributes, range: lines)
         self.styleParagraphs(of: block, in: lines, text: text)
+        if case .table(let rows) = block.kind {
+            var depth = 0
+            for case .listItem in block.containers {
+                depth += 1
+            }
+            let indent = depth == 0 ? nil : self.indentOfItem(above: lines, in: text, depth: depth, size: block.textStyle.fontSize)
+            self.draw(block, rows: rows, lines: lines, indent: indent, in: text, map: map)
+            return
+        }
         let checkbox = Self.checkbox(of: block)
         for run in block.runs {
             var runAttributes = self.typography.attributes(for: run, in: block, language: self.language)

@@ -25,16 +25,20 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | **E** | **AI settings** | | |
 | 13 | API keys in the keychain | §1 | Done, 0.24.1; sync to a second Mac to be checked in step 15 |
 | 14 | Providers and models | §1 | Done, 0.24.2; with a real key to be checked in step 15 |
-| 15 | AI tab | §1 | Done, 0.25.0; real keys and the second Mac to be checked by the maintainer |
+| 15 | AI tab | §1 | Done, 0.25.0; works with real keys; the second Mac to be checked by the maintainer |
 | **F** | **AI query** | | |
-| 16 | Request and streamed answer | §6 | Done, 0.25.1; a real answer to be checked in step 18 |
+| 16 | Request and streamed answer | §6 | Done, 0.25.1 |
 | 17 | What is sent along | §6 | Done, 0.25.2; the popup that shows it is step 18 |
-| 18 | AI popup, ⇧⌘I | §3, §6 | Done, 0.26.0; a real answer to be checked by the maintainer |
+| 18 | AI popup, ⇧⌘I | §3, §6 | Done, 0.26.0; checked with both providers |
 | **G** | **Links in AI queries** | | |
 | 19 | Tool calls and the agent | | Done, 0.26.5 |
 | 20 | Reading links | | Done, 0.26.6 |
-| 21 | Asking in the popup | | Done, 0.27.0; real questions to be checked by the maintainer |
+| 21 | Asking in the popup | | Done, 0.27.0; checked with both providers |
 | 22 | Websites that are always allowed | | Done, 0.28.0; any page there since 0.28.1 |
+| **H** | **Tables** | | |
+| 23 | Tables in Intertext | §7.3 | Done, Intertext 0.21.0 |
+| 24 | Drawing | §7.3 | Done, 0.29.0 |
+| 25 | Selecting, typing, and AI answers | §7.3 | Done, 0.29.0; to be tried by the maintainer |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -316,13 +320,35 @@ Added on 2026-12-28, not from the note: a model can't open the links in what it 
 
 **Done when** a page on an allowed website is read without a question, and nothing else is.
 
+## H. Tables
+
+### Step 23: Tables in Intertext
+
+- [x] Rows, rules, and cells with their own inlines, also in list items, as org-element reads them
+- [x] Their words are part of a note's plain text, and links in them are indexed
+
+### Step 24: Drawing
+
+- [x] Columns share the width, long cells wrap, and a table that is too wide gets smaller text before words break
+- [x] Alignment by cookies or numbers, a semibold header, lines above, below, and under the header
+- [x] Tables follow the line length, the window's width, and the Typography settings
+
+### Step 25: Selecting, typing, and AI answers
+
+- [x] The caret takes a table as a whole; nothing breaks or replaces one by accident
+- [x] A table that is typed stays text until the caret leaves it
+- [x] Links in cells open; AI answers may have tables
+
+**Done when** a note with a table reads well at every width, and working beside the table leaves its source alone.
+
 ---
 
 ## Later
 
 Not scheduled yet. These are the other parts of §7; the first two would add the most.
 
-- **§7.3** Quieter tags and counters in headings, tables with aligned columns, quotes, code blocks; footnotes, images, and math. Once notes show tables, let AI answers have them again: take the line about tables out of `AIQuery.instructions`
+- **§7.3** Quieter tags and counters in headings, quotes, code blocks; footnotes, images, and math
+- **Tables**: editing in a drawn one (Tab to the next cell, new rows), aligning the source, and formulas, which show as ordinary `#+TBLFM:` lines
 - **§7.2** Quotes and dashes by language, drawn only; the language found per note; line breaks, OpenType features, optical sizes
 - **§7.4** Typography presets, paper tones, PDF export and printing
 

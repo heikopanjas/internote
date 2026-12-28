@@ -4,6 +4,24 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.29.0, tables 14:19)
+
+- org tables show drawn: columns line up, text wraps in every cell, numbers are on the right, the header is semibold, and links work; before they were raw text
+- decision by the maintainer: tables always show drawn and are changed in the source view, so nothing moves when the caret comes near; horizontal lines only, as in well set books
+- a row that stays ordinary text can't wrap inside its cells, since the text system lays it out as one paragraph; so each line of a table is one picture, drawn from the layout of the whole table
+- the caret never is in a table: it is selected, passed, copied, and deleted as a whole, and return or typing goes below it instead of replacing it
+- lines that are being typed stay text until the caret leaves them, also when they continue a table; not in the plan, but without it a table couldn't be typed at all
+- words in tables are found by search now; the index is built anew once for that
+- ai answers may have tables again
+- needs intertext 0.21.0, which reads org tables since today
+- twenty-third to twenty-fifth step of the features implementation plan
+- version bump: 0.28.1 to 0.29.0 (minor - new feature)
+
+### 2026-12-28 (v0.28.1, ai queries checked with real models 13:49)
+
+- the maintainer asked claude and openai real questions in the signed debug build; both answered well, and links were read, also a page on an always allowed website that was linked nowhere
+- the features plan no longer lists these checks as open; keys on a second mac remain to be checked
+
 ### 2026-12-28 (v0.28.1, any page on allowed websites)
 
 - asked for the number of issues of a project on github, a model knew the right address, but only told the user where to look: it could open nothing but written addresses, also on websites that are always allowed
