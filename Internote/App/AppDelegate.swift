@@ -112,6 +112,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         typography.onChange = { [unowned self] in
             self.applyTypography()
         }
+        self.applyAccess()
+        ai.onAccessChange = { [unowned self] in
+            self.applyAccess()
+        }
         self.connectAIQuery(settings: ai)
         self.mainWindow.aiQuery.apply(settings)
         self.applySource()
@@ -256,6 +260,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             library.onEvent = { [weak self, weak indexer] event in
                 indexer?.handle(event)
                 self?.mainWindow.tabs.handle(event)
+                self?.mainWindow.aiQuery.notesChanged()
                 self?.reopenUnsavedNote(after: event)
             }
             self.show(OpenLibrary(library: library, indexer: indexer))
@@ -358,6 +363,20 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.toggleAIQuery()
     }
 
+    /// Shows the access of unmarked notes in the tabs and the capture panel.
+    private func applyAccess() -> Void {
+        let access = self.environment.preferences.standardAccess
+        self.mainWindow.tabs.standardAccess = access
+        self.capture.header.accessBadge.standard = access
+    }
+
+    /// Finds the notes for AI queries, with the setting for notes without an access of their own as it is now; nil without a library.
+    private var attachmentCollector: AttachmentCollector? {
+        return self.current.map { current in
+            return AttachmentCollector(library: current.library, store: current.indexer?.store, standardAccess: self.environment.preferences.standardAccess)
+        }
+    }
+
     /// Gives the AI popup what it works with: the open note, the chosen model, the notes, and what happens to an answer.
     private func connectAIQuery(settings: AISettingsViewController) -> Void {
         let popup = self.mainWindow.aiQuery
@@ -385,16 +404,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             self?.settingsWindow.show(settings)
         }
         popup.collect = { [weak self] sources in
-            guard let current = self?.current else {
-                return AIAttachments()
-            }
-            return await AttachmentCollector(library: current.library, store: current.indexer?.store).attachments(for: sources)
+            return await self?.attachmentCollector?.attachments(for: sources) ?? AIAttachments()
         }
         popup.answer = { [weak self] query, handlers async throws(AIError) in
-            guard let current = self?.current else {
+            guard let notes = self?.attachmentCollector else {
                 throw AIError.stopped
             }
-            let notes = AttachmentCollector(library: current.library, store: current.indexer?.store)
             let reader = LinkReader(query: query, notes: notes, pages: WebPageReader(web: environment.web))
             reader.allows = handlers.allows
             reader.trusted = { environment.preferences.allowedDomains }

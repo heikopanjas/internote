@@ -220,6 +220,10 @@ struct AppDelegateTests {
         #expect(popup.attachments?.notes.count == 1)
         popup.panel.editor.insertText("Was fehlt?", replacementRange: NSRange(location: NSNotFound, length: 0))
         popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        // The note doesn't say whether it may be sent.
+        #expect(popup.view.question != nil)
+        #expect(self.test.http.requests.isEmpty == true)
+        popup.allow(nil)
         await popup.answerTask?.value
         #expect(popup.text == AnswerStreams.text)
         #expect(self.test.http.requests.first?.value(forHTTPHeaderField: "x-api-key") == "sk-ant-api03-key")
@@ -237,6 +241,41 @@ struct AppDelegateTests {
         #expect(delegate.mainWindow.editor?.url != url)
         popup.onOpenLink("https://example.com")
         #expect(self.test.urlOpener.opened.map(\.absoluteString) == ["https://example.com"])
+        await self.finish(delegate)
+    }
+
+    /// From the file to the popup, without a request: the setting for all notes, then what the note says, also when another app writes it.
+    @Test func aPrivateNoteNeverReachesAModel() async throws {
+        self.test.keychain = KeychainDouble([.claude: "sk-ant-api03-key"])
+        self.test.http = HTTPClientStub(.response(AnswerStreams.claudeStart + AnswerStreams.claudeEnd("end_turn")))
+        self.test.preferences.standardAccess = .public
+        let (delegate, url) = try await self.launchWithNote()
+        let popup = delegate.mainWindow.aiQuery
+        await delegate.mainWindow.tabs.open(url).value
+        delegate.queryAI(nil)
+        await popup.collectTask?.value
+        #expect(popup.attachments?.notes.map(\.access) == [.public])
+        try Data(":PROPERTIES:\n:ACCESS: private\n:END:\nGeheimnis\n".utf8).write(to: url)
+        #expect(await waitUntil { popup.attachments?.withheld.isEmpty == false } == true)
+        popup.panel.editor.insertText("Was fehlt?", replacementRange: NSRange(location: NSNotFound, length: 0))
+        popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await popup.answerTask?.value
+        let body = try #require(self.test.http.requests.first?.httpBody)
+        #expect(String(decoding: body, as: UTF8.self).contains("Was fehlt?") == true)
+        #expect(String(decoding: body, as: UTF8.self).contains("Geheimnis") == false)
+        await self.finish(delegate)
+    }
+
+    @Test func theAccessOfUnmarkedNotesShowsEverywhere() async throws {
+        self.test.preferences.standardAccess = .private
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.mainWindow.tabs.open(url).value
+        let badges = [try #require(delegate.mainWindow.editor).header.accessBadge, delegate.capture.header.accessBadge]
+        #expect(badges.map(\.standard) == [.private, .private])
+        self.test.preferences.standardAccess = .public
+        try #require(delegate.settingsWindow.panes.compactMap { $0 as? AISettingsViewController }.first).onAccessChange()
+        #expect(badges.map(\.standard) == [.public, .public])
+        #expect(delegate.mainWindow.editor?.standardAccess == .public)
         await self.finish(delegate)
     }
 

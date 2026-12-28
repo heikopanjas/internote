@@ -6,6 +6,6 @@ internal struct AIAnswerHandlers {
     internal var allows: @MainActor (LinkRequest) async -> Bool = { _ in false }
     /// Called when a link is allowed and about to be read.
     internal var onReading: @MainActor (LinkRequest) -> Void = { _ in }
-    /// Called for each link the user was asked about, once it was read or not.
+    /// Called for each link that was read, refused, or withheld.
     internal var onReport: @MainActor (LinkReport) -> Void = { _ in }
 }

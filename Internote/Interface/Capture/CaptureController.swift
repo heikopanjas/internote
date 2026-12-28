@@ -33,6 +33,13 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         return self.header.mentionBar
     }
     internal private(set) var mentions: [Mention] = []
+    /// The draft's own access; without one the setting counts.
+    internal private(set) var access: NoteAccess? {
+        didSet {
+            self.header.accessBadge.own = self.access
+            self.panel.access = self.access
+        }
+    }
     internal let statusLabel = NSTextField(labelWithString: "")
     /// The keyboard shortcuts, above or below the text, or not shown.
     internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
@@ -84,6 +91,12 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.mentionBar.onRemove = { [weak self] mention in
             self?.set(mention, isOn: false)
         }
+        self.header.accessBadge.onChoose = { [weak self] access in
+            self?.set(access: access)
+        }
+        self.panel.onSetAccess = { [weak self] access in
+            self?.set(access: access)
+        }
         self.panel.onSave = { [weak self] in
             self?.save()
         }
@@ -100,7 +113,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// The panel's current content.
     internal var draft: CaptureDraft {
-        return CaptureDraft(title: self.titleView.title, text: self.textView.string, mentions: self.mentions)
+        return CaptureDraft(title: self.titleView.title, text: self.textView.string, mentions: self.mentions, access: self.access)
     }
 
     /// Where the panel opens: centered on the visible frame, as large as `CapturePanel.size` allows.
@@ -174,6 +187,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.titleView.show("")
         self.textView.string = ""
         self.mentions = []
+        self.access = nil
         self.header.show([])
         self.textView.undoManager?.removeAllActions()
         self.panel.makeFirstResponder(self.titleView.textView)
@@ -229,6 +243,19 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.header.show(ShownMention.unique(self.mentions.map { ShownMention(mention: $0, isRemovable: true) }))
         self.textView.undoManager?.registerUndo(withTarget: self) { controller in
             controller.set(mention, isOn: isOn == false)
+        }
+    }
+
+    /// Gives the draft this access, or none of its own for nil, as a change to undo.
+    internal func set(access: NoteAccess?) -> Void {
+        let earlier = self.access
+        guard self.isSaving == false, access != earlier else {
+            return
+        }
+        self.textView.breakUndoCoalescing()
+        self.access = access
+        self.textView.undoManager?.registerUndo(withTarget: self) { controller in
+            controller.set(access: earlier)
         }
     }
 

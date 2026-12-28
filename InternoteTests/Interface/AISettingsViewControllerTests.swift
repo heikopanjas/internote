@@ -123,6 +123,23 @@ struct AISettingsViewControllerTests {
         #expect(pane.effortPopUp.itemTitles == ["Model’s Default"])
     }
 
+    @Test func theAccessOfUnmarkedNotesIsChosen() async {
+        let pane = await self.makePane(KeychainDouble())
+        #expect(pane.accessPopUp.itemTitles == ["Public", "Protected", "Private"])
+        #expect(pane.accessPopUp.titleOfSelectedItem == "Protected")
+        self.choose("Public", in: pane.accessPopUp)
+        var changes = 0
+        pane.onAccessChange = { changes += 1 }
+        self.choose("Private", in: pane.accessPopUp)
+        #expect(changes == 1)
+        #expect(self.preferences.standardAccess == .private)
+        pane.refresh()
+        #expect(pane.accessPopUp.titleOfSelectedItem == "Private")
+        pane.accessPopUp.select(nil)
+        pane.accessChanged(nil)
+        #expect(self.preferences.standardAccess == .private)
+    }
+
     @Test func aRejectedKeySaysSoAndTheChosenModelStays() async {
         self.preferences.modelChoice = ModelChoice(provider: .claude, model: "claude-opus-5-6", effort: .maximum)
         let pane = await self.makePane(KeychainDouble([.claude: "sk-ant-api03-abcd1234"]), claude: .failure(.rejectedAPIKey))

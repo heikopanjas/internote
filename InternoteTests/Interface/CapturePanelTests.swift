@@ -58,6 +58,23 @@ struct CapturePanelTests {
         #expect(other.title == "Close")
     }
 
+    @Test func accessInTheMenuReachesThePanel() throws {
+        var chosen: [NoteAccess?] = []
+        self.panel.onSetAccess = { chosen.append($0) }
+        let items = NoteAccess.menuItems(target: nil, action: #selector(MainWindowController.setAccess(_:))).filter { $0.isSeparatorItem == false }
+        #expect(self.panel.responds(to: items[0].action) == true)
+        self.panel.access = .protected
+        #expect(items.allSatisfy(self.panel.validateMenuItem) == true)
+        #expect(items.map(\.state) == [.off, .on, .off, .off])
+        self.panel.access = nil
+        #expect(items.allSatisfy(self.panel.validateMenuItem) == true)
+        #expect(items.map(\.state) == [.off, .off, .off, .on])
+        for item in items {
+            self.panel.setAccess(item)
+        }
+        #expect(chosen == [.public, .protected, .private, nil])
+    }
+
     @Test func otherKeysPassThrough() throws {
         var calls = 0
         self.panel.onSave = { calls += 1 }

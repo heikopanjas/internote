@@ -1,6 +1,7 @@
 import Foundation
 
-/// Reads links for a model during one question. Nothing is read or sent before the user allowed it, once or for a whole website.
+/// Reads links for a model during one question. Nothing is read or sent before the user allowed it: when asked, for a whole website, or by
+/// marking a note as public.
 @MainActor
 internal final class LinkReader {
     /// The most links the user is asked about for one question.
@@ -13,7 +14,7 @@ internal final class LinkReader {
         case note(URL)
     }
 
-    /// Asks whether a link may be read. Together with `trusted` this is the one place that decides it, for every kind of link.
+    /// Asks whether a link may be read. Together with `trusted` and a note's own access this decides it, for every kind of link.
     internal var allows: (LinkRequest) async -> Bool = { _ in false }
     /// The websites the user always allows. Any page there may be read, also one whose address the model knows or worked out by itself.
     internal var trusted: () -> [WebDomain] = { [] }
@@ -72,7 +73,7 @@ internal final class LinkReader {
     private func readPage(at address: WebAddress) async -> LinkResult {
         // A trusted page is only followed on trusted websites: any other one could learn something from an address the model made up.
         let websites = self.isTrusted(address) == true ? self.trusted() : nil
-        if let refusal = await self.refusal(of: .page(address), as: .page(address)) {
+        if let refusal = await self.refusal(of: .page(address), as: .page(address), isAllowed: websites != nil) {
             return refusal
         }
         do {
@@ -123,10 +124,18 @@ internal final class LinkReader {
         }
         let title = self.notes.library.title(of: url)
         // It is read before the user is asked, but it stays here until they agree.
-        guard let (note, isDeleted) = await self.notes.note(at: url, title: title, modified: await NoteFiles.dates(of: url)?.modified), isDeleted == false else {
+        guard let found = await self.notes.note(at: url, title: title, modified: await NoteFiles.dates(of: url)?.modified), found.isDeleted == false else {
             return Self.failure("This note is deleted or can't be read.")
         }
-        if let refusal = await self.refusal(of: .note(title), as: .note(url), size: note.text.count) {
+        let note = found.note
+        guard note.access != .private else {
+            if self.known.insert(.note(url)).inserted == true {
+                self.onReport(LinkReport(request: .note(title), outcome: .withheld))
+            }
+            return Self.failure("This note is private. Answer without it, and say that you couldn't read it.")
+        }
+        // Only what the note itself says replaces the question, not the setting for all the others.
+        if let refusal = await self.refusal(of: .note(title), as: .note(url), isAllowed: found.ownAccess == .public, size: note.text.count) {
             return refusal
         }
         self.room -= note.text.count
@@ -135,8 +144,8 @@ internal final class LinkReader {
         return LinkResult(text: note.source)
     }
 
-    /// Asks the user, unless there is a reason not to. Nil when the link may be read.
-    private func refusal(of request: LinkRequest, as destination: Destination, size: Int = 1) async -> LinkResult? {
+    /// Asks the user, unless the link is allowed already or there is a reason to refuse it. Nil when it may be read.
+    private func refusal(of request: LinkRequest, as destination: Destination, isAllowed: Bool, size: Int = 1) async -> LinkResult? {
         guard self.known.contains(destination) == false else {
             return Self.failure("You asked for this link before. See what you got then.")
         }
@@ -148,18 +157,13 @@ internal final class LinkReader {
         }
         self.known.insert(destination)
         self.count += 1
-        guard await self.isAllowed(request) == true else {
-            return self.refused(request)
+        if isAllowed == false {
+            guard await self.allows(request) == true else {
+                return self.refused(request)
+            }
         }
         self.onReading(request)
         return nil
-    }
-
-    private func isAllowed(_ request: LinkRequest) async -> Bool {
-        if case .page(let address) = request, self.isTrusted(address) == true {
-            return true
-        }
-        return await self.allows(request)
     }
 
     private func refused(_ request: LinkRequest) -> LinkResult {

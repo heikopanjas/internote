@@ -92,6 +92,39 @@ struct CaptureControllerTests {
         #expect(controller.panel.firstResponder === controller.titleView.textView)
     }
 
+    @Test func theAccessGoesWithTheDraft() async {
+        let controller = self.make()
+        defer { controller.panel.orderOut(nil) }
+        var saved: [CaptureDraft] = []
+        controller.onSave = { draft in
+            saved.append(draft)
+            // Nothing changes while it is saved.
+            controller.set(access: .public)
+            return true
+        }
+        controller.show()
+        controller.titleView.show("Tagebuch")
+        controller.header.accessBadge.onChoose(.public)
+        controller.panel.onSetAccess(.private)
+        #expect(controller.header.accessBadge.own == .private)
+        #expect(controller.panel.access == .private)
+        controller.textView.undoManager?.undo()
+        #expect(controller.access == nil)
+        controller.textView.undoManager?.redo()
+        #expect(controller.access == .private)
+        controller.set(access: .private)
+        // Escape keeps it, and an access alone is no note.
+        controller.cancel()
+        controller.show()
+        #expect(controller.access == .private)
+        #expect(CaptureDraft(access: .private).isEmpty == true)
+        controller.save()
+        await controller.saveTask?.value
+        #expect(saved == [CaptureDraft(title: "Tagebuch", access: .private)])
+        #expect(controller.access == nil)
+        #expect(controller.header.accessBadge.own == nil)
+    }
+
     @Test func savingWritesClearsAndHides() async {
         let controller = self.make()
         var saved: [CaptureDraft] = []

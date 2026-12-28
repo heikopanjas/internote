@@ -197,6 +197,20 @@ struct NotesLibraryTests {
         await library.closeView(view)
     }
 
+    @Test func aPropertyGoesIntoTheNotesDrawer() async throws {
+        let url = try self.notes.write("a.org", Self.withoutID)
+        let library = self.makeLibrary()
+        await library.scan()
+        let view = try await library.openView(on: url)
+        #expect(library.setProperty(NoteAccess.property, to: nil, in: url).isEmpty == true)
+        #expect(self.text(of: url, in: library) == Self.withoutID)
+        #expect(library.setProperty(NoteAccess.property, to: "private", in: url).count == 2)
+        let text = try #require(self.text(of: url, in: library))
+        #expect(text.wholeMatch(of: /:PROPERTIES:\n:ID: \S+\n:ACCESS:   private\n:END:\n#\+TITLE: Notiz\n\nText\n/) != nil)
+        await library.closeView(view)
+        #expect(try self.notes.read("a.org") == text)
+    }
+
     /// The first edit in the source view of a note whose drawer has no ID yet: before the place of the ID, right at it, after it, and
     /// across it.
     @Test(arguments: [(0 ..< 1, "%"), (0 ..< 13, "x\n"), (13 ..< 14, "%"), (13 ..< 13, "# x\n"), (36 ..< 40, "Neu"), (5 ..< 20, "ä")])

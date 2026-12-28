@@ -4,6 +4,42 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.31.1, locks instead of colors for the access 17:43)
+
+- decision by the maintainer: no color code for a note's access, but symbols: a closed lock for private, an open one for public, and an open one with a warning for protected; also in the menus
+- the symbol is dimmer when the setting for unmarked notes decides, which the outline showed before
+- the line about private notes in the ai popup isn't red anymore, but has the color of the one about notes that were left out
+- version bump: 0.31.0 to 0.31.1 (patch - another look)
+
+### 2026-12-28 (v0.31.0, badge and menu for the access 16:59)
+
+- a small colored rectangle at the upper right of the title says whether a note may go to an ai model: green for public, orange for protected, red for private; a click changes it, and so does file > access
+- it is filled when the note says so itself and only outlined when the setting for unmarked notes decides, so both can be told apart; without color there is a symbol
+- the new note panel has it too, and a choice there goes into the new file
+- not possible behind an open popup, which would still list the note as it was
+- twenty-eighth step of the features implementation plan
+- version bump: 0.30.0 to 0.31.0 (minor - new feature)
+
+### 2026-12-28 (v0.30.0, ai queries respect a note's access 16:59)
+
+- private notes never go to a model, whichever way they are attached: as the open note, a selection from it, through a context or tag, or through a link; the popup names them
+- protected notes are sent only after a question, once for each message; they can be left out there, and escape sends nothing
+- decision by the maintainer: notes without a mark count as protected, which settings > ai can change for all of them, and a note that is marked public is read through a link without a question; one that is public only through the setting is still asked about
+- notes are looked at again when they change while the popup is open; not in the plan, but emacs could make one private after it was gathered
+- came before the badge, so that a red badge never promises what the app doesn't do
+- twenty-seventh step of the features implementation plan
+- version bump: 0.29.3 to 0.30.0 (minor - new feature)
+
+### 2026-12-28 (v0.29.3, properties of notes 16:59)
+
+- the app can read and change properties in a note's drawer, with access as the first one: public, protected, or private; nothing to see yet
+- decision by the maintainer: the property is named access, without ai in its name, and has words instead of colors as values. org has no property for this; checked with org 9.8.7, which reads and writes it and passes it on to headings
+- a value the app doesn't know counts as private, and of several the strictest, since whoever wrote it wanted to protect the note
+- no file is changed for this: notes without the property get no line
+- it counts for internote only; other programs that can read the folder still read every note
+- new part i of the features implementation plan, whose twenty-sixth step this is
+- version bump: 0.29.2 to 0.29.3 (patch - nothing to use yet)
+
 ### 2026-12-28 (v0.29.2, faster typing in long notes 14:56)
 
 - a keystroke in a note of 100 kb takes 4.2 ms instead of 7.2 in a debug build: with every letter the title, contexts, and tags above the text were read anew from the whole note, though only lines starting with an asterisk, a number sign, or a colon can change them

@@ -32,6 +32,12 @@ struct NoteTemplateTests {
         #expect(untitled == ":PROPERTIES:\n:ID:       a\n:CREATED:  [2026-12-20 Sun 15:27]\n:END:\n\nText\n")
     }
 
+    @Test func aDraftsAccessGoesIntoTheDrawer() {
+        let text = NoteTemplate.text(id: "a", created: NoteFileNameTests.date, draft: CaptureDraft(title: "T", access: .private), calendar: NoteFileNameTests.calendar)
+        #expect(text == ":PROPERTIES:\n:ID:       a\n:CREATED:  [2026-12-20 Sun 15:27]\n:ACCESS:   private\n:END:\n#+TITLE: T\n")
+        #expect(NoteAccess(source: text) == .private)
+    }
+
     @Test func timestampsNameTheWeekday() {
         let monday = NoteFileNameTests.calendar.date(from: DateComponents(year: 2026, month: 12, day: 21, hour: 9, minute: 5)) ?? Date()
         #expect(NoteTemplate.timestamp(monday, calendar: NoteFileNameTests.calendar) == "[2026-12-21 Mon 09:05]")

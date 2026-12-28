@@ -37,6 +37,14 @@ internal final class NoteTabsController: NSViewController {
             }
         }
     }
+    /// The access of notes without one of their own, for every tab.
+    internal var standardAccess = NoteAccess.protected {
+        didSet {
+            for editor in self.editors {
+                editor.standardAccess = self.standardAccess
+            }
+        }
+    }
     /// The tab the last open replaced the note of, the note it showed before, and when: the first click of a double-click
     /// opens the note in the active tab, so the second gives that tab its note back and opens a new one.
     private var lastReplacement: (editor: NoteEditorController, previous: URL?, time: ContinuousClock.Instant)?
@@ -88,6 +96,7 @@ internal final class NoteTabsController: NSViewController {
         let editor = NoteEditorController(settings: self.settings)
         editor.library = self.library
         editor.sourceSettings = self.sourceSettings
+        editor.standardAccess = self.standardAccess
         editor.onOpenLink = { [weak self, weak editor] destination in
             self?.onOpenLink(destination, editor?.url)
         }

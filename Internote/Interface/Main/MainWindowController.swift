@@ -322,6 +322,11 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.editor?.toggleSource()
     }
 
+    /// File › Access: gives the active tab's note the access of the menu item.
+    @objc internal func setAccess(_ sender: NSMenuItem) -> Void {
+        self.editor?.set(access: sender.access)
+    }
+
     /// Opens or closes the sidebar (⌘B). The split view controller isn't in the responder chain while the window itself has the
     /// focus, so the menu item reaches it through here. A sidebar that closes while it has the focus gives it to the note, or to
     /// the window without one; AppKit would pick any control that is left.
@@ -332,7 +337,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.split.toggleSidebar(sender)
     }
 
-    /// Show Sidebar and Show Source read Hide while the sidebar or the source shows; Show Source needs a note.
+    /// Show Sidebar and Show Source read Hide while the sidebar or the source shows; Show Source and Access need a note. A popup would still
+    /// list the note as it was, so its access can't be changed behind one.
     internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
             case #selector(self.showOrHideSidebar(_:)):
@@ -343,6 +349,10 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
                 let isShowingSource = self.editor?.isShowingSource == true
                 menuItem.title = isShowingSource == true ? String(localized: "Hide Source") : String(localized: "Show Source")
                 return self.editor?.url != nil
+            case #selector(self.setAccess(_:)):
+                let canSet = self.editor?.canSetAccess == true && self.shownPopup == nil
+                menuItem.state = canSet == true && menuItem.access == self.editor?.header.accessBadge.own ? .on : .off
+                return canSet
             default:
                 return true
         }

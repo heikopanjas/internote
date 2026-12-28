@@ -37,6 +37,7 @@ internal final class Preferences {
         case aiModel
         case aiEffort
         case aiAllowedWebsites
+        case standardAccess
     }
 
     private let store: any KeyValueStoring
@@ -164,6 +165,16 @@ internal final class Preferences {
         }
         set {
             self.store.set(Set(newValue).sorted().map(\.name), forKey: Key.aiAllowedWebsites.rawValue)
+        }
+    }
+
+    /// The access of notes without one of their own; the user is asked about them unless chosen otherwise.
+    internal var standardAccess: NoteAccess {
+        get {
+            return self.value(for: .standardAccess, fallback: .protected)
+        }
+        set {
+            self.store.set(newValue.rawValue, forKey: Key.standardAccess.rawValue)
         }
     }
 

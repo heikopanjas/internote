@@ -12,6 +12,9 @@ internal final class CapturePanel: NSPanel {
     internal var onCancel: () -> Void = {}
     internal var onToggleChecklist: () -> Void = {}
     internal var onToggleSource: () -> Void = {}
+    internal var onSetAccess: (NoteAccess?) -> Void = { _ in }
+    /// The draft's own access, for the check mark in File › Access.
+    internal var access: NoteAccess?
     /// Whether the text shows as source, for the title of View › Show Source.
     internal var isShowingSource = false
 
@@ -55,7 +58,16 @@ internal final class CapturePanel: NSPanel {
         self.onToggleSource()
     }
 
+    /// File › Access while the panel is the key window, for the draft.
+    @objc internal func setAccess(_ sender: NSMenuItem) {
+        self.onSetAccess(sender.access)
+    }
+
     override internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(self.setAccess(_:)) {
+            menuItem.state = menuItem.access == self.access ? .on : .off
+            return true
+        }
         guard menuItem.action == #selector(self.toggleSource(_:)) else {
             return super.validateMenuItem(menuItem)
         }
