@@ -18,7 +18,8 @@ struct ProviderAnswerTests {
         let answer = Answer()
         let query = AIQuery(message: "?", attachments: [], choice: ModelChoice(provider: provider, model: "model"))
         do {
-            try await self.clients.client(HTTPClientStub(reply), provider).answer(to: query) { answer.pieces.append($0) }
+            let turn = try await self.clients.client(HTTPClientStub(reply), provider).answer(to: query, after: []) { answer.pieces.append($0) }
+            #expect(turn == nil)
         }
         catch {
             return (answer.pieces.joined(), error)
@@ -72,7 +73,7 @@ struct ProviderAnswerTests {
         let answer = Answer()
         let client = self.clients.client(HTTPClientStub(.silent(start)))
         let task = Task {
-            try await client.answer(to: ClaudeAPITests.query()) { answer.pieces.append($0) }
+            try await client.answer(to: ClaudeAPITests.query(), after: []) { answer.pieces.append($0) }
         }
         let expected = start.isEmpty == true ? "" : AnswerStreams.text
         await waitUntil { answer.pieces.joined() == expected }

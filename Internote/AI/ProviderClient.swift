@@ -22,18 +22,22 @@ internal struct ProviderClient: ModelListing {
         }
     }
 
-    /// Asks a question and hands over the answer piece by piece. It returns only when the answer is complete; whatever keeps it from that is
-    /// thrown, and what arrived until then is still part of an answer. Cancelling the task stops it.
-    internal func answer(to query: AIQuery, onText: @MainActor @Sendable (String) -> Void) async throws(AIError) -> Void {
-        let request = self.api.answerRequest(for: query, apiKey: try self.key())
+    /// Asks a question and hands over the answer piece by piece. It returns nil only when the answer is complete; whatever keeps it from that
+    /// is thrown, and what arrived until then is still part of an answer. Cancelling the task stops it.
+    ///
+    /// When the model wants to read links first, it returns what the model wrote. The next request has that among its `steps`, with what the
+    /// links lead to.
+    internal func answer(to query: AIQuery, after steps: [AIStep], onText: @MainActor @Sendable (String) -> Void) async throws(AIError) -> AITurn? {
+        let request = self.api.answerRequest(for: query, after: steps, apiKey: try self.key())
         let name = "\(query.choice.model) with \(query.choice.effort?.rawValue ?? "its own") effort"
-        try await self.logging(name) { () throws(AIError) in
-            let usage = try await self.read(request, onText: onText)
-            return ((), "\(usage?.inputTokens ?? 0) tokens in, \(usage?.outputTokens ?? 0) out")
+        return try await self.logging(name) { () throws(AIError) in
+            let (turn, usage) = try await self.read(request, onText: onText)
+            return (turn, "\(usage?.inputTokens ?? 0) tokens in, \(usage?.outputTokens ?? 0) out, \(turn?.calls.count ?? 0) links wanted")
         }
     }
 
-    private func read(_ request: URLRequest, onText: @MainActor @Sendable (String) -> Void) async throws(AIError) -> TokenUsage? {
+    private func read(_ request: URLRequest, onText: @MainActor @Sendable (String) -> Void) async throws(AIError) -> (AITurn?, TokenUsage?) {
+        var reader = self.api.reader()
         var hasStarted = false
         do {
             let (lines, response) = try await self.http.lines(for: request)
@@ -48,11 +52,13 @@ internal struct ProviderClient: ModelListing {
                 guard let json = ServerSentEvent.json(in: line) else {
                     continue
                 }
-                switch try self.api.event(from: json) {
+                switch try reader.event(from: json) {
                     case .text(let piece):
                         await onText(piece)
                     case .completed(let usage):
-                        return usage
+                        return (nil, usage)
+                    case .wantsLinks(let turn, let usage):
+                        return (turn, usage)
                     case .ignored:
                         continue
                 }

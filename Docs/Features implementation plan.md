@@ -30,6 +30,11 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 16 | Request and streamed answer | §6 | Done, 0.25.1; a real answer to be checked in step 18 |
 | 17 | What is sent along | §6 | Done, 0.25.2; the popup that shows it is step 18 |
 | 18 | AI popup, ⇧⌘I | §3, §6 | Done, 0.26.0; a real answer to be checked by the maintainer |
+| **G** | **Links in AI queries** | | |
+| 19 | Tool calls and the agent | | Done, 0.26.5 |
+| 20 | Reading links | | Done, 0.26.6 |
+| 21 | Asking in the popup | | Done, 0.27.0; real questions to be checked by the maintainer |
+| 22 | Websites that are always allowed | | Done, 0.28.0 |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -57,6 +62,9 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 5 | 12 | Are folded headings remembered? | Decided: while the note is open in its tab. Never in the file |
 | 6 | 13 | Does "shared key chain" mean only synced through iCloud, or also shared with Interdict? | Decided: synced only, with keys of Internote's own |
 | 7 | 18 | What can be done with an answer? | Decided: read it, copy it, insert it at the caret, or save it as a new note |
+| 8 | 21 | Is the user asked before a model reads a link? | Decided: before each one, notes and web pages alike |
+| 9 | 20 | Which links may a model follow? | Decided: those in the message and its notes, and those in what it has read; never an address it made up |
+| 10 | 22 | What does an allowed website cover? | Decided: its pages and those of its subdomains, never notes |
 
 ---
 
@@ -273,6 +281,41 @@ Checked on 2026-12-27 against both real services with a fake key: both answered 
 
 **Done when** a question about a selection can be asked, answered, and the answer saved as a note without the mouse.
 
+## G. Links in AI queries
+
+Added on 2026-12-28, not from the note: a model can't open the links in what it gets, so Internote reads them for it.
+
+### Step 19: Tool calls and the agent
+
+- [x] One tool, `read_link`, in the requests and streams of both providers, only when there is a link
+- [x] `AIAgent` asks, reads, and asks again; what the model wrote goes back unchanged
+- [x] Limits: 12 requests for a question, and stopping ends it at once
+
+**Done when** whole conversations of both providers, written from their documentation, are read correctly in tests, cut-off calls included.
+
+### Step 20: Reading links
+
+- [x] Only links that are written somewhere are opened, and none in the user's own network
+- [x] Notes with their unsaved edits, never those in the Trash; web pages as text through libxml2
+- [x] Limits: 10 links, 50,000 characters of a page, 200,000 characters together
+
+**Done when** tests show that nothing is read unasked and that a made-up address is never opened.
+
+### Step 21: Asking in the popup
+
+- [x] A question for each link with its whole address: ⌘↩ allows, ⌘D refuses, Escape stops
+- [x] The popup says beforehand that links will be asked about, and afterwards what became of them
+
+**Done when** a question about a note with links can be answered without the mouse.
+
+### Step 22: Websites that are always allowed
+
+- [x] ⇧⌘↩ in the question allows a website and its subdomains for good
+- [x] A list in Settings › AI to add and remove them
+- [x] Pages that lead on to another website are asked about
+
+**Done when** a page on an allowed website is read without a question, and nothing else is.
+
 ---
 
 ## Later
@@ -282,6 +325,8 @@ Not scheduled yet. These are the other parts of §7; the first two would add the
 - **§7.3** Quieter tags and counters in headings, tables with aligned columns, quotes, code blocks; footnotes, images, and math. Once notes show tables, let AI answers have them again: take the line about tables out of `AIQuery.instructions`
 - **§7.2** Quotes and dashes by language, drawn only; the language found per note; line breaks, OpenType features, optical sizes
 - **§7.4** Typography presets, paper tones, PDF export and printing
+
+- **AI queries**: an auto mode that reads links without asking, and contexts or notes that never go to a model. Both belong into `LinkReader.allows`, the second also into `AttachmentCollector`. PDF files behind links
 
 Found on the way:
 

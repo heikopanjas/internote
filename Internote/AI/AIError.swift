@@ -26,6 +26,8 @@ internal enum AIError: Error, Equatable, Sendable {
     case interrupted
     /// The user stopped the answer.
     case stopped
+    /// The model kept asking for links instead of answering.
+    case tooManyLinks
 
     /// The error an HTTP status stands for when the response names no more specific one.
     internal init(status: Int, retryAfter: String?) {
@@ -89,6 +91,8 @@ internal enum AIError: Error, Equatable, Sendable {
                 return String(localized: "The connection to \(name) broke off. The answer isn't complete.")
             case .stopped:
                 return String(localized: "Stopped. The answer from \(name) isn't complete.")
+            case .tooManyLinks:
+                return String(localized: "\(name) wanted to read more links than one question may have. Ask about fewer of them.")
         }
     }
 }

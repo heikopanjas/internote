@@ -5,7 +5,8 @@ import Testing
 struct AIErrorTests {
     static let errors: [AIError] = [
         .missingAPIKey, .subscriptionTokenNotSupported, .rejectedAPIKey, .notAllowed, .keychainUnavailable, .usageLimitReached, .rateLimited(retryAfter: nil), .rateLimited(retryAfter: 9),
-        .temporarilyUnavailable, .networkUnavailable, .requestFailed, .unusableResponse, .modelUnavailable, .tooLong, .refused, .answerCutOff, .interrupted, .stopped
+        .temporarilyUnavailable, .networkUnavailable, .requestFailed, .unusableResponse, .modelUnavailable, .tooLong, .refused, .answerCutOff, .interrupted, .stopped,
+        .tooManyLinks
     ]
 
     @Test func everyErrorHasAMessageOfItsOwn() {

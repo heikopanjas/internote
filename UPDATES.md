@@ -4,6 +4,45 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.28.0, websites that are always allowed)
+
+- the question about a web page can allow its website for good, with shift command return; the list is in settings > ai, where websites are added and removed
+- decision: an entry stands for a website and its subdomains, but not for another port, and www is left out. notes are still asked about each time
+- a page on such a website that leads on to another one is asked about before its text goes to the model, since trust in one website is none in the next
+- the rule that only written addresses are opened stays, also for these websites
+- twenty-second step of the features implementation plan
+- version bump: 0.27.0 to 0.28.0 (minor - new feature)
+
+### 2026-12-28 (v0.27.0, ai queries follow links)
+
+- claude and openai can read the web pages and notes that are linked in a question, in its notes, and in what they have read, up to ten for each question
+- decision: the user is asked about every link, with the whole address, since a question can't list beforehand what a model will want; command return allows, command d refuses, and return alone does nothing. an auto mode, and contexts or notes that never go to a model, may come later
+- the popup says before a question that links will be asked about, and afterwards which ones were read, refused, or couldn't be read
+- what a model says before it reads a link isn't part of the answer and disappears
+- a held down key no longer triggers command return in a popup again and again
+- twenty-first and last step of part g of the features implementation plan; a real question to each provider is still to be tried by the maintainer
+- version bump: 0.26.5 to 0.27.0 (minor - new feature)
+
+### 2026-12-28 (v0.26.6, reading links for ai models)
+
+- the app can read linked notes and web pages for a model, still without an interface
+- decision: only links that are written in the message, in a note, or in something already read are opened. a note or page could otherwise make a model send away what it knows inside an address made up for that; links on web pages never lead to notes
+- addresses in the user's own network, ip addresses, and those with a password are never opened, redirects included; a name that leads there through dns isn't noticed, which asking about each link makes up for
+- http links are opened with https, since macos refuses apps anything else and an exception would weaken the whole app; sites without https can't be read
+- decision: libxml2 of the system reads html, since foundation's parser drops the elements that tell a page's text from its navigation; pages that need their scripts, and pdf files, can't be read
+- forms are read, unlike planned, since some sites wrap the whole page in one; only their fields are left out
+- twentieth step of the features implementation plan
+- version bump: 0.26.5 to 0.26.6 (patch - nothing to use yet)
+
+### 2026-12-28 (v0.26.5, a tool for ai models)
+
+- the app can let claude and openai ask for links while they answer, still without anything that reads them
+- decision: one small agent of our own for both providers, with a single tool named read_link, instead of their own web tools; those know nothing of notes, differ from each other, and would read pages without asking
+- what a model wrote goes back exactly as it came, its encrypted reasoning included, since the providers refuse a changed conversation
+- a question may take at most 12 requests, and claude is asked to cache what it was sent, since every request sends everything before it again
+- nineteenth step of the features implementation plan
+- version bump: 0.26.4 to 0.26.5 (patch - nothing to use yet)
+
 ### 2026-12-28 (v0.26.4, no tables in ai answers)
 
 - the instructions for ai answers ask for lists instead of tables, since notes show org tables as raw text with columns out of line

@@ -36,6 +36,7 @@ internal final class Preferences {
         case captureHints
         case aiModel
         case aiEffort
+        case aiAllowedWebsites
     }
 
     private let store: any KeyValueStoring
@@ -153,6 +154,16 @@ internal final class Preferences {
         set {
             self.store.set(newValue.stored, forKey: Key.aiModel.rawValue)
             self.store.set(newValue.effort?.rawValue, forKey: Key.aiEffort.rawValue)
+        }
+    }
+
+    /// The websites AI queries may read without asking, each once, by name.
+    internal var allowedDomains: [WebDomain] {
+        get {
+            return ((self.store.object(forKey: Key.aiAllowedWebsites.rawValue) as? [String]) ?? []).compactMap(WebDomain.init)
+        }
+        set {
+            self.store.set(Set(newValue).sorted().map(\.name), forKey: Key.aiAllowedWebsites.rawValue)
         }
     }
 

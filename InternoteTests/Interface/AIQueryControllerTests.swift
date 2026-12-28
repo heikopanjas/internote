@@ -19,6 +19,13 @@ struct AIQueryControllerTests {
     final class Model {
         var queries: [AIQuery] = []
         var pieces: [String] = []
+        /// What it wants to read before the pieces, and whether it may.
+        var links: [LinkRequest] = []
+        var allowed: [Bool] = []
+        /// What the popup said when a link was about to be read.
+        var states: [String] = []
+        var websites: [String] = []
+        var outcome = LinkReport.Outcome.read
         var error: AIError?
         /// Waits after the pieces until it is cancelled.
         var isEndless = false
@@ -32,6 +39,7 @@ struct AIQueryControllerTests {
         self.window.isReleasedWhenClosed = false
         self.window.contentView?.addSubview(self.button)
         let model = self.model
+        let states = { [view = self.controller.view] in view.stateLabel.stringValue }
         self.controller.pasteboard = self.pasteboard
         self.controller.updateDelay = .zero
         self.controller.announce = { model.spoken.append($0) }
@@ -48,10 +56,24 @@ struct AIQueryControllerTests {
         self.controller.collect = { sources in
             return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: "12345") })
         }
-        self.controller.answer = { query, onText async throws(AIError) in
+        self.controller.answer = { query, handlers async throws(AIError) in
             model.queries.append(query)
+            for link in model.links {
+                handlers.onProgress(.text("Ich lese erst."))
+                handlers.onProgress(.discarded)
+                let isAllowed = await handlers.allows(link)
+                model.allowed.append(isAllowed)
+                guard Task.isCancelled == false else {
+                    throw .stopped
+                }
+                if isAllowed == true {
+                    handlers.onReading(link)
+                    model.states.append(states())
+                }
+                handlers.onReport(LinkReport(request: link, outcome: isAllowed == true ? model.outcome : .refused))
+            }
             for piece in model.pieces {
-                onText(piece)
+                handlers.onProgress(.text(piece))
                 await Task.yield()
             }
             if model.isEndless == true {
@@ -267,6 +289,160 @@ struct AIQueryControllerTests {
         #expect(self.view.answerView.string == "Nein")
     }
 
+    // MARK: - Links
+
+    static let address = "https://example.com/a?q=\(String(repeating: "lang", count: 100))"
+
+    /// Asks a question and waits until the user is asked about a link.
+    func askUntilAsked(_ links: [LinkRequest]) async {
+        self.model.links = links
+        self.controller.panel.field.stringValue = "Was steht da?"
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(await waitUntil { self.view.question != nil } == true)
+    }
+
+    func press(_ key: String, _ modifiers: NSEvent.ModifierFlags = .command, isRepeat: Bool = false) -> Bool {
+        let event = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: self.controller.panel.windowNumber, context: nil, characters: key,
+            charactersIgnoringModifiers: key, isARepeat: isRepeat, keyCode: 0)
+        return event.map { self.controller.panel.performKeyEquivalent(with: $0) } ?? false
+    }
+
+    @Test func thePopupSaysWhetherLinksCanBeRead() async {
+        self.controller.collect = { sources in
+            return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: $0 == .note(Self.note) ? "[[id:123]]" : "") })
+        }
+        self.controller.currentSource = { nil }
+        await self.open()
+        #expect(self.view.linksLabel.isHidden == true)
+        await self.type("https://example.com ")
+        #expect(self.view.linksLabel.isHidden == false)
+        #expect(self.view.linksLabel.stringValue == "Internote asks you before a link is read.")
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.last?.canReadLinks == true)
+        await self.ask("Nichts")
+        #expect(self.view.linksLabel.isHidden == true)
+        #expect(self.model.queries.last?.canReadLinks == false)
+        self.controller.close()
+        self.controller.currentSource = { .note(Self.note) }
+        await self.open()
+        defer { self.controller.close() }
+        #expect(self.view.linksLabel.isHidden == false)
+    }
+
+    @Test func eachLinkIsAskedAboutWithItsWholeAddress() async throws {
+        let page = LinkRequest.page(try #require(WebAddress(Self.address)))
+        self.model.pieces = ["Fertig."]
+        await self.open()
+        defer { self.controller.close() }
+        await self.askUntilAsked([.note("Rezepte"), page, .note("Tagebuch")])
+        #expect(self.view.questionLabel.stringValue == "Let Claude read the note “Rezepte”?")
+        #expect(self.view.stateLabel.stringValue == "Waiting for you")
+        #expect(self.view.answerView.string == "")
+        #expect([self.view.stopButton, self.view.allowButton, self.view.refuseButton].map(\.isHidden) == [false, false, false])
+        // Neither Return nor a key that is held down allows anything.
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(self.press("\r", isRepeat: true) == true)
+        #expect(self.model.allowed.isEmpty == true)
+        #expect(self.press("\r") == true)
+        #expect(await waitUntil { self.view.questionLabel.stringValue.contains(Self.address) } == true)
+        #expect(self.view.linksLabel.stringValue == "Read: “Rezepte”.")
+        // All of the address shows, on several lines.
+        self.controller.panel.contentView?.layoutSubtreeIfNeeded()
+        #expect(self.view.questionLabel.frame.height > 3 * 15)
+        #expect(self.view.questionLabel.frame.height >= self.view.questionLabel.intrinsicContentSize.height)
+        #expect(self.press("d") == true)
+        #expect(await waitUntil { self.view.questionLabel.stringValue.contains("Tagebuch") } == true)
+        self.model.outcome = .shortened
+        self.view.allowButton.performClick(nil)
+        await self.controller.answerTask?.value
+        #expect(self.model.allowed == [true, false, true])
+        #expect(self.view.linksLabel.stringValue == "Read: “Rezepte”, “Tagebuch” (only the beginning). Not allowed: \(Self.address.dropFirst(8)).")
+        #expect(self.view.question == nil)
+        #expect(self.view.allowButton.isHidden == true)
+        #expect(self.controller.text == "Fertig.")
+        #expect(self.model.spoken.count == 4)
+        #expect(self.model.inserted.isEmpty == true)
+        // Without a question, ⌘↩ inserts the answer again.
+        self.controller.allow(nil)
+        #expect(self.press("\r") == true)
+        #expect(self.model.inserted == ["Fertig."])
+    }
+
+    @Test func readingShowsWhat() async throws {
+        let page = LinkRequest.page(try #require(WebAddress("https://example.com/a")))
+        self.model.outcome = .failed
+        await self.open()
+        defer { self.controller.close() }
+        await self.askUntilAsked([page])
+        self.controller.allow(nil)
+        #expect(await waitUntil { self.controller.reports.isEmpty == false } == true)
+        await self.controller.answerTask?.value
+        #expect(self.view.linksLabel.stringValue == "Couldn't be read: example.com/a.")
+        #expect(self.model.states == ["Reading example.com/a…"])
+    }
+
+    @Test func aWebsiteCanBeAllowedForGood() async throws {
+        let model = self.model
+        self.controller.onAlwaysAllow = { model.websites.append($0.name) }
+        self.controller.hasAllowedWebsites = { model.websites.isEmpty == false }
+        await self.open()
+        defer { self.controller.close() }
+        await self.askUntilAsked([.note("A"), .page(try #require(WebAddress("https://www.github.com/a"))), .page(try #require(WebAddress("https://gnu.org/")))])
+        // Notes are always asked about.
+        #expect(self.view.alwaysAllowButton.isHidden == true)
+        #expect(self.press("\r", [.command, .shift]) == true)
+        #expect(self.model.allowed.isEmpty == true)
+        self.controller.allow(nil)
+        #expect(await waitUntil { self.view.alwaysAllowButton.isHidden == false } == true)
+        #expect(self.view.alwaysAllowButton.title == "Always Allow github.com  ⇧⌘↩")
+        #expect(self.press("\r", [.command, .shift], isRepeat: true) == true)
+        #expect(self.model.websites.isEmpty == true)
+        #expect(self.press("\r", [.command, .shift]) == true)
+        #expect(await waitUntil { self.view.alwaysAllowButton.title.contains("gnu.org") } == true)
+        self.view.alwaysAllowButton.performClick(nil)
+        await self.controller.answerTask?.value
+        #expect(self.model.websites == ["github.com", "gnu.org"])
+        #expect(self.model.allowed == [true, true, true])
+        #expect(self.view.alwaysAllowButton.isHidden == true)
+        #expect(self.press("\r", [.command, .shift]) == true)
+        #expect(self.model.websites.count == 2)
+        self.model.links = []
+        self.controller.panel.field.stringValue = ""
+        await self.ask("https://example.com ")
+        #expect(self.view.linksLabel.stringValue == "Internote asks you before a link is read, except on the websites you always allow.")
+    }
+
+    @Test func stoppingAnswersAnOpenQuestion() async {
+        await self.open()
+        defer { self.controller.close() }
+        await self.askUntilAsked([.note("A"), .note("B")])
+        await self.press(#selector(NSResponder.cancelOperation(_:)))
+        await self.controller.answerTask?.value
+        #expect(self.controller.isShown == true)
+        #expect(self.model.allowed == [false])
+        #expect(self.view.question == nil)
+        #expect(self.controller.reports.isEmpty == true)
+        #expect(self.view.stateLabel.stringValue == "Stopped. The answer from Claude isn't complete.")
+    }
+
+    @Test func aQuestionWaitsWhileThePopupIsClosed() async {
+        self.model.pieces = ["Ja"]
+        await self.open()
+        await self.askUntilAsked([.note("A")])
+        self.controller.close()
+        #expect(self.model.allowed.isEmpty == true)
+        await self.open()
+        defer { self.controller.close() }
+        #expect(self.view.question == "Let Claude read the note “A”?")
+        #expect(self.view.allowButton.isHidden == false)
+        self.controller.refuse(nil)
+        await self.controller.answerTask?.value
+        #expect(self.model.allowed == [false])
+        #expect(self.controller.text == "Ja")
+    }
+
     @Test func aFailureSaysWhy() async {
         self.model.error = .usageLimitReached
         await self.open()
@@ -372,7 +548,7 @@ struct AIQueryControllerTests {
     }
 
     /// Nothing is connected yet.
-    @Test func aPopupOnItsOwnDoesNothing() async {
+    @Test func aPopupOnItsOwnDoesNothing() async throws {
         let controller = AIQueryController()
         #expect(controller.title(Self.note) == "list.org")
         #expect(controller.currentSource() == nil)
@@ -385,7 +561,14 @@ struct AIQueryControllerTests {
         controller.onInsert("")
         controller.onOpenLink("")
         controller.onVisibilityChange(true)
-        try? await controller.answer(AIQuery(message: "", attachments: [], choice: .standard)) { _ in }
+        let handlers = AIAnswerHandlers()
+        handlers.onProgress(.discarded)
+        handlers.onReading(.note(""))
+        controller.onAlwaysAllow(try #require(WebDomain("a.org")))
+        #expect(controller.hasAllowedWebsites() == false)
+        handlers.onReport(LinkReport(request: .note(""), outcome: .read))
+        #expect(await handlers.allows(.note("")) == false)
+        try? await controller.answer(AIQuery(message: "", attachments: [], choice: .standard), handlers)
         #expect(controller.pasteboard === NSPasteboard.general)
     }
 }

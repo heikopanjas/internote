@@ -152,6 +152,36 @@ struct AISettingsViewControllerTests {
         #expect(row.keyField.stringValue == "sk-ant-api03-new")
     }
 
+    @Test func websitesAreAddedAndRemoved() async throws {
+        let websites = await self.makePane(KeychainDouble()).websites
+        let hint = websites.noteLabel.stringValue
+        websites.addButton.performClick(nil)
+        #expect(self.preferences.allowedDomains.isEmpty == true)
+        for text in ["https://github.com/heikopanjas", "orgmode.org", "github.com", "gnu.org"] {
+            websites.field.stringValue = text
+            _ = websites.field.sendAction(websites.field.action, to: websites.field.target)
+            #expect(websites.field.stringValue == "")
+        }
+        #expect(self.preferences.allowedDomains.map(\.name) == ["github.com", "gnu.org", "orgmode.org"])
+        #expect(websites.tableView.numberOfRows == 3)
+        let cell = try #require(websites.tableView.view(atColumn: 0, row: 1, makeIfNecessary: true) as? NSTextField)
+        #expect(cell.stringValue == "gnu.org")
+        // What is no website stays in the field to be corrected.
+        websites.field.stringValue = "localhost"
+        websites.addButton.performClick(nil)
+        #expect(websites.field.stringValue == "localhost")
+        #expect(websites.noteLabel.textColor == .systemRed)
+        #expect(websites.noteLabel.stringValue != hint)
+        #expect(websites.removeButton.isEnabled == false)
+        websites.tableView.selectRowIndexes([0, 2], byExtendingSelection: false)
+        #expect(websites.removeButton.isEnabled == true)
+        websites.removeButton.performClick(nil)
+        #expect(self.preferences.allowedDomains.map(\.name) == ["gnu.org"])
+        #expect(websites.tableView.numberOfRows == 1)
+        #expect(websites.removeButton.isEnabled == false)
+        #expect(websites.noteLabel.stringValue == hint)
+    }
+
     /// Opening Settings on another tab contacts nobody.
     @Test func providersAreOnlyAskedWhenTheTabShows() {
         let keychain = KeychainDouble([.claude: "sk-ant-api03-abcd1234"])

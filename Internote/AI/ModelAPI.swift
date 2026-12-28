@@ -11,10 +11,10 @@ internal protocol ModelAPI: Sendable {
     func modelsRequest(apiKey: String) -> URLRequest
     /// The models of an answer that can take part in a conversation, the best to choose from first.
     func models(from data: Data) throws(AIError) -> [ModelInfo]
-    /// A request whose answer comes as a stream.
-    func answerRequest(for query: AIQuery, apiKey: String) -> URLRequest
-    /// Reads one event of that stream.
-    func event(from data: Data) throws(AIError) -> AnswerEvent
+    /// A request whose answer comes as a stream. After steps the model goes on where it wanted to read links.
+    func answerRequest(for query: AIQuery, after steps: [AIStep], apiKey: String) -> URLRequest
+    /// Reads one such stream.
+    func reader() -> any AnswerReader
     func error(status: Int, body: Data, retryAfter: String?) -> AIError
 }
 

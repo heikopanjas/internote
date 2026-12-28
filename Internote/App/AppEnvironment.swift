@@ -23,6 +23,8 @@ internal struct AppEnvironment {
     internal let keychain: SecItemAPI
     /// For AI providers.
     internal let http: any HTTPClient
+    /// For web pages a model asks for. It has nothing in common with the client above, neither keys nor cookies.
+    internal let web: any WebLoading
     /// The current time, for new notes' names and `:CREATED:`.
     internal let now: () -> Date
     /// New notes' IDs: lowercase UUIDs.
@@ -47,6 +49,7 @@ internal struct AppEnvironment {
             keychain: .live,
             // Nothing that is sent or received is written to disk.
             http: URLSession(configuration: .ephemeral),
+            web: URLSession(configuration: .webPages),
             now: Date.init,
             makeID: { UUID().uuidString.lowercased() })
     }
