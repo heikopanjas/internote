@@ -37,11 +37,11 @@ internal final class NoteTabsController: NSViewController {
             }
         }
     }
-    /// The access of notes without one of their own, for every tab.
-    internal var standardAccess = NoteAccess.protected {
+    /// The sharing of notes without one of their own, for every tab.
+    internal var standardSharing = NoteSharing.protected {
         didSet {
             for editor in self.editors {
-                editor.standardAccess = self.standardAccess
+                editor.standardSharing = self.standardSharing
             }
         }
     }
@@ -96,7 +96,7 @@ internal final class NoteTabsController: NSViewController {
         let editor = NoteEditorController(settings: self.settings)
         editor.library = self.library
         editor.sourceSettings = self.sourceSettings
-        editor.standardAccess = self.standardAccess
+        editor.standardSharing = self.standardSharing
         editor.onOpenLink = { [weak self, weak editor] destination in
             self?.onOpenLink(destination, editor?.url)
         }

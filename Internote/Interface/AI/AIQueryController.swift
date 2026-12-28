@@ -310,7 +310,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         guard self.message.isEmpty == false, self.state.isRunning == false, let attachments = self.attachments else {
             return
         }
-        guard attachments.notes.allSatisfy({ $0.access == .public }) == true else {
+        guard attachments.notes.allSatisfy({ $0.sharing == .public }) == true else {
             self.earlierState = self.state
             self.show(.confirming(attachments.notes))
             self.announce(self.view.questionLabel.stringValue)
@@ -393,7 +393,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         }
         self.cancelSending()
         if self.message.isEmpty == false {
-            self.send(with: isAllowed == true ? notes : notes.filter { $0.access == .public })
+            self.send(with: isAllowed == true ? notes : notes.filter { $0.sharing == .public })
         }
     }
 
@@ -549,7 +549,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
             case .idle:
                 self.view.stateLabel.stringValue = ""
             case .confirming(let notes):
-                let titles = notes.filter { $0.access != .public }.map(\.title)
+                let titles = notes.filter { $0.sharing != .public }.map(\.title)
                 self.view.question = self.sendingQuestion(about: titles)
                 self.view.questionLabel.toolTip = titles.joined(separator: "\n")
                 self.view.isAskingToSend = true

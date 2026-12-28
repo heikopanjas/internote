@@ -31,10 +31,10 @@ struct LinkReaderTests {
     }
 
     func reader(
-        _ message: String, attachments: [AIAttachment] = [], web: WebStub = WebStub(), limit: Int = AttachmentCollector.standardLimit, standard: NoteAccess = .protected
+        _ message: String, attachments: [AIAttachment] = [], web: WebStub = WebStub(), limit: Int = AttachmentCollector.standardLimit, standard: NoteSharing = .protected
     ) -> LinkReader {
         let query = AIQuery(message: message, attachments: attachments, choice: .standard)
-        let notes = AttachmentCollector(library: self.library, store: self.indexer.store, limit: limit, standardAccess: standard)
+        let notes = AttachmentCollector(library: self.library, store: self.indexer.store, limit: limit, standardSharing: standard)
         let reader = LinkReader(query: query, notes: notes, pages: WebPageReader(web: web))
         let log = self.log
         reader.allows = { request in
@@ -182,7 +182,7 @@ struct LinkReaderTests {
     /// Neither the text nor the title gets to the model, and the user isn't asked.
     @Test(arguments: ["id:secret", "file:secret.org"])
     func privateNotesAreNeverRead(link: String) async throws {
-        let url = try self.base.notes.write("secret.org", ":PROPERTIES:\n:ID: secret\n:ACCESS: private\n:END:\n#+TITLE: Tagebuch\n\nGeheim [[id:3b6f]]\n")
+        let url = try self.base.notes.write("secret.org", ":PROPERTIES:\n:ID: secret\n:END:\n#+TITLE: Tagebuch\n#+INTERNOTE_SHARING: private\n\nGeheim [[id:3b6f]]\n")
         await self.library.scan()
         await self.indexer.flush()
         let reader = self.reader("[[\(link)]]")
@@ -199,7 +199,7 @@ struct LinkReaderTests {
         #expect(await self.read("id:3b6f", with: reader).isError == true)
         // The same note once it is public.
         _ = try await self.library.openView(on: url)
-        _ = self.library.setProperty(NoteAccess.property, to: "public", in: url)
+        _ = self.library.setKeyword(NoteSharing.keyword, to: "public", in: url)
         #expect(await self.read(link, with: self.reader("[[\(link)]]")).text.contains("Geheim") == true)
         #expect(self.log.asked.isEmpty == true)
         #expect(self.log.reading == [.note("Tagebuch")])

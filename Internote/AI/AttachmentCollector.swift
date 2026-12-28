@@ -11,16 +11,16 @@ internal struct AttachmentCollector {
     internal struct Found {
         internal let note: AIAttachment
         internal let isDeleted: Bool
-        /// What the note itself says about its access; nil when the setting decides.
-        internal let ownAccess: NoteAccess?
+        /// What the note itself says about its sharing; nil when the setting decides.
+        internal let ownSharing: NoteSharing?
     }
 
     internal let library: NotesLibrary
     /// Nil without an index, in which case contexts and tags have no notes.
     internal let store: NoteIndexStore?
     internal var limit = Self.standardLimit
-    /// The access of notes without one of their own.
-    internal var standardAccess = NoteAccess.protected
+    /// The sharing of notes without one of their own.
+    internal var standardSharing = NoteSharing.protected
 
     /// What the user picked by hand always goes along, whatever its size. Then come the notes of contexts and tags, the newest first, as
     /// long as there is room; one that is too long doesn't keep out the shorter ones after it. Deleted notes stay out, and private ones
@@ -36,12 +36,12 @@ internal struct AttachmentCollector {
                         result.leftOut.append(title)
                         break
                     }
-                    if found.note.access == .private {
+                    if found.note.sharing == .private {
                         result.withheld.append(title)
                         attached.insert(url.standardizedFileURL)
                     }
                     else {
-                        result.notes.append(AIAttachment(title: title, text: text, isExcerpt: true, url: url, access: found.note.access))
+                        result.notes.append(AIAttachment(title: title, text: text, isExcerpt: true, url: url, sharing: found.note.sharing))
                     }
                 case .note(let url) where attached.insert(url.standardizedFileURL).inserted == true:
                     await self.attach(url, title: self.library.title(of: url), modified: await NoteFiles.dates(of: url)?.modified, to: &result)
@@ -92,7 +92,7 @@ internal struct AttachmentCollector {
         if room != nil, found.isDeleted == true {
             return
         }
-        if found.note.access == .private {
+        if found.note.sharing == .private {
             result.withheld.append(title)
         }
         else if let room = room, found.note.text.count > room {
@@ -112,9 +112,10 @@ internal struct AttachmentCollector {
         let mentions = NoteFileTags.mentions(in: source)
         let kept = mentions.filter { NoteTrash.mention.isSame(as: $0) == false }
         let names = { (kind: Mention.Kind) in kept.filter { $0.kind == kind }.map { Mention.displayName($0.name) } }
-        let access = NoteAccess(source: source)
+        let sharing = NoteSharing(source: source)
         let note = AIAttachment(
-            title: title, text: text, contexts: names(.context), tags: names(.tag), modified: modified, url: url, access: access ?? self.standardAccess)
-        return Found(note: note, isDeleted: kept.count < mentions.count, ownAccess: access)
+            title: title, text: text, contexts: names(.context), tags: names(.tag), modified: modified, url: url,
+            sharing: sharing ?? self.standardSharing)
+        return Found(note: note, isDeleted: kept.count < mentions.count, ownSharing: sharing)
     }
 }

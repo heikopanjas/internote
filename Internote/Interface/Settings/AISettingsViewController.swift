@@ -11,10 +11,10 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
     internal let providerPopUp = NSPopUpButton()
     internal let modelPopUp = NSPopUpButton()
     internal let effortPopUp = NSPopUpButton()
-    /// The access of notes without one of their own.
-    internal let accessPopUp = NSPopUpButton()
-    /// Called when the access of unmarked notes was changed.
-    internal var onAccessChange: () -> Void = {}
+    /// The sharing of notes without one of their own.
+    internal let sharingPopUp = NSPopUpButton()
+    /// Called when the sharing of unmarked notes was changed.
+    internal var onSharingChange: () -> Void = {}
     internal private(set) var loadTask: Task<Void, Never>?
 
     private let preferences: Preferences
@@ -51,7 +51,7 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
     override internal func loadView() {
         let actions = [
             (self.providerPopUp, #selector(self.providerChanged(_:))), (self.modelPopUp, #selector(self.modelChanged(_:))), (self.effortPopUp, #selector(self.effortChanged(_:))),
-            (self.accessPopUp, #selector(self.accessChanged(_:)))
+            (self.sharingPopUp, #selector(self.sharingChanged(_:)))
         ]
         for (popUp, action) in actions {
             popUp.autoenablesItems = false
@@ -76,15 +76,15 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
                     ))
             ]
         ]
-        let accessRow = gridRows.count
+        let sharingRow = gridRows.count
         gridRows += [
-            [SettingsLayout.label(String(localized: "Unmarked Notes:")), self.accessPopUp],
+            [SettingsLayout.label(String(localized: "Unmarked Notes:")), self.sharingPopUp],
             [
                 NSGridCell.emptyContentView,
                 SettingsLayout.note(
                     String(
                         localized:
-                            "A note can say whether it may go to a model: a public one may, a protected one only after you agree, a private one never. This is the choice for notes that don’t say."
+                            "The lock beside a note’s title says whether the note may be shared: a public one may, a protected one only after you agree, a private one never. This is the choice for notes that don’t say."
                     ))
             ]
         ]
@@ -94,7 +94,7 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
             [NSGridCell.emptyContentView, self.websites.noteLabel]
         ]
         let grid = SettingsLayout.grid(gridRows)
-        for index in [2, firstMenu, accessRow - 1, accessRow, firstWebsite] {
+        for index in [2, firstMenu, sharingRow - 1, sharingRow, firstWebsite] {
             SettingsLayout.startGroup(at: index, in: grid)
         }
         self.view = SettingsLayout.container(for: grid, isCentered: true)
@@ -132,11 +132,11 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
         self.showProviders(of: choice)
         self.showModels(of: choice)
         self.showEfforts(of: choice)
-        self.accessPopUp.removeAllItems()
-        for access in NoteAccess.allCases {
-            self.add(access.displayName, value: access.rawValue, to: self.accessPopUp)
+        self.sharingPopUp.removeAllItems()
+        for sharing in NoteSharing.allCases {
+            self.add(sharing.displayName, value: sharing.rawValue, to: self.sharingPopUp)
         }
-        self.select(self.preferences.standardAccess.rawValue, in: self.accessPopUp)
+        self.select(self.preferences.standardSharing.rawValue, in: self.sharingPopUp)
     }
 
     private func showProviders(of choice: ModelChoice) -> Void {
@@ -211,10 +211,10 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
         self.refresh()
     }
 
-    @objc internal func accessChanged(_ sender: Any?) -> Void {
-        if let access = (self.accessPopUp.selectedItem?.representedObject as? String).flatMap(NoteAccess.init(rawValue:)) {
-            self.preferences.standardAccess = access
-            self.onAccessChange()
+    @objc internal func sharingChanged(_ sender: Any?) -> Void {
+        if let sharing = (self.sharingPopUp.selectedItem?.representedObject as? String).flatMap(NoteSharing.init(rawValue:)) {
+            self.preferences.standardSharing = sharing
+            self.onSharingChange()
         }
     }
 

@@ -92,37 +92,37 @@ struct CaptureControllerTests {
         #expect(controller.panel.firstResponder === controller.titleView.textView)
     }
 
-    @Test func theAccessGoesWithTheDraft() async {
+    @Test func theSharingGoesWithTheDraft() async {
         let controller = self.make()
         defer { controller.panel.orderOut(nil) }
         var saved: [CaptureDraft] = []
         controller.onSave = { draft in
             saved.append(draft)
             // Nothing changes while it is saved.
-            controller.set(access: .public)
+            controller.set(sharing: .public)
             return true
         }
         controller.show()
         controller.titleView.show("Tagebuch")
-        controller.header.accessBadge.onChoose(.public)
-        controller.panel.onSetAccess(.private)
-        #expect(controller.header.accessBadge.own == .private)
-        #expect(controller.panel.access == .private)
+        controller.header.sharingBadge.onChoose(.public)
+        controller.panel.onSetSharing(.private)
+        #expect(controller.header.sharingBadge.own == .private)
+        #expect(controller.panel.sharing == .private)
         controller.textView.undoManager?.undo()
-        #expect(controller.access == nil)
+        #expect(controller.sharing == nil)
         controller.textView.undoManager?.redo()
-        #expect(controller.access == .private)
-        controller.set(access: .private)
-        // Escape keeps it, and an access alone is no note.
+        #expect(controller.sharing == .private)
+        controller.set(sharing: .private)
+        // Escape keeps it, and a sharing alone is no note.
         controller.cancel()
         controller.show()
-        #expect(controller.access == .private)
-        #expect(CaptureDraft(access: .private).isEmpty == true)
+        #expect(controller.sharing == .private)
+        #expect(CaptureDraft(sharing: .private).isEmpty == true)
         controller.save()
         await controller.saveTask?.value
-        #expect(saved == [CaptureDraft(title: "Tagebuch", access: .private)])
-        #expect(controller.access == nil)
-        #expect(controller.header.accessBadge.own == nil)
+        #expect(saved == [CaptureDraft(title: "Tagebuch", sharing: .private)])
+        #expect(controller.sharing == nil)
+        #expect(controller.header.sharingBadge.own == nil)
     }
 
     @Test func savingWritesClearsAndHides() async {

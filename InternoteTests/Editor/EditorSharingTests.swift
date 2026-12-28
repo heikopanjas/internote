@@ -3,9 +3,9 @@ import Testing
 
 @testable import Internote
 
-/// A note's access in the editor: shown by the badge, changed in the hidden header.
+/// A note's sharing in the editor: shown by the badge, changed in the hidden header.
 @MainActor
-struct EditorAccessTests {
+struct EditorSharingTests {
     static let header = ":PROPERTIES:\n:ID:       x\n:END:\n#+TITLE: Notiz\n"
 
     let notes: NoteFolder
@@ -21,7 +21,7 @@ struct EditorAccessTests {
         _ = self.editor.view
     }
 
-    func open(_ source: String = EditorAccessTests.header + "\nText\n") async throws -> URL {
+    func open(_ source: String = EditorSharingTests.header + "\nText\n") async throws -> URL {
         let url = try self.notes.write("a.org", source)
         await self.library.scan()
         await self.editor.show(url).value
@@ -32,19 +32,19 @@ struct EditorAccessTests {
         return self.library.live.session.documents[url]?.text.string
     }
 
-    var badge: AccessBadgeView {
-        return self.editor.header.accessBadge
+    var badge: SharingBadgeView {
+        return self.editor.header.sharingBadge
     }
 
     @Test func aChoiceGoesIntoTheHeaderAndCanBeUndone() async throws {
-        self.editor.set(access: .public)
-        #expect(self.editor.canSetAccess == false)
+        self.editor.set(sharing: .public)
+        #expect(self.editor.canSetSharing == false)
         let url = try await self.open()
         let before = try #require(self.source(url))
         #expect(self.badge.own == nil)
-        #expect(self.editor.canSetAccess == true)
+        #expect(self.editor.canSetSharing == true)
         self.badge.onChoose(.private)
-        let after = before.replacing(":END:", with: ":ACCESS:   private\n:END:")
+        let after = before.replacing("#+TITLE: Notiz\n", with: "#+TITLE: Notiz\n#+INTERNOTE_SHARING: private\n")
         #expect(self.source(url) == after)
         #expect(self.badge.own == .private)
         #expect(self.editor.textView.string == "Text\n")
@@ -55,24 +55,24 @@ struct EditorAccessTests {
         #expect(self.source(url) == after)
         #expect(self.badge.own == .private)
         // The same again is no step to undo.
-        self.editor.set(access: .private)
+        self.editor.set(sharing: .private)
         self.editor.noteUndoManager.undo()
         #expect(self.badge.own == nil)
-        self.editor.set(access: nil)
+        self.editor.set(sharing: nil)
         #expect(self.source(url) == before)
         await self.editor.show(nil).value
         #expect(try self.notes.read("a.org") == before)
     }
 
     @Test func undoBringsBackWhatWasWritten() async throws {
-        let written = ":PROPERTIES:\n:ID:       x\n:access: Pubic\n:END:\n\nText\n"
+        let written = ":PROPERTIES:\n:ID:       x\n:END:\n#+internote_sharing: Pubic\n\nText\n"
         let url = try await self.open(written)
         #expect(self.badge.own == .private)
         // As with events of their own, which the undo manager tells apart.
         let undoManager = self.editor.noteUndoManager
         undoManager.groupsByEvent = false
         undoManager.beginUndoGrouping()
-        self.editor.set(access: .protected)
+        self.editor.set(sharing: .protected)
         undoManager.endUndoGrouping()
         #expect(self.badge.own == .protected)
         undoManager.beginUndoGrouping()
@@ -88,8 +88,8 @@ struct EditorAccessTests {
 
     @Test func theFirstChangeBringsAnID() async throws {
         let url = try await self.open("Text\n")
-        self.editor.set(access: .public)
-        #expect(try #require(self.source(url)).wholeMatch(of: /:PROPERTIES:\n:ID: \S+\n:ACCESS:   public\n:END:\nText\n/) != nil)
+        self.editor.set(sharing: .public)
+        #expect(try #require(self.source(url)).wholeMatch(of: /:PROPERTIES:\n:ID: \S+\n:END:\n#\+INTERNOTE_SHARING: public\nText\n/) != nil)
         #expect(self.badge.own == .public)
         #expect(self.editor.textView.string == "Text\n")
         await self.editor.show(nil).value
@@ -98,7 +98,7 @@ struct EditorAccessTests {
     @Test func aChangeFromElsewhereShows() async throws {
         let url = try await self.open()
         self.library.onEvent = { self.editor.handle($0) }
-        try self.notes.write("a.org", ":PROPERTIES:\n:ID:       x\n:ACCESS: protected\n:END:\n#+TITLE: Notiz\n\nText\n")
+        try self.notes.write("a.org", ":PROPERTIES:\n:ID:       x\n:END:\n#+TITLE: Notiz\n#+INTERNOTE_SHARING: protected\n\nText\n")
         await self.library.scan()
         #expect(self.source(url)?.contains("protected") == true)
         #expect(self.badge.own == .protected)
@@ -110,10 +110,10 @@ struct EditorAccessTests {
         let url = try await self.open()
         self.editor.toggleSource()
         #expect(self.badge.isHiddenOrHasHiddenAncestor == true)
-        #expect(self.editor.canSetAccess == false)
-        self.editor.set(access: .private)
-        #expect(self.source(url)?.contains("ACCESS") == false)
-        self.editor.textView.insertText(":ACCESS: public\n", replacementRange: NSRange(location: 13, length: 0))
+        #expect(self.editor.canSetSharing == false)
+        self.editor.set(sharing: .private)
+        #expect(self.source(url)?.contains("SHARING") == false)
+        self.editor.textView.insertText("#+INTERNOTE_SHARING: public\n", replacementRange: NSRange(location: (Self.header as NSString).length, length: 0))
         self.editor.toggleSource()
         #expect(self.badge.own == .public)
         self.editor.freeze()

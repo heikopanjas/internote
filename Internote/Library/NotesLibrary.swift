@@ -381,7 +381,7 @@ internal final class NotesLibrary {
         return self.live.workspace.files[key]?.idInsertion.map { [FileEdit(file: key, edit: $0)] } ?? []
     }
 
-    // MARK: - Title, contexts, tags, and properties
+    // MARK: - Title, contexts, tags, and Internote's own keywords
 
     /// Gives an open note this title. Returns the changes of the source; none when it has the title.
     internal func setTitle(_ title: String, in url: URL) -> [DocumentChange] {
@@ -393,9 +393,9 @@ internal final class NotesLibrary {
         return self.editHeader(of: url) { isOn == true ? NoteFileTags.adding(mention, to: $0) : NoteFileTags.removing(mention, from: $0) }
     }
 
-    /// Gives an open note's property this value, or takes it out for nil. Returns the changes of the source.
-    internal func setProperty(_ name: String, to value: String?, in url: URL) -> [DocumentChange] {
-        return self.editHeader(of: url) { NoteProperties.setting(name, to: value, in: $0) }
+    /// Gives one of Internote's own keywords of an open note this value, or takes it out for nil. Returns the changes of the source.
+    internal func setKeyword(_ name: String, to value: String?, in url: URL) -> [DocumentChange] {
+        return self.editHeader(of: url) { NoteKeywords.setting(name, to: value, in: $0) }
     }
 
     private func editHeader(of url: URL, _ edits: (String) -> [TextReplacement]) -> [DocumentChange] {

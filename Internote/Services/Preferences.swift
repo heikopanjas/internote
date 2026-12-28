@@ -37,7 +37,7 @@ internal final class Preferences {
         case aiModel
         case aiEffort
         case aiAllowedWebsites
-        case standardAccess
+        case standardSharing
     }
 
     private let store: any KeyValueStoring
@@ -168,13 +168,13 @@ internal final class Preferences {
         }
     }
 
-    /// The access of notes without one of their own; the user is asked about them unless chosen otherwise.
-    internal var standardAccess: NoteAccess {
+    /// The sharing of notes without one of their own; the user is asked about them unless chosen otherwise.
+    internal var standardSharing: NoteSharing {
         get {
-            return self.value(for: .standardAccess, fallback: .protected)
+            return self.value(for: .standardSharing, fallback: .protected)
         }
         set {
-            self.store.set(newValue.rawValue, forKey: Key.standardAccess.rawValue)
+            self.store.set(newValue.rawValue, forKey: Key.standardSharing.rawValue)
         }
     }
 

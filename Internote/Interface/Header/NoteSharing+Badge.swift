@@ -1,7 +1,7 @@
 import AppKit
 
-/// How an access looks: a lock that is closed, open, or open with a warning.
-extension NoteAccess {
+/// How the sharing of a note looks: a lock that is closed, open, or open with a warning.
+extension NoteSharing {
     /// Room for the widest symbol.
     internal static let badgeSize = NSSize(width: 26, height: 22)
 
@@ -20,12 +20,12 @@ extension NoteAccess {
         return NSImage(systemSymbolName: self.symbolName, accessibilityDescription: nil)
     }
 
-    /// The choices for a note, the last one being to have none of its own. Each item knows its access (`NSMenuItem.access`).
+    /// The choices for a note, the last one being to have none of its own. Each item knows its sharing (`NSMenuItem.sharing`).
     internal static func menuItems(target: AnyObject?, action: Selector) -> [NSMenuItem] {
-        let choices = Self.allCases.map { access in
-            let item = NSMenuItem(title: access.displayName, action: action, keyEquivalent: "")
-            item.representedObject = access.rawValue
-            item.image = access.symbol
+        let choices = Self.allCases.map { sharing in
+            let item = NSMenuItem(title: sharing.displayName, action: action, keyEquivalent: "")
+            item.representedObject = sharing.rawValue
+            item.image = sharing.symbol
             return item
         }
         let items = choices + [.separator(), NSMenuItem(title: String(localized: "Use Default"), action: action, keyEquivalent: "")]

@@ -123,21 +123,21 @@ struct AISettingsViewControllerTests {
         #expect(pane.effortPopUp.itemTitles == ["Model’s Default"])
     }
 
-    @Test func theAccessOfUnmarkedNotesIsChosen() async {
+    @Test func theSharingOfUnmarkedNotesIsChosen() async {
         let pane = await self.makePane(KeychainDouble())
-        #expect(pane.accessPopUp.itemTitles == ["Public", "Protected", "Private"])
-        #expect(pane.accessPopUp.titleOfSelectedItem == "Protected")
-        self.choose("Public", in: pane.accessPopUp)
+        #expect(pane.sharingPopUp.itemTitles == ["Public", "Protected", "Private"])
+        #expect(pane.sharingPopUp.titleOfSelectedItem == "Protected")
+        self.choose("Public", in: pane.sharingPopUp)
         var changes = 0
-        pane.onAccessChange = { changes += 1 }
-        self.choose("Private", in: pane.accessPopUp)
+        pane.onSharingChange = { changes += 1 }
+        self.choose("Private", in: pane.sharingPopUp)
         #expect(changes == 1)
-        #expect(self.preferences.standardAccess == .private)
+        #expect(self.preferences.standardSharing == .private)
         pane.refresh()
-        #expect(pane.accessPopUp.titleOfSelectedItem == "Private")
-        pane.accessPopUp.select(nil)
-        pane.accessChanged(nil)
-        #expect(self.preferences.standardAccess == .private)
+        #expect(pane.sharingPopUp.titleOfSelectedItem == "Private")
+        pane.sharingPopUp.select(nil)
+        pane.sharingChanged(nil)
+        #expect(self.preferences.standardSharing == .private)
     }
 
     @Test func aRejectedKeySaysSoAndTheChosenModelStays() async {

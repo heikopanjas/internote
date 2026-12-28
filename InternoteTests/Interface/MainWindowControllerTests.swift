@@ -519,12 +519,12 @@ struct MainWindowControllerTests {
         await controller.tabs.closeAll()
     }
 
-    @Test func theMenuChangesTheAccessOfTheActiveNote() async throws {
+    @Test func theMenuChangesTheSharingOfTheActiveNote() async throws {
         let controller = self.make()
-        let items = NoteAccess.menuItems(target: nil, action: #selector(MainWindowController.setAccess(_:))).filter { $0.isSeparatorItem == false }
+        let items = NoteSharing.menuItems(target: nil, action: #selector(MainWindowController.setSharing(_:))).filter { $0.isSeparatorItem == false }
         #expect(items.contains(where: controller.validateMenuItem) == false)
         #expect(items.map(\.state) == [.off, .off, .off, .off])
-        controller.setAccess(items[0])
+        controller.setSharing(items[0])
         let notes = try NoteFolder()
         let recovery = try TemporaryFolder()
         let library = NotesLibrary(folder: notes.url, configuration: .testing(recovery: recovery.url))
@@ -534,7 +534,7 @@ struct MainWindowControllerTests {
         await controller.tabs.open(url).value
         #expect(items.allSatisfy(controller.validateMenuItem) == true)
         #expect(items.map(\.state) == [.off, .off, .off, .on])
-        controller.setAccess(items[2])
+        controller.setSharing(items[2])
         #expect(items.allSatisfy(controller.validateMenuItem) == true)
         #expect(items.map(\.state) == [.off, .off, .on, .off])
         // Not behind a popup, which lists the note as it was, nor in the source.
@@ -544,7 +544,7 @@ struct MainWindowControllerTests {
         controller.toggleSource(nil)
         #expect(controller.validateMenuItem(items[0]) == false)
         await controller.tabs.closeAll()
-        #expect(try notes.read("a.org").contains(":ACCESS:   private\n") == true)
+        #expect(try notes.read("a.org").contains("#+INTERNOTE_SHARING: private\n") == true)
     }
 
     @Test func defaultCallbacksDoNothing() {

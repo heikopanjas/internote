@@ -13,7 +13,7 @@ internal struct AIAttachment: Equatable, Sendable {
     /// The note's file, from which its links to other files start. The model doesn't get it.
     internal var url: URL?
     /// Whether the user is asked before it is sent. The model doesn't get this either.
-    internal var access = NoteAccess.protected
+    internal var sharing = NoteSharing.protected
 
     /// How a model gets it: the text in a tag that says which note it is. Questions such as what changed last need the date.
     internal var source: String {

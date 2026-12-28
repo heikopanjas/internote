@@ -14,7 +14,7 @@ internal final class LinkReader {
         case note(URL)
     }
 
-    /// Asks whether a link may be read. Together with `trusted` and a note's own access this decides it, for every kind of link.
+    /// Asks whether a link may be read. Together with `trusted` and a note's own sharing this decides it, for every kind of link.
     internal var allows: (LinkRequest) async -> Bool = { _ in false }
     /// The websites the user always allows. Any page there may be read, also one whose address the model knows or worked out by itself.
     internal var trusted: () -> [WebDomain] = { [] }
@@ -128,14 +128,14 @@ internal final class LinkReader {
             return Self.failure("This note is deleted or can't be read.")
         }
         let note = found.note
-        guard note.access != .private else {
+        guard note.sharing != .private else {
             if self.known.insert(.note(url)).inserted == true {
                 self.onReport(LinkReport(request: .note(title), outcome: .withheld))
             }
             return Self.failure("This note is private. Answer without it, and say that you couldn't read it.")
         }
         // Only what the note itself says replaces the question, not the setting for all the others.
-        if let refusal = await self.refusal(of: .note(title), as: .note(url), isAllowed: found.ownAccess == .public, size: note.text.count) {
+        if let refusal = await self.refusal(of: .note(title), as: .note(url), isAllowed: found.ownSharing == .public, size: note.text.count) {
             return refusal
         }
         self.room -= note.text.count

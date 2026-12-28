@@ -81,9 +81,9 @@ struct AttachmentCollectorTests {
     }
 
     /// Whichever way a private note is attached, nothing of it goes along.
-    @Test(arguments: [":ACCESS: private", ":access: Private", ":ACCESS: privat", ":ACCESS:"])
+    @Test(arguments: ["#+INTERNOTE_SHARING: private", "#+internote_sharing: Private", "#+INTERNOTE_SHARING: privat", "#+INTERNOTE_SHARING:"])
     func aPrivateNoteStaysHere(line: String) async throws {
-        try self.base.notes.write("list.org", ":PROPERTIES:\n:ID: a\n\(line)\n:END:\n#+TITLE: Einkauf\n#+FILETAGS: :@Zwei_Orte:shopping:\n\nMilch\n")
+        try self.base.notes.write("list.org", ":PROPERTIES:\n:ID: a\n:END:\n#+TITLE: Einkauf\n\(line)\n#+FILETAGS: :@Zwei_Orte:shopping:\n\nMilch\n")
         let url = self.url("list")
         for source in [.note(url), .selection("Milch", in: url), .mention(Mention(kind: .context, name: "Zwei_Orte"))] as [AISource] {
             #expect(await self.collect([source]) == AIAttachments(withheld: ["Einkauf"]))
@@ -95,23 +95,23 @@ struct AttachmentCollectorTests {
         #expect(tagged.leftOut.isEmpty == true)
     }
 
-    @Test func accessTypedAMomentAgoCounts() async throws {
+    @Test func sharingTypedAMomentAgoCounts() async throws {
         let url = self.url("list")
         _ = try await self.library.openView(on: url)
-        _ = self.library.setProperty(NoteAccess.property, to: "private", in: url)
-        #expect(try self.base.notes.read("list.org").contains("ACCESS") == false)
+        _ = self.library.setKeyword(NoteSharing.keyword, to: "private", in: url)
+        #expect(try self.base.notes.read("list.org").contains("SHARING") == false)
         #expect(await self.collect([.note(url)]) == AIAttachments(withheld: ["Einkauf"]))
-        _ = self.library.setProperty(NoteAccess.property, to: "public", in: url)
-        #expect(await self.collect([.note(url), .selection("x", in: url)]).notes.map(\.access) == [.public, .public])
+        _ = self.library.setKeyword(NoteSharing.keyword, to: "public", in: url)
+        #expect(await self.collect([.note(url), .selection("x", in: url)]).notes.map(\.sharing) == [.public, .public])
     }
 
-    @Test(arguments: NoteAccess.allCases)
-    func theSettingDecidesForNotesThatDontSay(access: NoteAccess) async throws {
-        try self.base.notes.write("old.org", ":PROPERTIES:\n:ACCESS: protected\n:END:\n#+TITLE: Alt\n#+FILETAGS: :shopping:\n\nBrot\n")
-        let result = await AttachmentCollector(library: self.library, store: self.indexer.store, standardAccess: access).attachments(for: [Self.shopping])
-        #expect(result.notes.map(\.access) == (access == .private ? [.protected] : [access, .protected]))
-        #expect(result.withheld == (access == .private ? ["Einkauf"] : []))
-        #expect(await self.collect([.note(self.url("list"))]).notes.map(\.access) == [.protected])
+    @Test(arguments: NoteSharing.allCases)
+    func theSettingDecidesForNotesThatDontSay(sharing: NoteSharing) async throws {
+        try self.base.notes.write("old.org", "#+INTERNOTE_SHARING: protected\n#+TITLE: Alt\n#+FILETAGS: :shopping:\n\nBrot\n")
+        let result = await AttachmentCollector(library: self.library, store: self.indexer.store, standardSharing: sharing).attachments(for: [Self.shopping])
+        #expect(result.notes.map(\.sharing) == (sharing == .private ? [.protected] : [sharing, .protected]))
+        #expect(result.withheld == (sharing == .private ? ["Einkauf"] : []))
+        #expect(await self.collect([.note(self.url("list"))]).notes.map(\.sharing) == [.protected])
     }
 
     @Test func whatDoesNotFitIsNamed() async {

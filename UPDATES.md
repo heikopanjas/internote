@@ -4,6 +4,41 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.33.1, no modification date in the note 18:55)
+
+- decision by the maintainer, taking back the one from earlier today: notes no longer get #+INTERNOTE_MODIFICATION_DATE, and the date of the file counts again for the order of the notes
+- the date of the file is right by itself whichever program saves the note, while the line needed a hook in emacs, and every edit changed the header of the note too
+- the creation date stays in the note, since a file can lose its own when a program saves it as a new one
+- the line is taken out of the notes that got one; 0.33.0 was never committed or released
+- version bump: 0.33.0 to 0.33.1 (patch - an unreleased feature removed)
+
+### 2026-12-28 (v0.33.0, the notes folder needs no git 18:49)
+
+- reminder by the maintainer: the notes folder may be under git, but it can just as well be an ordinary folder, so nothing may need git or assume it
+- the app never did; only the reasons given for the modification date sounded like it, in the readme, agents.md, and the entry below. files get new dates from copies, restored backups, and syncing too, so the date in the note helps in every folder
+- no version bump: only documentation and comments
+
+### 2026-12-28 (v0.33.0, modification date in the note 18:44)
+
+- every save with changes writes the time into the note as #+INTERNOTE_MODIFICATION_DATE, also for ticks and deletions of closed notes; opening a note changes nothing
+- decision by the maintainer: this date counts for the order of the notes and for what a model is told, and the file's date only without it, since the notes are in git, where a clone or checkout gives every file a new date
+- emacs doesn't change the line by itself; the readme has a few lines of setup for it, tested with org 9.8.7
+- the open note follows the date without a step to undo. following it first took 0.1 s in a note of 100 kb, once a minute while typing, since any change of the header has the whole note analyzed again; now it takes 0.3 ms
+- the index is built anew once
+- thirtieth step of the features implementation plan
+- version bump: 0.32.0 to 0.33.0 (minor - new feature)
+
+### 2026-12-28 (v0.32.0, sharing as a keyword 18:44)
+
+- decision by the maintainer: the property drawer holds only what emacs and org understand, and everything only internote understands is a line that starts with #+INTERNOTE_. the creation date is the one exception, since emacs users agree on that property though org doesn't know it
+- so the access became #+INTERNOTE_SHARING, a name that isn't about ai only: it is meant for everything that sends notes out of the app, which today is only ai queries. the values public, protected, and private stay
+- file > sharing instead of file > access; the setting for unmarked notes starts at protected again
+- the app doesn't read the old property. it was never pushed or released, and the five notes that had it are converted once
+- lines of this kind are taken out of ai answers before they become a note, or a model could mark one as public; not a risk that was there in practice, but the drawer had it too
+- lost with this: emacs can't search for the value as a property, and headings don't inherit it
+- twenty-ninth step of the features implementation plan, in its new part j
+- version bump: 0.31.1 to 0.32.0 (minor - changed feature)
+
 ### 2026-12-28 (v0.31.1, locks instead of colors for the access 17:43)
 
 - decision by the maintainer: no color code for a note's access, but symbols: a closed lock for private, an open one for public, and an open one with a warning for protected; also in the menus

@@ -81,9 +81,6 @@
     "A name is missing after this sign." : {
 
     },
-    "A note can say whether it may go to a model: a public one may, a protected one only after you agree, a private one never. This is the choice for notes that don’t say." : {
-
-    },
     "AI" : {
 
     },
@@ -103,12 +100,6 @@
 
     },
     "About Internote" : {
-
-    },
-    "Access" : {
-
-    },
-    "Access for AI models: %@" : {
 
     },
     "Add" : {
@@ -696,6 +687,12 @@
     "Settings…" : {
 
     },
+    "Sharing" : {
+
+    },
+    "Sharing: %@" : {
+
+    },
     "Shortcuts in New Note:" : {
 
     },
@@ -799,6 +796,9 @@
 
     },
     "The first %lld notes" : {
+
+    },
+    "The lock beside a note’s title says whether the note may be shared: a public one may, a protected one only after you agree, a private one never. This is the choice for notes that don’t say." : {
 
     },
     "The notes folder can no longer be found." : {

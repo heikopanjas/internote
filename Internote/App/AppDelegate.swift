@@ -112,9 +112,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         typography.onChange = { [unowned self] in
             self.applyTypography()
         }
-        self.applyAccess()
-        ai.onAccessChange = { [unowned self] in
-            self.applyAccess()
+        self.applySharing()
+        ai.onSharingChange = { [unowned self] in
+            self.applySharing()
         }
         self.connectAIQuery(settings: ai)
         self.mainWindow.aiQuery.apply(settings)
@@ -363,17 +363,17 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.toggleAIQuery()
     }
 
-    /// Shows the access of unmarked notes in the tabs and the capture panel.
-    private func applyAccess() -> Void {
-        let access = self.environment.preferences.standardAccess
-        self.mainWindow.tabs.standardAccess = access
-        self.capture.header.accessBadge.standard = access
+    /// Shows the sharing of unmarked notes in the tabs and the capture panel.
+    private func applySharing() -> Void {
+        let sharing = self.environment.preferences.standardSharing
+        self.mainWindow.tabs.standardSharing = sharing
+        self.capture.header.sharingBadge.standard = sharing
     }
 
-    /// Finds the notes for AI queries, with the setting for notes without an access of their own as it is now; nil without a library.
+    /// Finds the notes for AI queries, with the setting for unmarked notes as it is now; nil without a library.
     private var attachmentCollector: AttachmentCollector? {
         return self.current.map { current in
-            return AttachmentCollector(library: current.library, store: current.indexer?.store, standardAccess: self.environment.preferences.standardAccess)
+            return AttachmentCollector(library: current.library, store: current.indexer?.store, standardSharing: self.environment.preferences.standardSharing)
         }
     }
 
@@ -427,11 +427,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         popup.canInsert = { [weak self] in
             return self?.mainWindow.editor?.url != nil
         }
+        // An answer can't decide about sharing: a model could write that a note is public.
         popup.onInsert = { [weak self] answer in
-            self?.mainWindow.editor?.insert(answer: answer)
+            self?.mainWindow.editor?.insert(answer: NoteKeywords.removingOwn(from: answer))
         }
         popup.onSave = { [weak self] answer in
-            guard let self = self, let url = await self.createNote(from: CaptureDraft(text: answer)) else {
+            guard let self = self, let url = await self.createNote(from: CaptureDraft(text: NoteKeywords.removingOwn(from: answer))) else {
                 return false
             }
             self.mainWindow.tabs.open(url, inNewTab: true)

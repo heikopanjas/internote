@@ -197,16 +197,16 @@ struct NotesLibraryTests {
         await library.closeView(view)
     }
 
-    @Test func aPropertyGoesIntoTheNotesDrawer() async throws {
+    @Test func aKeywordOfInternoteGoesIntoTheHeader() async throws {
         let url = try self.notes.write("a.org", Self.withoutID)
         let library = self.makeLibrary()
         await library.scan()
         let view = try await library.openView(on: url)
-        #expect(library.setProperty(NoteAccess.property, to: nil, in: url).isEmpty == true)
+        #expect(library.setKeyword(NoteSharing.keyword, to: nil, in: url).isEmpty == true)
         #expect(self.text(of: url, in: library) == Self.withoutID)
-        #expect(library.setProperty(NoteAccess.property, to: "private", in: url).count == 2)
+        #expect(library.setKeyword(NoteSharing.keyword, to: "private", in: url).count == 2)
         let text = try #require(self.text(of: url, in: library))
-        #expect(text.wholeMatch(of: /:PROPERTIES:\n:ID: \S+\n:ACCESS:   private\n:END:\n#\+TITLE: Notiz\n\nText\n/) != nil)
+        #expect(text.wholeMatch(of: /:PROPERTIES:\n:ID: \S+\n:END:\n#\+TITLE: Notiz\n#\+INTERNOTE_SHARING: private\n\nText\n/) != nil)
         await library.closeView(view)
         #expect(try self.notes.read("a.org") == text)
     }

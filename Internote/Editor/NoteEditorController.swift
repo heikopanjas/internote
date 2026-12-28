@@ -35,17 +35,17 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal var mentionBar: MentionBarView {
         return self.header.mentionBar
     }
-    /// The access of notes without one of their own.
-    internal var standardAccess: NoteAccess {
+    /// The sharing of notes without one of their own.
+    internal var standardSharing: NoteSharing {
         get {
-            return self.header.accessBadge.standard
+            return self.header.sharingBadge.standard
         }
         set {
-            self.header.accessBadge.standard = newValue
+            self.header.sharingBadge.standard = newValue
         }
     }
-    /// Whether there is a note whose access can be changed. The source has the property itself.
-    internal var canSetAccess: Bool {
+    /// Whether there is a note whose sharing can be changed. The source has the keyword itself.
+    internal var canSetSharing: Bool {
         return self.url != nil && self.isShowingSource == false
     }
     /// Called after the title was edited.
@@ -110,8 +110,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.mentionBar.onRemove = { [weak self] mention in
             self?.set(mention, isOn: false)
         }
-        self.header.accessBadge.onChoose = { [weak self] access in
-            self?.set(access: access)
+        self.header.sharingBadge.onChoose = { [weak self] sharing in
+            self?.set(sharing: sharing)
         }
     }
 
@@ -378,7 +378,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.textView.scrollRangeToVisible(self.textView.selectedRange())
     }
 
-    /// Shows the note's title, contexts, tags, and access above the text, or hides them with the focus going to the text.
+    /// Shows the note's title, contexts, tags, and sharing above the text, or hides them with the focus going to the text.
     private func updateHeader() -> Void {
         guard self.isShowingSource == false, let url = self.url, let document = self.library?.live.session.documents[url], let content = self.snapshot?.content else {
             if self.titleView.isFocused == true {
@@ -389,7 +389,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             return
         }
         self.header.isHidden = false
-        self.header.accessBadge.own = NoteAccess(source: document.text.string)
+        self.header.sharingBadge.own = NoteSharing(source: document.text.string)
         self.titleView.show(NoteTitle.normalized(content.metadata.fields["title"] ?? ""))
         let fileTags = NoteFileTags.mentions(in: document.text.string).map { ShownMention(mention: $0, isRemovable: true) }
         self.header.show(ShownMention.unique(fileTags + NoteRecord.sourceMentions(in: content).map { ShownMention(mention: $0, isRemovable: false) }))
@@ -399,7 +399,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal func freeze() -> Void {
         self.textView.isEditable = false
         self.titleView.textView.isEditable = false
-        self.header.accessBadge.isEnabled = false
+        self.header.sharingBadge.isEnabled = false
     }
 
     /// Takes names that are still being typed out of the text and the title, as before the user saves. Autosave leaves them alone.
@@ -455,21 +455,21 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
     }
 
-    /// Gives the note this access, or takes its own away for nil.
-    internal func set(access: NoteAccess?) -> Void {
-        self.set(NoteAccess.property, to: access?.rawValue)
+    /// Gives the note this sharing, or takes its own away for nil.
+    internal func set(sharing: NoteSharing?) -> Void {
+        self.set(NoteSharing.keyword, to: sharing?.rawValue)
     }
 
-    /// Changes a property in the note's header, which the text doesn't show, as a step of its own to undo.
-    private func set(_ property: String, to value: String?) -> Void {
-        guard self.canSetAccess == true, let url = self.url, let source = self.library?.live.session.documents[url]?.text.string else {
+    /// Changes a keyword of Internote's own in the note's header, which the text doesn't show, as a step of its own to undo.
+    private func set(_ keyword: String, to value: String?) -> Void {
+        guard self.canSetSharing == true, let url = self.url, let source = self.library?.live.session.documents[url]?.text.string else {
             return
         }
-        let earlier = NoteProperties.values(of: property, in: source).last
+        let earlier = NoteKeywords.values(of: keyword, in: source).last
         self.textView.breakUndoCoalescing()
-        if self.editHeader({ $0.setProperty(property, to: value, in: $1) }) == true {
+        if self.editHeader({ $0.setKeyword(keyword, to: value, in: $1) }) == true {
             self.noteUndoManager.registerUndo(withTarget: self) { editor in
-                editor.set(property, to: earlier)
+                editor.set(keyword, to: earlier)
             }
         }
     }

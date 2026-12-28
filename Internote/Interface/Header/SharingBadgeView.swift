@@ -1,33 +1,33 @@
 import AppKit
 
-/// The lock at the upper right of a note's header, which says whether the note may go to an AI model. A click offers the others.
+/// The lock at the upper right of a note's header, which says whether the note may leave Internote. A click offers the others.
 @MainActor
-internal final class AccessBadgeView: NSPopUpButton {
-    /// Called with the choice; nil when the note should have no access of its own.
-    internal var onChoose: (NoteAccess?) -> Void = { _ in }
+internal final class SharingBadgeView: NSPopUpButton {
+    /// Called with the choice; nil when the note should not say anything itself.
+    internal var onChoose: (NoteSharing?) -> Void = { _ in }
     /// What the note itself says.
-    internal var own: NoteAccess? {
+    internal var own: NoteSharing? {
         didSet {
             self.refresh()
         }
     }
     /// What counts for notes that don't say.
-    internal var standard = NoteAccess.protected {
+    internal var standard = NoteSharing.protected {
         didSet {
             self.refresh()
         }
     }
 
     internal init() {
-        super.init(frame: NSRect(origin: .zero, size: NoteAccess.badgeSize), pullsDown: false)
+        super.init(frame: NSRect(origin: .zero, size: NoteSharing.badgeSize), pullsDown: false)
         self.isBordered = false
         // The text keeps the focus.
         self.refusesFirstResponder = true
         self.autoenablesItems = false
-        for item in NoteAccess.menuItems(target: self, action: #selector(self.choose(_:))) {
+        for item in NoteSharing.menuItems(target: self, action: #selector(self.choose(_:))) {
             self.menu?.addItem(item)
         }
-        self.setAccessibilityLabel(String(localized: "Access"))
+        self.setAccessibilityLabel(String(localized: "Sharing"))
         self.refresh()
     }
 
@@ -36,7 +36,7 @@ internal final class AccessBadgeView: NSPopUpButton {
     }
 
     override internal var intrinsicContentSize: NSSize {
-        return NoteAccess.badgeSize
+        return NoteSharing.badgeSize
     }
 
     override internal var alignmentRectInsets: NSEdgeInsets {
@@ -44,10 +44,10 @@ internal final class AccessBadgeView: NSPopUpButton {
     }
 
     private func refresh() -> Void {
-        self.select(self.itemArray.first { $0.isSeparatorItem == false && $0.access == self.own })
+        self.select(self.itemArray.first { $0.isSeparatorItem == false && $0.sharing == self.own })
         let name = (self.own ?? self.standard).displayName
         let description = self.own == nil ? String(localized: "\(name) by default") : name
-        self.toolTip = String(localized: "Access for AI models: \(description)")
+        self.toolTip = String(localized: "Sharing: \(description)")
         self.setAccessibilityValue(description)
         self.needsDisplay = true
     }
@@ -55,7 +55,7 @@ internal final class AccessBadgeView: NSPopUpButton {
     @objc internal func choose(_ sender: NSMenuItem) -> Void {
         // The button selected the item, but the note may refuse the change.
         self.refresh()
-        self.onChoose(sender.access)
+        self.onChoose(sender.sharing)
     }
 
     /// The symbol alone, without the button's title. It is dimmer where the setting decides.

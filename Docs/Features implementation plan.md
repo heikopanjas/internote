@@ -43,6 +43,9 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 26 | Properties and access | §8 | Done, 0.29.3 |
 | 27 | AI queries respect it | §8 | Done, 0.30.0; to be tried by the maintainer with real models |
 | 28 | Badge and menu | §8 | Done, 0.31.0; to be tried by the maintainer |
+| **J** | **Internote's own keywords** | | |
+| 29 | Sharing as a keyword | §8 | Done, 0.32.0 |
+| 30 | The modification date | | Dropped by the maintainer on the day it was built, 0.33.1 |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -76,6 +79,8 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 11 | 26 | How does a note say whether it may go to a model? | Decided: the property `ACCESS` in its drawer with `public`, `protected`, or `private`, shown as locks instead of the colors of the note |
 | 12 | 26 | What counts for notes without it? | Decided: `protected`, which can be changed for all of them in Settings › AI |
 | 13 | 27 | Is a public note read through a link without a question? | Decided: yes, when the note itself says so |
+| 14 | 29 | Where do values go that Emacs and Org don't know? | Decided: into `#+INTERNOTE_…` lines, never into the property drawer. `:CREATED:` is the one exception, since Emacs users agree on it. So `ACCESS` became `#+INTERNOTE_SHARING`, a name for more than AI |
+| 15 | 30 | Is the modification date in the note too? | Decided: no. Every program that saves a file sets its date, but only Internote would set a line in the note |
 
 ---
 
@@ -368,6 +373,20 @@ Added on 2026-12-28, not from the note: a model can't open the links in what it 
 - [x] Its menu, and File › Access, in the editor and the capture panel; each choice is one step to undo
 
 **Done when** no way leads from a private note to a request, and every note shows which access it has.
+
+## J. Internote's own keywords
+
+### Step 29: Sharing as a keyword
+
+- [x] `NoteKeywords` reads and changes `#+INTERNOTE_…` lines in a note's header, instead of `NoteProperties` for the drawer
+- [x] `#+INTERNOTE_SHARING` instead of `:ACCESS:`, and the word sharing in the whole app; the values and rules stay
+- [x] An AI answer can't bring such a line into a note
+
+### Step 30: The modification date
+
+Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every save wrote. It was wrong after every edit in Emacs without a hook there, and changed the header of a note with each edit, while the file's date is right by itself. `:CREATED:` stays, since a file's creation date can get lost when a program saves it as a new file.
+
+**Done when** no private note leaves the app, and the drawer holds only `:ID:` and `:CREATED:`.
 
 ---
 

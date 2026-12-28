@@ -32,10 +32,13 @@ struct NoteTemplateTests {
         #expect(untitled == ":PROPERTIES:\n:ID:       a\n:CREATED:  [2026-12-20 Sun 15:27]\n:END:\n\nText\n")
     }
 
-    @Test func aDraftsAccessGoesIntoTheDrawer() {
-        let text = NoteTemplate.text(id: "a", created: NoteFileNameTests.date, draft: CaptureDraft(title: "T", access: .private), calendar: NoteFileNameTests.calendar)
-        #expect(text == ":PROPERTIES:\n:ID:       a\n:CREATED:  [2026-12-20 Sun 15:27]\n:ACCESS:   private\n:END:\n#+TITLE: T\n")
-        #expect(NoteAccess(source: text) == .private)
+    @Test func aDraftsSharingGoesBelowTheTitle() {
+        let text = NoteTemplate.text(id: "a", created: NoteFileNameTests.date, draft: CaptureDraft(title: "T", sharing: .private), calendar: NoteFileNameTests.calendar)
+        #expect(
+            text
+                == ":PROPERTIES:\n:ID:       a\n:CREATED:  [2026-12-20 Sun 15:27]\n:END:\n#+TITLE: T\n#+INTERNOTE_SHARING: private\n"
+        )
+        #expect(NoteSharing(source: text) == .private)
     }
 
     @Test func timestampsNameTheWeekday() {

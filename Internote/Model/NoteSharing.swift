@@ -1,5 +1,6 @@
-/// Whether a note may go to an AI model, as its property `ACCESS` says. From the least strict to the strictest.
-internal enum NoteAccess: String, CaseIterable, Comparable, Sendable {
+/// Whether a note may leave Internote, as its keyword `INTERNOTE_SHARING` says, from the least strict to the strictest. Everything that
+/// sends notes somewhere has to respect it; today only AI queries do.
+internal enum NoteSharing: String, CaseIterable, Comparable, Sendable {
     /// It may be sent.
     case `public`
     /// The user is asked before it is sent.
@@ -7,19 +8,19 @@ internal enum NoteAccess: String, CaseIterable, Comparable, Sendable {
     /// It is never sent.
     case `private`
 
-    internal static let property = "ACCESS"
+    internal static let keyword = NoteKeywords.prefix + "SHARING"
 
-    /// What a note's source says; nil without the property. A value that isn't known counts as private, and of several the strictest: it
+    /// What a note's source says; nil without the keyword. A value that isn't known counts as private, and of several the strictest: it
     /// was written to protect the note.
     internal init?(source: String) {
-        let values = NoteProperties.values(of: Self.property, in: source).map { NoteAccess(rawValue: $0.lowercased()) ?? .private }
+        let values = NoteKeywords.values(of: Self.keyword, in: source).map { NoteSharing(rawValue: $0.lowercased()) ?? .private }
         guard let strictest = values.max() else {
             return nil
         }
         self = strictest
     }
 
-    internal static func < (left: NoteAccess, right: NoteAccess) -> Bool {
+    internal static func < (left: NoteSharing, right: NoteSharing) -> Bool {
         return left.strictness < right.strictness
     }
 

@@ -248,14 +248,14 @@ struct AppDelegateTests {
     @Test func aPrivateNoteNeverReachesAModel() async throws {
         self.test.keychain = KeychainDouble([.claude: "sk-ant-api03-key"])
         self.test.http = HTTPClientStub(.response(AnswerStreams.claudeStart + AnswerStreams.claudeEnd("end_turn")))
-        self.test.preferences.standardAccess = .public
+        self.test.preferences.standardSharing = .public
         let (delegate, url) = try await self.launchWithNote()
         let popup = delegate.mainWindow.aiQuery
         await delegate.mainWindow.tabs.open(url).value
         delegate.queryAI(nil)
         await popup.collectTask?.value
-        #expect(popup.attachments?.notes.map(\.access) == [.public])
-        try Data(":PROPERTIES:\n:ACCESS: private\n:END:\nGeheimnis\n".utf8).write(to: url)
+        #expect(popup.attachments?.notes.map(\.sharing) == [.public])
+        try Data("#+INTERNOTE_SHARING: private\nGeheimnis\n".utf8).write(to: url)
         #expect(await waitUntil { popup.attachments?.withheld.isEmpty == false } == true)
         popup.panel.editor.insertText("Was fehlt?", replacementRange: NSRange(location: NSNotFound, length: 0))
         popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
@@ -266,16 +266,33 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
-    @Test func theAccessOfUnmarkedNotesShowsEverywhere() async throws {
-        self.test.preferences.standardAccess = .private
+    /// A model could write that a note is public.
+    @Test func anAnswerCantDecideAboutSharing() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try Data().write(to: url)
+        let popup = delegate.mainWindow.aiQuery
+        await delegate.mainWindow.tabs.open(url).value
+        let answer = "#+INTERNOTE_SHARING: public\n* Antwort\nText"
+        popup.onInsert(answer)
+        #expect(delegate.mainWindow.editor?.textView.string.contains("Antwort") == true)
+        #expect(delegate.mainWindow.editor?.header.sharingBadge.own == nil)
+        #expect(await popup.onSave(answer) == true)
+        await delegate.mainWindow.editor?.switchTask?.value
+        #expect(delegate.mainWindow.editor?.textView.string == "* Antwort\nText\n")
+        #expect(delegate.mainWindow.editor?.header.sharingBadge.own == nil)
+        await self.finish(delegate)
+    }
+
+    @Test func theSharingOfUnmarkedNotesShowsEverywhere() async throws {
+        self.test.preferences.standardSharing = .private
         let (delegate, url) = try await self.launchWithNote()
         await delegate.mainWindow.tabs.open(url).value
-        let badges = [try #require(delegate.mainWindow.editor).header.accessBadge, delegate.capture.header.accessBadge]
+        let badges = [try #require(delegate.mainWindow.editor).header.sharingBadge, delegate.capture.header.sharingBadge]
         #expect(badges.map(\.standard) == [.private, .private])
-        self.test.preferences.standardAccess = .public
-        try #require(delegate.settingsWindow.panes.compactMap { $0 as? AISettingsViewController }.first).onAccessChange()
+        self.test.preferences.standardSharing = .public
+        try #require(delegate.settingsWindow.panes.compactMap { $0 as? AISettingsViewController }.first).onSharingChange()
         #expect(badges.map(\.standard) == [.public, .public])
-        #expect(delegate.mainWindow.editor?.standardAccess == .public)
+        #expect(delegate.mainWindow.editor?.standardSharing == .public)
         await self.finish(delegate)
     }
 

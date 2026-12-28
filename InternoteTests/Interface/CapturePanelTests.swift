@@ -58,19 +58,19 @@ struct CapturePanelTests {
         #expect(other.title == "Close")
     }
 
-    @Test func accessInTheMenuReachesThePanel() throws {
-        var chosen: [NoteAccess?] = []
-        self.panel.onSetAccess = { chosen.append($0) }
-        let items = NoteAccess.menuItems(target: nil, action: #selector(MainWindowController.setAccess(_:))).filter { $0.isSeparatorItem == false }
+    @Test func sharingInTheMenuReachesThePanel() throws {
+        var chosen: [NoteSharing?] = []
+        self.panel.onSetSharing = { chosen.append($0) }
+        let items = NoteSharing.menuItems(target: nil, action: #selector(MainWindowController.setSharing(_:))).filter { $0.isSeparatorItem == false }
         #expect(self.panel.responds(to: items[0].action) == true)
-        self.panel.access = .protected
+        self.panel.sharing = .protected
         #expect(items.allSatisfy(self.panel.validateMenuItem) == true)
         #expect(items.map(\.state) == [.off, .on, .off, .off])
-        self.panel.access = nil
+        self.panel.sharing = nil
         #expect(items.allSatisfy(self.panel.validateMenuItem) == true)
         #expect(items.map(\.state) == [.off, .off, .off, .on])
         for item in items {
-            self.panel.setAccess(item)
+            self.panel.setSharing(item)
         }
         #expect(chosen == [.public, .protected, .private, nil])
     }

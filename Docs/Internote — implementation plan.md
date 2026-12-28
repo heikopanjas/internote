@@ -71,7 +71,7 @@ Every note is an ordinary org file that Emacs and org-roam read without changes.
 | Contexts (projects) | `#+FILETAGS:` entries with a leading `@`, any number per note, plus `#+CATEGORY:` when a file has it | Shown under “Inbox” |
 | Tags | The other `#+FILETAGS:` entries and the tags of every heading, merged | No tags |
 | Created | `:CREATED:` property as an inactive timestamp | File creation date |
-| Access for AI models | `:ACCESS:` property: `public`, `protected`, or `private` (since 2026-12-28) | The choice in Settings › AI, `protected` at first |
+| Sharing | `#+INTERNOTE_SHARING:` with `public`, `protected`, or `private` (since 2026-12-28) | The choice in Settings › AI, `protected` at first |
 | Modified | File modification time | Never absent |
 | Checklist item | `- [ ]`, `- [X]`, `- [-]` (partial), in any list | Not a TODO |
 | Progress counter | `[/]` or `[%]` on a heading or a parent list item | No counter shown |

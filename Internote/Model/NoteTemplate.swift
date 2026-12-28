@@ -13,22 +13,21 @@ import Foundation
 /// - [ ] Milch
 /// ```
 ///
-/// A draft with an access of its own also gets an `:ACCESS:` line in the drawer. The title and the file tags are left out when there are
+/// A draft whose sharing was chosen also gets an `#+INTERNOTE_SHARING:` line below these. The title and the file tags are left out when there are
 /// none, as are the body and its blank line.
 internal enum NoteTemplate {
     private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
     internal static func text(id: String, created: Date, draft: CaptureDraft, calendar: Calendar = .current) -> String {
-        var lines = [":PROPERTIES:", NoteProperties.line("ID", id), NoteProperties.line("CREATED", Self.timestamp(created, calendar: calendar))]
-        if let access = draft.access {
-            lines.append(NoteProperties.line(NoteAccess.property, access.rawValue))
-        }
-        lines.append(":END:")
+        var lines = [":PROPERTIES:", ":ID:       \(id)", ":CREATED:  \(Self.timestamp(created, calendar: calendar))", ":END:"]
         if draft.title.isEmpty == false {
             lines.append("#+TITLE: \(draft.title)")
         }
         if draft.mentions.isEmpty == false {
             lines.append("#+FILETAGS: \(NoteFileTags.value(draft.mentions))")
+        }
+        if let sharing = draft.sharing {
+            lines.append(NoteKeywords.line(NoteSharing.keyword, sharing.rawValue))
         }
         if draft.body.isEmpty == false {
             lines += ["", draft.body]

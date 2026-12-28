@@ -54,7 +54,7 @@ struct AIQueryControllerTests {
         }
         self.controller.mentionPicker.suggestions = { MentionSuggestions(contexts: ["Home_Office", "Work"], tags: ["food"]) }
         self.controller.collect = { sources in
-            return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: "12345", access: .public) })
+            return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: "12345", sharing: .public) })
         }
         self.controller.answer = { query, handlers async throws(AIError) in
             model.queries.append(query)
@@ -135,7 +135,7 @@ struct AIQueryControllerTests {
         #expect(
             self.model.queries == [
                 AIQuery(
-                    message: "Was fehlt?", attachments: [AIAttachment(title: "note(file:///notes/list.org)", text: "12345", access: .public)],
+                    message: "Was fehlt?", attachments: [AIAttachment(title: "note(file:///notes/list.org)", text: "12345", sharing: .public)],
                     choice: ModelChoice(provider: .openAI, model: "gpt-x", effort: .low))
             ])
         #expect(self.controller.text == "Nichts.")
@@ -214,7 +214,7 @@ struct AIQueryControllerTests {
     }
 
     static let mixed = [
-        AIAttachment(title: "Offen", text: "a", access: .public), AIAttachment(title: "Tagebuch", text: "[[id:1]]", access: .protected)
+        AIAttachment(title: "Offen", text: "a", sharing: .public), AIAttachment(title: "Tagebuch", text: "[[id:1]]", sharing: .protected)
     ]
 
     @Test func protectedNotesAreSentOnlyAfterAQuestion() async {
@@ -427,7 +427,7 @@ struct AIQueryControllerTests {
 
     @Test func thePopupSaysWhetherLinksCanBeRead() async {
         self.controller.collect = { sources in
-            return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: $0 == .note(Self.note) ? "[[id:123]]" : "", access: .public) })
+            return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: $0 == .note(Self.note) ? "[[id:123]]" : "", sharing: .public) })
         }
         self.controller.currentSource = { nil }
         await self.open()

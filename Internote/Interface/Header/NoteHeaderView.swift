@@ -1,6 +1,6 @@
 import AppKit
 
-/// The panel above a note's text, in the editor and the capture panel: the title, below it the contexts and tags, and the access at the
+/// The panel above a note's text, in the editor and the capture panel: the title, below it the contexts and tags, and the sharing at the
 /// upper right.
 @MainActor
 internal final class NoteHeaderView: NSView {
@@ -12,7 +12,7 @@ internal final class NoteHeaderView: NSView {
 
     internal let titleView: NoteTitleView
     internal let mentionBar: MentionBarView
-    internal let accessBadge = AccessBadgeView()
+    internal let sharingBadge = SharingBadgeView()
     /// The space at both sides, which follows the text's.
     internal var inset: CGFloat {
         didSet {
@@ -32,10 +32,10 @@ internal final class NoteHeaderView: NSView {
         self.stack.orientation = .vertical
         self.stack.spacing = 0
         self.stack.translatesAutoresizingMaskIntoConstraints = false
-        self.titleView.leastTrailingInset = NoteAccess.badgeSize.width + 2 * Self.badgeMargin
-        self.accessBadge.translatesAutoresizingMaskIntoConstraints = false
+        self.titleView.leastTrailingInset = NoteSharing.badgeSize.width + 2 * Self.badgeMargin
+        self.sharingBadge.translatesAutoresizingMaskIntoConstraints = false
         self.addSubview(self.stack)
-        self.addSubview(self.accessBadge)
+        self.addSubview(self.sharingBadge)
         NSLayoutConstraint.activate([
             self.stack.topAnchor.constraint(equalTo: self.topAnchor),
             self.stack.bottomAnchor.constraint(equalTo: self.bottomAnchor),
@@ -43,10 +43,10 @@ internal final class NoteHeaderView: NSView {
             self.stack.trailingAnchor.constraint(equalTo: self.trailingAnchor),
             self.titleView.widthAnchor.constraint(equalTo: self.stack.widthAnchor),
             self.mentionBar.widthAnchor.constraint(equalTo: self.stack.widthAnchor),
-            self.accessBadge.topAnchor.constraint(equalTo: self.topAnchor, constant: Self.badgeTop),
-            self.accessBadge.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -Self.badgeMargin),
-            self.accessBadge.widthAnchor.constraint(equalToConstant: NoteAccess.badgeSize.width),
-            self.accessBadge.heightAnchor.constraint(equalToConstant: NoteAccess.badgeSize.height)
+            self.sharingBadge.topAnchor.constraint(equalTo: self.topAnchor, constant: Self.badgeTop),
+            self.sharingBadge.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -Self.badgeMargin),
+            self.sharingBadge.widthAnchor.constraint(equalToConstant: NoteSharing.badgeSize.width),
+            self.sharingBadge.heightAnchor.constraint(equalToConstant: NoteSharing.badgeSize.height)
         ])
         self.show([])
     }

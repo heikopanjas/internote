@@ -4,13 +4,13 @@ import Testing
 @testable import Internote
 
 @MainActor
-struct AccessBadgeViewTests {
-    let badge = AccessBadgeView()
+struct SharingBadgeViewTests {
+    let badge = SharingBadgeView()
 
     /// The badge drawn in a bitmap of two pixels a point.
     func bitmap() throws -> NSBitmapImageRep {
-        self.badge.setFrameSize(NoteAccess.badgeSize)
-        let size = NoteAccess.badgeSize
+        self.badge.setFrameSize(NoteSharing.badgeSize)
+        let size = NoteSharing.badgeSize
         let bitmap = try #require(
             NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
@@ -35,11 +35,11 @@ struct AccessBadgeViewTests {
         return (strongest, touchesEdge)
     }
 
-    @Test func everyAccessHasALockOfItsOwn() throws {
-        #expect(NoteAccess.allCases.map(\.symbolName) == ["lock.open", "lock.open.trianglebadge.exclamationmark", "lock"])
+    @Test func everySharingHasALockOfItsOwn() throws {
+        #expect(NoteSharing.allCases.map(\.symbolName) == ["lock.open", "lock.open.trianglebadge.exclamationmark", "lock"])
         var images: Set<Data> = []
-        for access in NoteAccess.allCases {
-            self.badge.own = access
+        for sharing in NoteSharing.allCases {
+            self.badge.own = sharing
             let bitmap = try self.bitmap()
             #expect(self.ink(in: bitmap).touchesEdge == false)
             images.insert(try #require(bitmap.tiffRepresentation))
@@ -47,7 +47,7 @@ struct AccessBadgeViewTests {
         #expect(images.count == 3)
     }
 
-    @Test func theSettingsAccessIsDimmer() throws {
+    @Test func theSettingsSharingIsDimmer() throws {
         self.badge.standard = .private
         let standard = self.ink(in: try self.bitmap()).strongest
         self.badge.own = .private
@@ -57,21 +57,21 @@ struct AccessBadgeViewTests {
     }
 
     @Test func itSaysWhatItShows() {
-        #expect(self.badge.accessibilityLabel() == "Access")
-        #expect(self.badge.toolTip == "Access for AI models: Protected by default")
+        #expect(self.badge.accessibilityLabel() == "Sharing")
+        #expect(self.badge.toolTip == "Sharing: Protected by default")
         #expect(self.badge.titleOfSelectedItem == "Use Default")
         self.badge.standard = .public
         #expect(self.badge.accessibilityValue() as? String == "Public by default")
         self.badge.own = .private
-        #expect(self.badge.toolTip == "Access for AI models: Private")
+        #expect(self.badge.toolTip == "Sharing: Private")
         #expect(self.badge.titleOfSelectedItem == "Private")
         #expect(self.badge.itemArray.prefix(3).allSatisfy { $0.image != nil } == true)
-        #expect(AccessBadgeView(coder: NSCoder()) == nil)
+        #expect(SharingBadgeView(coder: NSCoder()) == nil)
     }
 
     @Test func aChoiceIsReportedAndShownOnceTheNoteHasIt() throws {
         self.badge.onChoose(.public)
-        var chosen: [NoteAccess?] = []
+        var chosen: [NoteSharing?] = []
         self.badge.onChoose = { chosen.append($0) }
         for title in ["Private", "Use Default"] {
             let item = try #require(self.badge.item(withTitle: title))
@@ -90,8 +90,8 @@ struct AccessBadgeViewTests {
         header.show([ShownMention(mention: Mention(kind: .tag, name: String(repeating: "x", count: 200)), isRemovable: true)])
         header.setFrameSize(NSSize(width: width, height: 300))
         header.layoutSubtreeIfNeeded()
-        let frame = header.accessBadge.frame
-        #expect(frame.size == NoteAccess.badgeSize)
+        let frame = header.sharingBadge.frame
+        #expect(frame.size == NoteSharing.badgeSize)
         #expect(frame.maxX == width - 12)
         #expect(header.titleView.textView.convert(header.titleView.textView.bounds, to: header).intersects(frame) == false)
         #expect(header.mentionBar.convert(header.mentionBar.bounds, to: header).intersects(frame) == false)
