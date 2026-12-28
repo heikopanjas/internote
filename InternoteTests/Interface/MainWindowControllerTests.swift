@@ -527,9 +527,12 @@ struct MainWindowControllerTests {
         #expect(items.allSatisfy(controller.validateMenuItem) == true)
         #expect(items.map(\.state) == [.off, .off, .on, .off])
         // Not behind a popup, which lists the note as it was, nor in the source.
-        controller.query.show(over: controller.window, under: controller.titleBar.queryButton)
+        controller.toggleQuery()
+        defer { controller.window.orderOut(nil) }
+        #expect(controller.query.isShown == true)
         #expect(controller.validateMenuItem(items[0]) == false)
-        controller.query.close()
+        controller.toggleQuery()
+        #expect(controller.validateMenuItem(items[0]) == true)
         controller.toggleSource(nil)
         #expect(controller.validateMenuItem(items[0]) == false)
         await controller.tabs.closeAll()

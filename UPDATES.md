@@ -4,6 +4,11 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.34.0, a test for macos 26 19:59)
+
+- the first run on github of 0.34.0 failed in one new test, which opened a popup over a window that was never shown; macos 26 doesn't attach it then. the app always shows its window first, and so does the test now
+- no version bump: only a test
+
 ### 2026-12-28 (v0.34.0, open todos taken out of the sidebar 19:08)
 
 - decision by the maintainer: the entry open todos leaves the sidebar, since it isn't useful enough for its place. checkboxes are ticked in the note, as before
