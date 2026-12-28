@@ -14,6 +14,8 @@ struct AIQueryTests {
         #expect(AIQuery.instructions.contains("org-mode syntax, never Markdown") == true)
         #expect(AIQuery.instructions.contains("Answer in the language of the user's message") == true)
         #expect(AIQuery.instructions.contains("no #+TITLE") == true)
-        #expect(AIQuery.instructions.contains("|------+-------|") == true)
+        #expect(AIQuery.instructions.contains("Use tables wherever they help") == true)
+        #expect(AIQuery.instructions.contains("|------+-------| below the header") == true)
+        #expect(AIQuery.instructions.contains("write \\vert{} for one") == true)
     }
 }

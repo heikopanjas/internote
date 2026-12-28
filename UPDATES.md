@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.29.1, tables in ai answers 14:30)
+
+- the instructions for ai answers no longer hold models back from tables: 0.29.0 allowed them for comparisons only and called lists better for everything else
+- what stays is how org writes a table and a bar inside a cell, which the app needs to draw them
+- version bump: 0.29.0 to 0.29.1 (patch - better answers)
+
 ### 2026-12-28 (v0.29.0, tables 14:19)
 
 - org tables show drawn: columns line up, text wraps in every cell, numbers are on the right, the header is semibold, and links work; before they were raw text
