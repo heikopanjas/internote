@@ -240,6 +240,62 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    /// The whole way of a link: from the model through the user's word to the page, and back to the model.
+    @Test func anAIQueryReadsALinkOnceItIsAllowed() async throws {
+        let link = "https://example.com/rezept"
+        self.test.keychain = KeychainDouble([.openAI: "sk-key"])
+        self.test.preferences.modelChoice = ModelChoice(provider: .openAI, model: "gpt-x")
+        self.test.http = HTTPClientStub(.response(AnswerStreams.openAILinks(link)), .response(AnswerStreams.openAIStart + AnswerStreams.openAIEnd))
+        self.test.web = WebStub(html: [link: "<title>Kuchen</title><p>Drei Eier</p>"])
+        let (delegate, _) = try await self.launchWithNote()
+        let popup = delegate.mainWindow.aiQuery
+        delegate.queryAI(nil)
+        await popup.collectTask?.value
+        popup.panel.editor.insertText("Was braucht \(link)?", replacementRange: NSRange(location: NSNotFound, length: 0))
+        popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(await waitUntil { popup.view.question != nil } == true)
+        #expect(popup.view.question == "Let OpenAI read this web page?\n\(link)")
+        #expect(self.test.web.loaded.isEmpty == true)
+        popup.allow(nil)
+        await popup.answerTask?.value
+        #expect(self.test.web.loaded == [link])
+        #expect(popup.text == AnswerStreams.text)
+        #expect(popup.reports.map(\.outcome) == [.read])
+        #expect(self.test.http.requests.count == 2)
+        let body = try #require(self.test.http.requests.last?.httpBody)
+        #expect(String(decoding: body, as: UTF8.self).contains("Drei Eier") == true)
+        await self.finish(delegate)
+    }
+
+    @Test func aWebsiteThatIsAlwaysAllowedIsReadUnasked() async throws {
+        let link = "https://example.com/rezept"
+        self.test.keychain = KeychainDouble([.openAI: "sk-key"])
+        self.test.preferences.modelChoice = ModelChoice(provider: .openAI, model: "gpt-x")
+        let (links, end) = (AnswerStreams.openAILinks(link), AnswerStreams.openAIStart + AnswerStreams.openAIEnd)
+        self.test.http = HTTPClientStub(.response(links), .response(end), .response(links), .response(end))
+        self.test.web = WebStub(html: [link: "Drei Eier"])
+        let (delegate, _) = try await self.launchWithNote()
+        let popup = delegate.mainWindow.aiQuery
+        delegate.queryAI(nil)
+        await popup.collectTask?.value
+        #expect(popup.allowedWebsites().isEmpty == true)
+        for index in 0 ..< 2 {
+            popup.panel.field.stringValue = link
+            popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            if index == 0 {
+                #expect(await waitUntil { popup.view.question != nil } == true)
+                popup.alwaysAllow(nil)
+            }
+            await popup.answerTask?.value
+        }
+        #expect(self.test.web.loaded == [link, link])
+        #expect(self.test.preferences.allowedDomains.map(\.name) == ["example.com"])
+        #expect(popup.allowedWebsites().map(\.name) == ["example.com"])
+        let pane = try #require(delegate.settingsWindow.panes.compactMap { $0 as? AISettingsViewController }.first)
+        #expect(pane.websites.tableView.numberOfRows == 1)
+        await self.finish(delegate)
+    }
+
     @Test func withoutAKeyAnAIQueryLeadsToTheSettings() async throws {
         let (delegate, _) = try await self.launchWithNote()
         delegate.queryAI(nil)
@@ -262,6 +318,7 @@ struct AppDelegateTests {
         #expect(popup.title(URL(filePath: "/x.org")) == "x.org")
         #expect(popup.canInsert() == false)
         #expect(await popup.onSave("text") == false)
+        await #expect(throws: AIError.stopped) { try await popup.answer(AIQuery(message: "?", attachments: [], choice: .standard), AIAnswerHandlers()) }
     }
 
     @Test func hotkeyAndNewNoteOpenTheCapturePanel() async throws {

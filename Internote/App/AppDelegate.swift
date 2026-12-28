@@ -390,8 +390,24 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             }
             return await AttachmentCollector(library: current.library, store: current.indexer?.store).attachments(for: sources)
         }
-        popup.answer = { query, onText async throws(AIError) in
-            try await Self.client(for: query.choice.provider, in: environment).answer(to: query, onText: onText)
+        popup.answer = { [weak self] query, handlers async throws(AIError) in
+            guard let current = self?.current else {
+                throw AIError.stopped
+            }
+            let notes = AttachmentCollector(library: current.library, store: current.indexer?.store)
+            let reader = LinkReader(query: query, notes: notes, pages: WebPageReader(web: environment.web))
+            reader.allows = handlers.allows
+            reader.trusted = { environment.preferences.allowedDomains }
+            reader.onReading = handlers.onReading
+            reader.onReport = handlers.onReport
+            try await AIAgent(client: Self.client(for: query.choice.provider, in: environment), read: reader.read).answer(to: query, onProgress: handlers.onProgress)
+        }
+        popup.allowedWebsites = {
+            return environment.preferences.allowedDomains
+        }
+        popup.onAlwaysAllow = { [weak settings] website in
+            environment.preferences.allowedDomains.append(website)
+            settings?.websites.refresh()
         }
         popup.canInsert = { [weak self] in
             return self?.mainWindow.editor?.url != nil
@@ -447,21 +463,17 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         guard let library = self.library else {
             return
         }
-        if destination.hasPrefix("id:") == true {
-            let id = String(destination.dropFirst(3))
-            let store = self.indexer?.store
+        let links = NoteLinks(library: library, store: self.indexer?.store)
+        if destination.hasPrefix(NoteLinks.idPrefix) == true {
             Task {
-                if let path = try? await store?.path(forID: id) {
-                    self.mainWindow.tabs.open(library.folder.appending(path: path))
+                if let url = await links.note(withIDIn: destination) {
+                    self.mainWindow.tabs.open(url)
                 }
             }
         }
-        else if destination.hasPrefix("file:") == true {
-            // What follows `::` is a place in the file; a single colon belongs to its name.
-            let path = destination.dropFirst("file:".count).components(separatedBy: "::")[0]
-            let url = (note?.deletingLastPathComponent() ?? library.folder).appending(path: path).standardizedFileURL
+        else if destination.hasPrefix(NoteLinks.filePrefix) == true {
             // Another file would only empty the tab.
-            if library.live.fileKey(for: url) != nil, NoteFiles.isNote(url, in: library.folder) == true {
+            if let url = links.note(atFile: destination, from: note) {
                 self.mainWindow.tabs.open(url)
             }
         }

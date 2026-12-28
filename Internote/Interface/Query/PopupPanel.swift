@@ -27,6 +27,8 @@ internal final class PopupPanel: NSPanel {
     internal var onClose: () -> Void = {}
     /// ⌘↩
     internal var onCommandReturn: () -> Void = {}
+    /// ⇧⌘↩
+    internal var onShiftCommandReturn: () -> Void = {}
     private let background = NSVisualEffectView()
     /// What the triangle points at.
     private weak var anchor: NSView?
@@ -174,11 +176,14 @@ internal final class PopupPanel: NSPanel {
     // MARK: - Commands
 
     override internal func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let isCommand = event.type == .keyDown && event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.numericPad) == .command
-        guard isCommand == true, let key = event.charactersIgnoringModifiers, ["\r", "\u{3}"].contains(key) == true else {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.numericPad)
+        guard event.type == .keyDown, modifiers.subtracting(.shift) == .command, let key = event.charactersIgnoringModifiers, ["\r", "\u{3}"].contains(key) == true else {
             return super.performKeyEquivalent(with: event)
         }
-        self.onCommandReturn()
+        // A key that is held down answers one question, not the next one too.
+        if event.isARepeat == false {
+            modifiers.contains(.shift) == true ? self.onShiftCommandReturn() : self.onCommandReturn()
+        }
         return true
     }
 

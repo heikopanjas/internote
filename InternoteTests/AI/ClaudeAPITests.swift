@@ -60,7 +60,7 @@ struct ClaudeAPITests {
     }
 
     @Test func aQuestionIsAskedOfTheChosenModel() throws {
-        let request = self.api.answerRequest(for: Self.query(), apiKey: "sk-ant-test")
+        let request = self.api.answerRequest(for: Self.query(), after: [], apiKey: "sk-ant-test")
         #expect(request.url?.absoluteString == "https://api.anthropic.com/v1/messages")
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "x-api-key") == "sk-ant-test")
@@ -78,7 +78,7 @@ struct ClaudeAPITests {
     }
 
     @Test func aChosenEffortIsSent() throws {
-        let data = try #require(self.api.answerRequest(for: Self.query(.extraHigh), apiKey: "").httpBody)
+        let data = try #require(self.api.answerRequest(for: Self.query(.extraHigh), after: [], apiKey: "").httpBody)
         let body = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         #expect(body["output_config"] as? [String: String] == ["effort": "xhigh"])
     }

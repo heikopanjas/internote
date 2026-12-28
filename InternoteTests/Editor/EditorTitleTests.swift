@@ -178,4 +178,44 @@ struct EditorTitleTests {
         #expect(self.library.setTitle("x", in: url).isEmpty == true)
         self.window.orderOut(nil)
     }
+
+    // MARK: - Tables
+
+    /// A table shows drawn, and working beside it leaves its source alone.
+    @Test func aTableAtTheTopIsSelectedAndLeftUpwards() async throws {
+        let table = "| a | b |\n|---+---|\n| 1 | 2 |\n"
+        let url = try await self.open(Self.drawer + "#+TITLE: T\n\n" + table + "Text\n")
+        let text = self.editor.textView
+        self.window.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: (table as NSString).length, length: 0))
+        text.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        #expect(text.selectedTable == NSRange(location: 0, length: (table as NSString).length))
+        text.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        #expect(self.window.firstResponder === self.title)
+        #expect(self.source(url) == Self.drawer + "#+TITLE: T\n\n" + table + "Text\n")
+        self.window.makeFirstResponder(text)
+        text.setSelectedRange(NSRange(location: 0, length: 0))
+        text.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        text.insertText("neu", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(self.source(url).hasSuffix("\n\n\(table)neu\nText\n") == true)
+        // The source shows it as it is written.
+        self.editor.toggleSource()
+        #expect(text.textStorage?.attribute(NoteStyler.tableAttribute, at: text.selectedRange().location - 8, effectiveRange: nil) == nil)
+    }
+
+    /// A change from elsewhere, such as from Emacs, in one row draws the whole table anew.
+    @Test func aTableFollowsItsSource() async throws {
+        self.library.onEvent = self.editor.handle
+        let url = try await self.open("Text\n| a |\n| b |\n")
+        let storage = try #require(self.editor.textView.textStorage)
+        let old = storage.attribute(NoteStyler.tableAttribute, at: 6, effectiveRange: nil) as? DrawnTable
+        try self.notes.write("a.org", "Text\n| a |\n| lang |\n")
+        await self.library.scan()
+        #expect(await waitUntil { self.editor.textView.string.contains("lang") } == true)
+        let new = storage.attribute(NoteStyler.tableAttribute, at: 6, effectiveRange: nil) as? DrawnTable
+        #expect(new != nil)
+        #expect(new !== old)
+        #expect(storage.attribute(NoteStyler.tableAttribute, at: 13, effectiveRange: nil) as? DrawnTable === new)
+        #expect(self.source(url).contains("lang") == true)
+    }
 }

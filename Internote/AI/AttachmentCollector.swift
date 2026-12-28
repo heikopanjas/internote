@@ -20,7 +20,7 @@ internal struct AttachmentCollector {
         for source in sources {
             switch source {
                 case .selection(let text, let url):
-                    result.notes.append(AIAttachment(title: self.library.title(of: url), text: text, isExcerpt: true))
+                    result.notes.append(AIAttachment(title: self.library.title(of: url), text: text, isExcerpt: true, url: url))
                 case .note(let url) where attached.insert(url.standardizedFileURL).inserted == true:
                     await self.attach(url, title: self.library.title(of: url), modified: await NoteFiles.dates(of: url)?.modified, to: &result)
                 case .note, .mention:
@@ -62,23 +62,33 @@ internal struct AttachmentCollector {
 
     /// Adds one note. With `room` it comes from a context or a tag and has to fit.
     private func attach(_ url: URL, title: String, modified: Date?, within room: Int? = nil, to result: inout AIAttachments) async -> Void {
-        guard let source = await self.library.source(of: url) else {
+        guard let (note, isDeleted) = await self.note(at: url, title: title, modified: modified) else {
             result.leftOut.append(title)
             return
         }
-        let text = String(decoding: source.utf8.dropFirst(NoteHeader.end(of: source)), as: UTF8.self).trimmingCharacters(in: .newlines)
-        let mentions = NoteFileTags.mentions(in: source)
         if let room = room {
             // The index may not know yet that a note was deleted a moment ago.
-            guard mentions.contains(where: NoteTrash.mention.isSame) == false else {
+            guard isDeleted == false else {
                 return
             }
-            guard text.count <= room else {
+            guard note.text.count <= room else {
                 result.leftOut.append(title)
                 return
             }
         }
-        let names = { (kind: Mention.Kind) in mentions.filter { $0.kind == kind && NoteTrash.mention.isSame(as: $0) == false }.map { Mention.displayName($0.name) } }
-        result.notes.append(AIAttachment(title: title, text: text, contexts: names(.context), tags: names(.tag), modified: modified))
+        result.notes.append(note)
+    }
+
+    /// A note as it is now, and whether it is in the Trash; nil when it can't be read.
+    internal func note(at url: URL, title: String, modified: Date?) async -> (note: AIAttachment, isDeleted: Bool)? {
+        guard let source = await self.library.source(of: url) else {
+            return nil
+        }
+        let text = String(decoding: source.utf8.dropFirst(NoteHeader.end(of: source)), as: UTF8.self).trimmingCharacters(in: .newlines)
+        let mentions = NoteFileTags.mentions(in: source)
+        let kept = mentions.filter { NoteTrash.mention.isSame(as: $0) == false }
+        let names = { (kind: Mention.Kind) in kept.filter { $0.kind == kind }.map { Mention.displayName($0.name) } }
+        let note = AIAttachment(title: title, text: text, contexts: names(.context), tags: names(.tag), modified: modified, url: url)
+        return (note, kept.count < mentions.count)
     }
 }

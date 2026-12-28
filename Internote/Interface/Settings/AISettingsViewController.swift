@@ -7,6 +7,7 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
     private static let popUpWidth: CGFloat = 240
 
     internal let rows: [APIKeyRow]
+    internal let websites: AllowedWebsitesRow
     internal let providerPopUp = NSPopUpButton()
     internal let modelPopUp = NSPopUpButton()
     internal let effortPopUp = NSPopUpButton()
@@ -19,6 +20,7 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
         self.preferences = preferences
         self.catalog = catalog
         self.rows = ProviderID.allCases.map { APIKeyRow(provider: $0, keychain: keychain) }
+        self.websites = AllowedWebsitesRow(preferences: preferences)
         super.init(nibName: nil, bundle: nil)
         catalog.onChange = { [weak self] in
             self?.refresh()
@@ -65,12 +67,17 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
                 SettingsLayout.note(
                     String(
                         localized:
-                            "Your notes stay on this Mac until you ask an AI query. Then your message and the notes you attach go to the provider chosen here. This tab only asks for the list of models. The keys are in your keychain, which iCloud can sync to your other Macs."
+                            "Your notes stay on this Mac until you ask an AI query. Then your message, the notes you attach, and the links you allow to be read go to the provider chosen here. This tab only asks for the list of models. The keys are in your keychain, which iCloud can sync to your other Macs."
                     ))
             ]
         ]
+        let firstWebsite = gridRows.count
+        gridRows += [
+            [SettingsLayout.label(String(localized: "Always Allow:")), self.websites.makeControls()], [NSGridCell.emptyContentView, self.websites.list],
+            [NSGridCell.emptyContentView, self.websites.noteLabel]
+        ]
         let grid = SettingsLayout.grid(gridRows)
-        for index in [2, firstMenu, gridRows.count - 1] {
+        for index in [2, firstMenu, firstWebsite - 1, firstWebsite] {
             SettingsLayout.startGroup(at: index, in: grid)
         }
         self.view = SettingsLayout.container(for: grid, isCentered: true)

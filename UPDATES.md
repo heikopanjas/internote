@@ -4,6 +4,98 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.29.2, faster typing in long notes 14:56)
+
+- a keystroke in a note of 100 kb takes 4.2 ms instead of 7.2 in a debug build: with every letter the title, contexts, and tags above the text were read anew from the whole note, though only lines starting with an asterisk, a number sign, or a colon can change them
+- found by the first run on github since 0.26.2, where only the test for this time failed, with 17.5 ms instead of 16 at most; that runner takes more than twice as long as this mac, so the test was at its limit there before too, and the limit stays
+- the caret's table is no longer looked for in notes without tables, which took 0.2 ms
+- random edits check that the title, contexts, and tags still follow every change that matters
+- version bump: 0.29.1 to 0.29.2 (patch - faster)
+
+### 2026-12-28 (v0.29.1, tables in ai answers 14:30)
+
+- the instructions for ai answers no longer hold models back from tables: 0.29.0 allowed them for comparisons only and called lists better for everything else
+- what stays is how org writes a table and a bar inside a cell, which the app needs to draw them
+- version bump: 0.29.0 to 0.29.1 (patch - better answers)
+
+### 2026-12-28 (v0.29.0, tables 14:19)
+
+- org tables show drawn: columns line up, text wraps in every cell, numbers are on the right, the header is semibold, and links work; before they were raw text
+- decision by the maintainer: tables always show drawn and are changed in the source view, so nothing moves when the caret comes near; horizontal lines only, as in well set books
+- a row that stays ordinary text can't wrap inside its cells, since the text system lays it out as one paragraph; so each line of a table is one picture, drawn from the layout of the whole table
+- the caret never is in a table: it is selected, passed, copied, and deleted as a whole, and return or typing goes below it instead of replacing it
+- lines that are being typed stay text until the caret leaves them, also when they continue a table; not in the plan, but without it a table couldn't be typed at all
+- words in tables are found by search now; the index is built anew once for that
+- ai answers may have tables again
+- needs intertext 0.21.0, which reads org tables since today
+- twenty-third to twenty-fifth step of the features implementation plan
+- version bump: 0.28.1 to 0.29.0 (minor - new feature)
+
+### 2026-12-28 (v0.28.1, ai queries checked with real models 13:49)
+
+- the maintainer asked claude and openai real questions in the signed debug build; both answered well, and links were read, also a page on an always allowed website that was linked nowhere
+- the features plan no longer lists these checks as open; keys on a second mac remain to be checked
+
+### 2026-12-28 (v0.28.1, any page on allowed websites)
+
+- asked for the number of issues of a project on github, a model knew the right address, but only told the user where to look: it could open nothing but written addresses, also on websites that are always allowed
+- decision by the maintainer: on these websites a model may open any page, also one whose address it knows or worked out; it is told their names for that, also when a question has no links. everywhere else only written addresses are opened, as before
+- a page there that leads on to another website is now asked about before that one is contacted, not only before its text goes to the model: otherwise a made up address could carry something away through a website that forwards its visitors
+- up to 50 links of the navigation next to a page's text are kept, in front of it; the tabs of a github project were lost before
+- version bump: 0.28.0 to 0.28.1 (patch - bug fix)
+
+### 2026-12-28 (v0.28.0, websites that are always allowed)
+
+- the question about a web page can allow its website for good, with shift command return; the list is in settings > ai, where websites are added and removed
+- decision: an entry stands for a website and its subdomains, but not for another port, and www is left out. notes are still asked about each time
+- a page on such a website that leads on to another one is asked about before its text goes to the model, since trust in one website is none in the next
+- the rule that only written addresses are opened stays, also for these websites
+- twenty-second step of the features implementation plan
+- version bump: 0.27.0 to 0.28.0 (minor - new feature)
+
+### 2026-12-28 (v0.27.0, ai queries follow links)
+
+- claude and openai can read the web pages and notes that are linked in a question, in its notes, and in what they have read, up to ten for each question
+- decision: the user is asked about every link, with the whole address, since a question can't list beforehand what a model will want; command return allows, command d refuses, and return alone does nothing. an auto mode, and contexts or notes that never go to a model, may come later
+- the popup says before a question that links will be asked about, and afterwards which ones were read, refused, or couldn't be read
+- what a model says before it reads a link isn't part of the answer and disappears
+- a held down key no longer triggers command return in a popup again and again
+- twenty-first and last step of part g of the features implementation plan; a real question to each provider is still to be tried by the maintainer
+- version bump: 0.26.5 to 0.27.0 (minor - new feature)
+
+### 2026-12-28 (v0.26.6, reading links for ai models)
+
+- the app can read linked notes and web pages for a model, still without an interface
+- decision: only links that are written in the message, in a note, or in something already read are opened. a note or page could otherwise make a model send away what it knows inside an address made up for that; links on web pages never lead to notes
+- addresses in the user's own network, ip addresses, and those with a password are never opened, redirects included; a name that leads there through dns isn't noticed, which asking about each link makes up for
+- http links are opened with https, since macos refuses apps anything else and an exception would weaken the whole app; sites without https can't be read
+- decision: libxml2 of the system reads html, since foundation's parser drops the elements that tell a page's text from its navigation; pages that need their scripts, and pdf files, can't be read
+- forms are read, unlike planned, since some sites wrap the whole page in one; only their fields are left out
+- twentieth step of the features implementation plan
+- version bump: 0.26.5 to 0.26.6 (patch - nothing to use yet)
+
+### 2026-12-28 (v0.26.5, a tool for ai models)
+
+- the app can let claude and openai ask for links while they answer, still without anything that reads them
+- decision: one small agent of our own for both providers, with a single tool named read_link, instead of their own web tools; those know nothing of notes, differ from each other, and would read pages without asking
+- what a model wrote goes back exactly as it came, its encrypted reasoning included, since the providers refuse a changed conversation
+- a question may take at most 12 requests, and claude is asked to cache what it was sent, since every request sends everything before it again
+- nineteenth step of the features implementation plan
+- version bump: 0.26.4 to 0.26.5 (patch - nothing to use yet)
+
+### 2026-12-28 (v0.26.4, no tables in ai answers)
+
+- the instructions for ai answers ask for lists instead of tables, since notes show org tables as raw text with columns out of line
+- decision: only until notes show tables with aligned columns; the plan says under later to take the line out then
+- version bump: 0.26.3 to 0.26.4 (patch - better answers)
+
+### 2026-12-28 (v0.26.3, scroll position with other settings and widths)
+
+- a scrolled note jumped to other lines whenever the typography or source settings changed, the line length included, and when the window or the sidebar changed the width of the text; the cause is the same as for ticked checkboxes: the layout is thrown away, and textkit 2 then estimates the height
+- now the first line on the screen stays, with the same part of it above the edge when it gets another height; only at the very end of a note that gets shorter the view has to move
+- cost: a scrolled note is laid out as a whole for every step of the line length slider and of a resized window, in a debug build 15 ms for 7 kb of headings and lists, 36 ms for 100 kb of paragraphs, and 0.11 s for 53 kb of headings and lists; at the top of a note it still takes 1 ms
+- version bump: 0.26.2 to 0.26.3 (patch - bug fix)
+
 ### 2026-12-27 (v0.26.2, steady timing of keystrokes 23:45)
 
 - the test for the time of a keystroke takes the fastest of 50 instead of five: on a github runner other tests slowed down all five once; the limit stays 16 ms, and typing takes 7.3 ms here, about as long as in 0.13.3 with 7

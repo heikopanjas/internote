@@ -32,6 +32,12 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// is typed next stays there, since it may show that the characters were no markup, as in `/usr/local`.
     private var typedMarkupEnd: Int?
 
+    /// The lines of the table the user is typing, which show as text until the caret leaves them.
+    internal var typedLines: NSRange?
+    internal private(set) var isPasting = false
+    /// Whether the text is changing, during which AppKit moves the caret on its own.
+    private var isChangingText = false
+
     /// A format turned on without a selection, and what was typed in it. It ends when the caret goes elsewhere.
     private var formattedTyping: FormattedTyping?
     private var isTypingFormatted = false
@@ -68,9 +74,17 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     // MARK: - The column
 
     override internal func setFrameSize(_ newSize: NSSize) {
-        // Before the text is laid out in the new size, so it is laid out once.
-        self.centerColumn(in: newSize.width)
-        super.setFrameSize(newSize)
+        guard newSize.width != self.frame.width else {
+            super.setFrameSize(newSize)
+            return
+        }
+        // Another width throws the layout away too, also when the column stays as wide as it is.
+        self.keepingScrollPosition {
+            // Before the text is laid out in the new size, so it is laid out once.
+            self.centerColumn(in: newSize.width)
+            super.setFrameSize(newSize)
+            self.redrawTables()
+        }
     }
 
     /// Gives both sides the space the column leaves. It isn't rounded, or the column would change its width, and the lines their breaks,
@@ -81,15 +95,18 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         let inset = NSSize(width: side, height: self.margins.height)
         if inset != self.textContainerInset {
             self.textContainerInset = inset
+            self.redrawTables()
             self.onInsetChange(side + padding)
         }
     }
 
     // MARK: - List markers
 
-    /// Shows the drawn bullets and checkboxes in place of their characters; the text storage keeps the source.
+    /// Shows the drawn bullets, checkboxes, and tables in place of their characters; the text storage keeps the source.
     internal func textContentStorage(_ textContentStorage: NSTextContentStorage, textParagraphWith range: NSRange) -> NSTextParagraph? {
-        return ListMarker.shown(in: self.hiddenText.text, range: range).map(NSTextParagraph.init(attributedString:))
+        let text = self.hiddenText.text
+        let table = self.isTyped(range) == true ? nil : DrawnTable.shown(in: text, range: range, width: self.tableWidth)
+        return (table ?? ListMarker.shown(in: text, range: range)).map(NSTextParagraph.init(attributedString:))
     }
 
     // MARK: - The caret
@@ -100,7 +117,13 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         if self.isTypingFormatted == false {
             self.formattedTyping = nil
         }
-        let ranges = self.outsideFolds(ranges)
+        let shown = self.outsideFolds(ranges)
+        let ranges = self.isChangingText == true ? shown : self.outsideTables(shown)
+        defer {
+            if self.isChangingText == false {
+                self.leaveTypedLines()
+            }
+        }
         guard ranges.count == 1, let range = ranges.first?.rangeValue, range.length == 0, self.hasMarkedText() == false else {
             super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
             return
@@ -113,8 +136,13 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     override internal func didChangeText() {
         self.redrawFolds()
         super.didChangeText()
+        self.isChangingText = false
+        self.followTyping()
         let selection = self.selectedRange()
-        if selection.length == 0, self.hasMarkedText() == false, self.hiddenText.caret(at: selection.location) != selection.location {
+        guard selection.length == 0, self.hasMarkedText() == false else {
+            return
+        }
+        if self.hiddenText.caret(at: selection.location) != selection.location || self.drawnTable(at: selection.location) != nil {
             self.setSelectedRange(selection)
         }
     }
@@ -122,6 +150,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     // MARK: - Commands
 
     override internal func doCommand(by selector: Selector) {
+        if let table = self.selectedTable, self.handle(selector, with: table) == true {
+            return
+        }
         switch selector {
             case #selector(self.moveLeft(_:)), #selector(self.moveBackward(_:)):
                 self.move(by: selector) { $0.character(before: $1).location }
@@ -192,6 +223,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         let text = self.hiddenText
         let caret = self.selectedRange().location
         let range = character(text, caret)
+        guard self.selectTable(brokenByDeleting: range) == false else {
+            return
+        }
         let edit = text.edit(range, with: "")
         if text.run(at: caret).length == 0, edit.range == range {
             super.doCommand(by: selector)
@@ -366,48 +400,50 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     private func redrawFolds() -> Void {
         let stale = self.staleFolds
         self.staleFolds = []
-        guard stale.isEmpty == false, let storage = self.textStorage else {
-            return
-        }
-        let whole = NSRange(location: 0, length: storage.length)
-        storage.beginEditing()
-        for range in stale.compactMap({ $0.whole.intersection(whole) }) {
-            storage.edited(.editedAttributes, range: range, changeInLength: 0)
-        }
-        storage.endEditing()
+        self.redraw(stale.map(\.whole))
     }
 
-    /// Changes much of the text or its look while the first line on the screen stays where it is. `place` says where a location is after the
+    /// Changes much of the text, its look, or its width while the first line on the screen stays where it is. `place` says where a location is after the
     /// change.
     ///
-    /// TextKit 2 only estimates the height of what it hasn't laid out. Styling the whole text throws all of its layout away, and with the
+    /// TextKit 2 only estimates the height of what it hasn't laid out. Styling the whole text or another width throws all of its layout away, and with the
     /// estimate the view gets lower, often by thousands of points, which would scroll it up, in a short note to its top.
-    internal func keepingScrollPosition(place: (Int) -> Int, during change: () -> Void) -> Void {
+    internal func keepingScrollPosition(place: (Int) -> Int = { $0 }, during change: () -> Void) -> Void {
         let start = self.visibleRect.minY
         let point = NSPoint(x: 0, y: start - self.textContainerOrigin.y)
-        guard start > 0, let manager = self.textLayoutManager, let first = manager.textLayoutFragment(for: point) else {
+        guard start > 0, let manager = self.textLayoutManager, let first = manager.textLayoutFragment(for: point), first.layoutFragmentFrame.height > 0 else {
             change()
             return
         }
         let line = manager.offset(from: manager.documentRange.location, to: first.rangeInElement.location)
-        let offset = start - first.layoutFragmentFrame.minY
+        // Another font or width gives the paragraph another height, in which the same part of it is above the edge.
+        let part = (point.y - first.layoutFragmentFrame.minY) / first.layoutFragmentFrame.height
         change()
         manager.ensureLayout(for: manager.documentRange)
-        self.sizeToFit()
-        self.scroll(NSPoint(x: self.visibleRect.minX, y: self.top(ofLineAt: place(line)) + offset))
+        // `sizeToFit()` doesn't make the view higher at once, and it can't scroll beyond its end.
+        let height = manager.usageBoundsForTextContainer.maxY + 2 * self.textContainerInset.height
+        self.setFrameSize(NSSize(width: self.frame.width, height: max(height, self.visibleRect.height)))
+        let frame = self.frame(ofLineAt: place(line))
+        self.scroll(NSPoint(x: self.visibleRect.minX, y: frame.minY + part * frame.height + self.textContainerOrigin.y))
+        // Or the view would go back to its height from before, for a moment, when its scroll view changes its size next.
+        manager.textViewportLayoutController.layoutViewport()
     }
 
     private func top(ofLineAt location: Int) -> CGFloat {
-        var top: CGFloat = 0
+        return self.frame(ofLineAt: location).minY
+    }
+
+    private func frame(ofLineAt location: Int) -> NSRect {
+        var frame = NSRect.zero
         if let manager = self.textLayoutManager, let place = manager.location(manager.documentRange.location, offsetBy: location),
             let before = NSTextRange(location: manager.documentRange.location, end: place)
         {
             manager.ensureLayout(for: before)
             if let fragment = manager.textLayoutFragment(for: place) {
-                top = fragment.layoutFragmentFrame.minY
+                frame = fragment.layoutFragmentFrame
             }
         }
-        return top
+        return frame
     }
 
     /// Folds or opens the heading in the caret's line, by its next level or with everything below it. Returns whether there is one.
@@ -448,7 +484,21 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     }
 
     override internal func mouseDown(with event: NSEvent) {
-        return self.openFold(at: self.convert(event.locationInWindow, from: nil)) == true ? () : super.mouseDown(with: event)
+        let point = self.convert(event.locationInWindow, from: nil)
+        if let (link, location) = self.tableLink(at: point) {
+            self.clicked(onLink: link, at: location)
+        }
+        else {
+            self.openFold(at: point) == true ? () : super.mouseDown(with: event)
+        }
+    }
+
+    /// AppKit doesn't know the links in a drawn table.
+    override internal func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        if self.tableLink(at: self.convert(event.locationInWindow, from: nil)) != nil {
+            NSCursor.pointingHand.set()
+        }
     }
 
     /// A new heading of the same level after a folded one with the caret at its end; a line there would be hidden at once. Returns whether
@@ -497,7 +547,10 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
             self.measured = replacementString.map { (affectedCharRange, $0) }
             return false
         }
-        return super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+        let isAllowed = super.shouldChangeText(in: affectedCharRange, replacementString: replacementString)
+        // The end of an undone or redone change isn't reported.
+        self.isChangingText = isAllowed == true && self.undoManager?.isUndoing != true && self.undoManager?.isRedoing != true
+        return isAllowed
     }
 
     /// Runs a command without letting it change the text, and makes the change it asks for so that markup stays whole. A command that
@@ -509,6 +562,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         self.isMeasuring = false
         // At the end of a folded heading a command would join it with a line that doesn't show, so it opens the heading instead.
         guard let change = self.measured, change.range.length == 0 || self.openFold(endingAt: change.range.location) == false else {
+            return
+        }
+        guard change.replacement.isEmpty == false || self.selectTable(brokenByDeleting: change.range) == false else {
             return
         }
         let text = self.hiddenText
@@ -529,7 +585,7 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         return HiddenText.Edit(range: range, replacement: change.replacement, caret: range.location + (change.replacement as NSString).length)
     }
 
-    private func apply(_ edit: HiddenText.Edit) -> Void {
+    internal func apply(_ edit: HiddenText.Edit) -> Void {
         guard edit.range.length > 0 || edit.replacement.isEmpty == false else {
             return
         }
@@ -537,7 +593,10 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         if self.shouldChangeText(in: edit.range, replacementString: edit.replacement) == true {
             self.textStorage?.replaceCharacters(in: edit.range, with: edit.replacement)
             self.didChangeText()
+            self.isChangingText = true
             self.setSelectedRange(NSRange(location: edit.caret, length: 0))
+            self.isChangingText = false
+            self.followTyping()
             self.scrollRangeToVisible(self.selectedRange())
         }
         self.breakUndoCoalescing()
@@ -545,6 +604,10 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     override internal func insertText(_ string: Any, replacementRange: NSRange) {
         let typed = (string as? NSAttributedString)?.string ?? "\(string)"
+        if let table = self.selectedTable, replacementRange.location == NSNotFound || replacementRange == table, typed.isEmpty == false {
+            self.insert(typed == "\n" ? "" : typed, below: table)
+            return
+        }
         if replacementRange.location == NSNotFound, self.typeFormatted(typed) == true {
             return
         }
@@ -576,6 +639,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// A composition, such as a dead key's, starts where its letter will go.
     override internal func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        if let table = self.selectedTable, self.hasMarkedText() == false {
+            self.insert("", below: table)
+        }
         var place = replacementRange
         let selection = self.selectedRange()
         if self.hasMarkedText() == false, replacementRange.location == NSNotFound {
@@ -604,6 +670,8 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// Pasting comes here, with or without formatting.
     override internal func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
         var isRead = false
+        self.isPasting = true
+        defer { self.isPasting = false }
         self.change {
             isRead = super.readSelection(from: pboard, type: type)
         }

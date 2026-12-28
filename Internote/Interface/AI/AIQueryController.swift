@@ -9,8 +9,21 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     private enum State: Equatable {
         case idle
         case waiting
+        /// The model wants to read this, and the user is asked.
+        case asking(LinkRequest)
+        case reading(LinkRequest)
         case complete
         case failed(String)
+
+        /// Whether the answer isn't there yet.
+        var isRunning: Bool {
+            switch self {
+                case .waiting, .asking, .reading:
+                    return true
+                case .idle, .complete, .failed:
+                    return false
+            }
+        }
     }
 
     internal let panel: PopupPanel
@@ -25,13 +38,17 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     /// Called instead of opening the popup when it doesn't.
     internal var onMissingKey: () -> Void = {}
     internal var collect: ([AISource]) async -> AIAttachments = { _ in AIAttachments() }
-    internal var answer: (AIQuery, @escaping @MainActor @Sendable (String) -> Void) async throws(AIError) -> Void = { _, _ in }
+    internal var answer: (AIQuery, AIAnswerHandlers) async throws(AIError) -> Void = { _, _ in }
     /// Whether there is a note to insert an answer into.
     internal var canInsert: () -> Bool = { false }
     internal var onInsert: (String) -> Void = { _ in }
     /// Saves an answer as a new note, and returns whether that worked.
     internal var onSave: (String) async -> Bool = { _ in false }
     internal var onOpenLink: (String) -> Void = { _ in }
+    /// The websites that aren't asked about.
+    internal var allowedWebsites: () -> [WebDomain] = { [] }
+    /// Called when the user allows a website for good.
+    internal var onAlwaysAllow: (WebDomain) -> Void = { _ in }
     internal var onVisibilityChange: (Bool) -> Void = { _ in }
     internal var announce: @MainActor (String) -> Void = NSAccessibility.announce
     internal var pasteboard = NSPasteboard.general
@@ -46,6 +63,12 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     internal private(set) var collectTask: Task<Void, Never>?
     internal private(set) var answerTask: Task<Void, Never>?
     internal private(set) var saveTask: Task<Void, Never>?
+    /// What became of the links the model asked for.
+    internal private(set) var reports: [LinkReport] = []
+    /// Waits for the user's word on a link.
+    private var decision: CheckedContinuation<Bool, Never>?
+    /// Whether there are links in what goes along; the message can add some.
+    private var attachmentsHaveLinks = false
     private var updateTask: Task<Void, Never>?
     private var collectCount = 0
     private var state = State.idle
@@ -62,7 +85,10 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
             self?.stopOrClose()
         }
         self.panel.onCommandReturn = { [weak self] in
-            self?.insert(nil)
+            self?.allowOrInsert()
+        }
+        self.panel.onShiftCommandReturn = { [weak self] in
+            self?.alwaysAllow(nil)
         }
         self.mentionPicker.onTake = { [weak self] mention in
             self?.add(.mention(mention))
@@ -73,7 +99,8 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         self.view.answerView.delegate = self
         for (button, action) in [
             (self.view.stopButton, #selector(self.stop(_:))), (self.view.copyButton, #selector(self.copyAnswer(_:))), (self.view.insertButton, #selector(self.insert(_:))),
-            (self.view.saveButton, #selector(self.saveAnswer(_:)))
+            (self.view.saveButton, #selector(self.saveAnswer(_:))), (self.view.allowButton, #selector(self.allow(_:))), (self.view.refuseButton, #selector(self.refuse(_:))),
+            (self.view.alwaysAllowButton, #selector(self.alwaysAllow(_:)))
         ] {
             button.target = self
             button.action = action
@@ -132,7 +159,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     /// Escape stops an answer before it closes the popup.
     private func stopOrClose() -> Void {
-        if self.state == .waiting {
+        if self.state.isRunning == true {
             self.stop(nil)
         }
         else {
@@ -166,7 +193,9 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
             let attachments = await self.collect(sources)
             if number == self.collectCount {
                 self.attachments = attachments
+                self.attachmentsHaveLinks = LinkScope(message: "", attachments: attachments.notes).isEmpty == false
                 self.showSummary()
+                self.showLinks()
             }
         }
     }
@@ -213,6 +242,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     internal func controlTextDidChange(_ notification: Notification) {
         self.mentionPicker.textDidChange()
+        self.showLinks()
     }
 
     @objc private func selectionDidChange(_ notification: Notification) {
@@ -243,18 +273,18 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     private func send() -> Void {
         let message = self.panel.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard message.isEmpty == false, self.state != .waiting, let attachments = self.attachments else {
+        guard message.isEmpty == false, self.state.isRunning == false, let attachments = self.attachments else {
             return
         }
-        let query = AIQuery(message: message, attachments: attachments.notes, choice: self.shownChoice)
+        let query = AIQuery(message: message, attachments: attachments.notes, choice: self.shownChoice, canReadLinks: self.canReadLinks, websites: self.allowedWebsites())
         self.text = ""
+        self.reports = []
         self.state = .waiting
+        self.showLinks()
         self.showAnswer()
         self.answerTask = Task {
             do throws(AIError) {
-                try await self.answer(query) { [weak self] piece in
-                    self?.receive(piece)
-                }
+                try await self.answer(query, self.handlers)
                 self.finish(.complete)
             }
             catch {
@@ -264,9 +294,129 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         self.panel.field.selectText(nil)
     }
 
+    // MARK: - Links
+
+    /// Whether there is any link the model may ask for, or a website where it needs none.
+    private var canReadLinks: Bool {
+        return self.attachmentsHaveLinks == true || self.allowedWebsites().isEmpty == false
+            || LinkScope(message: self.panel.field.stringValue, attachments: []).isEmpty == false
+    }
+
+    private var handlers: AIAnswerHandlers {
+        return AIAnswerHandlers(
+            onProgress: { self.receive($0) }, allows: { await self.ask(about: $0) }, onReading: { self.show(.reading($0)) }, onReport: { self.add($0) })
+    }
+
+    /// Asks the user about a link and waits for the answer, also while the popup is closed.
+    private func ask(about request: LinkRequest) async -> Bool {
+        self.show(.asking(request))
+        self.announce(self.view.questionLabel.stringValue)
+        let isAllowed = await withCheckedContinuation { self.decision = $0 }
+        self.show(.waiting)
+        return isAllowed
+    }
+
+    private func show(_ state: State) -> Void {
+        self.state = state
+        self.showState()
+    }
+
+    private func decide(_ isAllowed: Bool) -> Void {
+        self.decision?.resume(returning: isAllowed)
+        self.decision = nil
+    }
+
+    @objc internal func allow(_ sender: Any?) -> Void {
+        self.decide(true)
+    }
+
+    @objc internal func refuse(_ sender: Any?) -> Void {
+        self.decide(false)
+    }
+
+    /// Allows this page and from now on every one on its website.
+    @objc internal func alwaysAllow(_ sender: Any?) -> Void {
+        if self.decision != nil, let website = self.view.website {
+            self.onAlwaysAllow(website)
+            self.allow(nil)
+        }
+    }
+
+    private func allowOrInsert() -> Void {
+        if self.decision != nil {
+            self.allow(nil)
+        }
+        else {
+            self.insert(nil)
+        }
+    }
+
+    private func add(_ report: LinkReport) -> Void {
+        self.reports.append(report)
+        self.showLinks()
+        self.show(.waiting)
+    }
+
+    /// Before a question, that links will be asked about; from the first one on, what became of them.
+    private func showLinks() -> Void {
+        let text = self.reports.isEmpty == false ? Self.text(for: self.reports) : self.canReadLinks == true ? self.linkHint : ""
+        if text != self.view.linksLabel.stringValue {
+            self.view.linksLabel.stringValue = text
+            self.view.linksLabel.toolTip = text
+            self.view.linksLabel.isHidden = text.isEmpty
+            self.updateHeight()
+        }
+    }
+
+    private var linkHint: String {
+        return self.allowedWebsites().isEmpty == false
+            ? String(localized: "Internote asks you before a link is read, except on the websites you always allow.") : String(localized: "Internote asks you before a link is read.")
+    }
+
+    private static func text(for reports: [LinkReport]) -> String {
+        let names = { (outcomes: [LinkReport.Outcome]) in
+            return reports.filter { outcomes.contains($0.outcome) }.map { report in
+                let name = Self.name(of: report.request)
+                return report.outcome == .shortened ? String(localized: "\(name) (only the beginning)") : name
+            }.joined(separator: ", ")
+        }
+        let read = names([.read, .shortened])
+        let refused = names([.refused])
+        let failed = names([.failed])
+        return [
+            read.isEmpty == true ? "" : String(localized: "Read: \(read)."), refused.isEmpty == true ? "" : String(localized: "Not allowed: \(refused)."),
+            failed.isEmpty == true ? "" : String(localized: "Couldn't be read: \(failed).")
+        ].filter { $0.isEmpty == false }.joined(separator: " ")
+    }
+
+    private static func name(of request: LinkRequest) -> String {
+        switch request {
+            case .note(let title):
+                return "“\(title)”"
+            case .page(let address):
+                return address.displayName
+        }
+    }
+
+    /// The question about a link, with the whole address: any part of it can carry something to the website.
+    private func question(about request: LinkRequest) -> String {
+        let name = self.shownChoice.provider.displayName
+        switch request {
+            case .note(let title):
+                return String(localized: "Let \(name) read the note “\(title)”?")
+            case .page(let address):
+                return String(localized: "Let \(name) read this web page?\n\(address.url.absoluteString)")
+        }
+    }
+
     // MARK: - Answer
 
-    private func receive(_ piece: String) -> Void {
+    private func receive(_ progress: AIProgress) -> Void {
+        guard case .text(let piece) = progress else {
+            self.text = ""
+            self.showAnswer()
+            return
+        }
         self.text += piece
         guard self.updateTask == nil else {
             return
@@ -305,29 +455,41 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     }
 
     private func showState() -> Void {
-        let isWaiting = self.state == .waiting
-        let canUse = isWaiting == false && self.text.isEmpty == false
+        let isRunning = self.state.isRunning
+        let canUse = isRunning == false && self.text.isEmpty == false
         self.view.hasAnswer = self.state != .idle
         self.view.answerScroll.isHidden = self.text.isEmpty
-        self.view.stopButton.isHidden = isWaiting == false
+        self.view.stopButton.isHidden = isRunning == false
         for button in [self.view.copyButton, self.view.insertButton, self.view.saveButton] {
             button.isHidden = canUse == false
         }
         self.view.insertButton.isEnabled = self.canInsert()
+        self.view.question = nil
+        self.view.website = nil
+        var isBusy = isRunning
         self.view.stateLabel.textColor = .secondaryLabelColor
         switch self.state {
             case .idle:
                 self.view.stateLabel.stringValue = ""
             case .waiting:
                 self.view.stateLabel.stringValue = self.text.isEmpty == true ? String(localized: "Thinking…") : String(localized: "Writing…")
+            case .asking(let request):
+                self.view.question = self.question(about: request)
+                if case .page(let address) = request {
+                    self.view.website = WebDomain(of: address)
+                }
+                self.view.stateLabel.stringValue = String(localized: "Waiting for you")
+                isBusy = false
+            case .reading(let request):
+                self.view.stateLabel.stringValue = String(localized: "Reading \(Self.name(of: request))…")
             case .complete:
                 self.view.stateLabel.stringValue = String(localized: "The answer is complete.")
             case .failed(let reason):
                 self.view.stateLabel.stringValue = reason
                 self.view.stateLabel.textColor = .systemRed
         }
-        self.view.progress.isHidden = isWaiting == false
-        if isWaiting == true {
+        self.view.progress.isHidden = isBusy == false
+        if isBusy == true {
             self.view.progress.startAnimation(nil)
         }
         else {
@@ -354,10 +516,11 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     /// What arrived until now stays.
     @objc internal func stop(_ sender: Any?) -> Void {
         self.answerTask?.cancel()
+        self.decide(false)
     }
 
     private var canUseAnswer: Bool {
-        return self.state != .waiting && self.text.isEmpty == false
+        return self.state.isRunning == false && self.text.isEmpty == false
     }
 
     @objc internal func copyAnswer(_ sender: Any?) -> Void {

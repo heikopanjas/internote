@@ -58,6 +58,7 @@ targets:
       - package: KeyboardShortcuts
       - package: Sparkle
       - sdk: libsqlite3.tbd
+      - sdk: libxml2.tbd
     settings:
       base:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

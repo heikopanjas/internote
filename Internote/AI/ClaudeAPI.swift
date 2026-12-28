@@ -2,7 +2,8 @@ import Foundation
 
 /// Anthropic's API. Its model list also says which efforts each model accepts.
 ///
-/// Checked against https://platform.claude.com/docs/en/api/models/list on 2026-12-27.
+/// Checked against https://platform.claude.com/docs/en/api/models/list on 2026-12-27, and for links against
+/// https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls on 2026-12-28.
 internal struct ClaudeAPI: ModelAPI {
     private struct Support: Decodable {
         let supported: Bool
@@ -43,11 +44,6 @@ internal struct ClaudeAPI: ModelAPI {
     }
 
     private struct AnswerBody: Encodable {
-        struct Message: Encodable {
-            let role: String
-            let content: String
-        }
-
         struct Output: Encodable {
             let effort: String
         }
@@ -57,22 +53,12 @@ internal struct ClaudeAPI: ModelAPI {
         let maxTokens: Int
         let stream: Bool
         let system: String
-        let messages: [Message]
+        let messages: [JSONValue]
+        let tools: [JSONValue]?
+        /// Lets every request but the first read what came before from Anthropic's cache, for a small part of its price.
+        let cacheControl: JSONValue?
         /// Nothing about reasoning is sent but a chosen effort: each model has its own way, and a wrong setting fails the request.
         let outputConfig: Output?
-    }
-
-    /// The parts of a stream's event that matter here. Which of them it has depends on its type.
-    private struct Event: Decodable {
-        struct Delta: Decodable {
-            let type: String?
-            let text: String?
-            let stopReason: String?
-        }
-
-        let type: String
-        let delta: Delta?
-        let usage: TokenUsage?
     }
 
     private static let answerAddress: StaticString = "https://api.anthropic.com/v1/messages"
@@ -93,12 +79,25 @@ internal struct ClaudeAPI: ModelAPI {
         return Self.request(to: Self.modelsAddress, timeout: Self.listTimeout, apiKey: apiKey)
     }
 
-    internal func answerRequest(for query: AIQuery, apiKey: String) -> URLRequest {
+    internal func answerRequest(for query: AIQuery, after steps: [AIStep], apiKey: String) -> URLRequest {
         var request = Self.request(to: Self.answerAddress, timeout: Self.answerTimeout, apiKey: apiKey)
         let effort = query.choice.effort.map { AnswerBody.Output(effort: $0.rawValue) }
-        let message = AnswerBody.Message(role: "user", content: query.input)
-        request.setBody(AnswerBody(model: query.choice.model, maxTokens: 64_000, stream: true, system: AIQuery.instructions, messages: [message], outputConfig: effort))
+        let messages = [["role": "user", "content": .string(query.input)]] + steps.flatMap(Self.messages(for:))
+        let body = AnswerBody(
+            model: query.choice.model, maxTokens: 64_000, stream: true, system: query.instructions, messages: messages, tools: query.canReadLinks == true ? [Self.tool] : nil,
+            cacheControl: query.canReadLinks == true ? ["type": "ephemeral"] : nil, outputConfig: effort)
+        request.setBody(body)
         return request
+    }
+
+    private static let tool: JSONValue = ["name": .string(LinkTool.name), "description": .string(LinkTool.description), "input_schema": LinkTool.schema]
+
+    /// What the model wrote, and one message with all the results, as the API wants them.
+    private static func messages(for step: AIStep) -> [JSONValue] {
+        let results = step.answeredCalls.map { call, result -> JSONValue in
+            return ["type": "tool_result", "tool_use_id": .string(call.id), "content": .string(result.text), "is_error": .bool(result.isError)]
+        }
+        return [["role": "assistant", "content": .array(step.turn.items)], ["role": "user", "content": .array(results)]]
     }
 
     private static func request(to address: StaticString, timeout: TimeInterval, apiKey: String) -> URLRequest {
@@ -116,33 +115,8 @@ internal struct ClaudeAPI: ModelAPI {
         }
     }
 
-    internal func event(from data: Data) throws(AIError) -> AnswerEvent {
-        let event = try self.decode(Event.self, from: data)
-        switch event.type {
-            case "content_block_delta":
-                // Reasoning comes in deltas of other kinds.
-                return event.delta?.type == "text_delta" ? .text(event.delta?.text ?? "") : .ignored
-            case "message_delta":
-                return try event.delta?.stopReason.map { reason throws(AIError) in try Self.end(for: reason, usage: event.usage) } ?? .ignored
-            case "error":
-                // The response started with status 200, so an error of an unknown type counts as the server's.
-                throw self.error(status: 500, body: data, retryAfter: nil)
-            default:
-                return .ignored
-        }
-    }
-
-    private static func end(for stopReason: String, usage: TokenUsage?) throws(AIError) -> AnswerEvent {
-        switch stopReason {
-            case "end_turn", "stop_sequence":
-                return .completed(usage)
-            case "refusal":
-                throw AIError.refused
-            case "max_tokens", "model_context_window_exceeded":
-                throw AIError.answerCutOff
-            default:
-                throw AIError.unusableResponse
-        }
+    internal func reader() -> any AnswerReader {
+        return ClaudeAnswerReader(api: self)
     }
 
     internal func error(status: Int, body: Data, retryAfter: String?) -> AIError {

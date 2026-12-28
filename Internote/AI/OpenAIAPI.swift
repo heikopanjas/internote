@@ -30,30 +30,12 @@ internal struct OpenAIAPI: ModelAPI {
 
         let model: String
         let instructions: String
-        let input: String
+        let input: JSONValue
+        let tools: [JSONValue]?
         let stream: Bool
         /// Always false: OpenAI would keep every request and answer for at least 30 days.
         let store: Bool
         let reasoning: Reasoning?
-    }
-
-    /// The parts of a stream's event that matter here. Which of them it has depends on its type.
-    private struct Event: Decodable {
-        struct Reason: Decodable {
-            let reason: String?
-        }
-
-        struct Response: Decodable {
-            let error: Failure.Details?
-            let incompleteDetails: Reason?
-            let usage: TokenUsage?
-        }
-
-        let type: String
-        let delta: String?
-        let response: Response?
-        /// Of an `error` event.
-        let code: String?
     }
 
     private static let answerAddress: StaticString = "https://api.openai.com/v1/responses"
@@ -78,11 +60,27 @@ internal struct OpenAIAPI: ModelAPI {
         return Self.request(to: Self.modelsAddress, timeout: Self.listTimeout, apiKey: apiKey)
     }
 
-    internal func answerRequest(for query: AIQuery, apiKey: String) -> URLRequest {
+    internal func answerRequest(for query: AIQuery, after steps: [AIStep], apiKey: String) -> URLRequest {
         var request = Self.request(to: Self.answerAddress, timeout: Self.answerTimeout, apiKey: apiKey)
         let reasoning = query.choice.effort.map { AnswerBody.Reasoning(effort: $0.rawValue) }
-        request.setBody(AnswerBody(model: query.choice.model, instructions: AIQuery.instructions, input: query.input, stream: true, store: false, reasoning: reasoning))
+        let message: JSONValue = ["role": "user", "content": .string(query.input)]
+        let body = AnswerBody(
+            model: query.choice.model, instructions: query.instructions, input: .array([message] + steps.flatMap(Self.items(for:))),
+            tools: query.canReadLinks == true ? [Self.tool] : nil, stream: true, store: false, reasoning: reasoning)
+        request.setBody(body)
         return request
+    }
+
+    private static let tool: JSONValue = [
+        "type": "function", "name": .string(LinkTool.name), "description": .string(LinkTool.description), "parameters": LinkTool.schema, "strict": true
+    ]
+
+    /// What the model wrote, its encrypted reasoning included, and the results. Nothing is stored, so all of it has to go back.
+    private static func items(for step: AIStep) -> [JSONValue] {
+        return step.turn.items
+            + step.answeredCalls.map { call, result in
+                return ["type": "function_call_output", "call_id": .string(call.id), "output": .string(result.text)]
+            }
     }
 
     private static func request(to address: StaticString, timeout: TimeInterval, apiKey: String) -> URLRequest {
@@ -124,23 +122,8 @@ internal struct OpenAIAPI: ModelAPI {
         }
     }
 
-    internal func event(from data: Data) throws(AIError) -> AnswerEvent {
-        let event = try self.decode(Event.self, from: data)
-        switch event.type {
-            case "response.output_text.delta":
-                return .text(event.delta ?? "")
-            case "response.completed":
-                return .completed(event.response?.usage)
-            case "response.refusal.delta":
-                throw AIError.refused
-            case "response.incomplete":
-                throw event.response?.incompleteDetails?.reason == "max_output_tokens" ? AIError.answerCutOff : AIError.refused
-            case "response.failed", "error":
-                let code = event.code ?? event.response?.error?.code
-                throw Self.error(named: [code]) ?? (code == "rate_limit_exceeded" ? .rateLimited(retryAfter: nil) : .temporarilyUnavailable)
-            default:
-                return .ignored
-        }
+    internal func reader() -> any AnswerReader {
+        return OpenAIAnswerReader(api: self)
     }
 
     internal func error(status: Int, body: Data, retryAfter: String?) -> AIError {
@@ -149,7 +132,7 @@ internal struct OpenAIAPI: ModelAPI {
     }
 
     /// The error a type or code stands for, when that says more than the status does.
-    private static func error(named names: [String?]) -> AIError? {
+    internal static func error(named names: [String?]) -> AIError? {
         for name in names.compactMap(\.self) {
             switch name {
                 case _ where Self.spendingLimits.contains(name):

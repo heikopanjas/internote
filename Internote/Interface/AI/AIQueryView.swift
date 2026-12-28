@@ -11,6 +11,10 @@ internal final class AIQueryView: NSView {
     internal let summaryLabel = AIQueryView.label()
     /// The titles that were left out.
     internal let leftOutLabel = AIQueryView.label()
+    /// Whether links can be read, and which ones were.
+    internal let linksLabel = AIQueryView.label()
+    /// Asks whether a link may be read. It shows all of an address, on as many lines as that takes.
+    internal let questionLabel = NSTextField(wrappingLabelWithString: "")
     /// Without a width at first, like the scroll view it is in, whose width it takes from there on.
     internal let answerView = MarkupTextView(frame: .zero)
     internal let progress = NSProgressIndicator()
@@ -20,12 +24,20 @@ internal final class AIQueryView: NSView {
     internal let copyButton = AIQueryView.button(String(localized: "Copy  ⇧⌘C"), key: "c", modifiers: [.command, .shift])
     internal let insertButton = AIQueryView.button(String(localized: "Insert  ⌘↩"), key: "", modifiers: [])
     internal let saveButton = AIQueryView.button(String(localized: "New Note  ⇧⌘N"), key: "n", modifiers: [.command, .shift])
+    internal let refuseButton = AIQueryView.button(String(localized: "Don't Allow  ⌘D"), key: "d", modifiers: .command)
+    internal let allowButton = AIQueryView.button(String(localized: "Allow  ⌘↩"), key: "", modifiers: [])
+    /// Its title names the website.
+    internal let alwaysAllowButton = AIQueryView.button("", key: "", modifiers: [])
     internal let answerScroll = NSScrollView()
     private let footer = NSStackView()
+    private let questionRow = NSStackView()
+    /// What belongs to an answer.
+    private let answerViews: [NSView]
     private let stack = NSStackView()
     private var answerHeight: NSLayoutConstraint?
 
     override internal init(frame frameRect: NSRect) {
+        self.answerViews = [Self.separator(), self.questionRow, self.answerScroll, Self.separator(), self.footer]
         super.init(frame: frameRect)
         self.leftOutLabel.textColor = .systemOrange
         self.answerView.isEditable = false
@@ -42,9 +54,20 @@ internal final class AIQueryView: NSView {
         self.progress.style = .spinning
         self.progress.controlSize = .small
         self.footer.setViews([self.progress, self.stateLabel], in: .leading)
-        self.footer.setViews([self.stopButton, self.copyButton, self.insertButton, self.saveButton], in: .trailing)
+        self.footer.setViews([self.stopButton, self.refuseButton, self.alwaysAllowButton, self.allowButton, self.copyButton, self.insertButton, self.saveButton], in: .trailing)
         self.footer.spacing = 8
-        let labels = NSStackView(views: [self.summaryLabel, self.leftOutLabel])
+        // The question above shows a long name in full.
+        self.alwaysAllowButton.lineBreakMode = .byTruncatingMiddle
+        self.alwaysAllowButton.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        self.linksLabel.isHidden = true
+        self.questionLabel.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
+        self.questionLabel.isSelectable = false
+        self.questionLabel.preferredMaxLayoutWidth = PopupPanel.width - 2 * Self.inset
+        self.questionRow.setViews([self.questionLabel], in: .leading)
+        self.questionRow.edgeInsets = NSEdgeInsets(top: 12, left: Self.inset, bottom: 12, right: Self.inset)
+        self.question = nil
+        self.website = nil
+        let labels = NSStackView(views: [self.summaryLabel, self.leftOutLabel, self.linksLabel])
         labels.orientation = .vertical
         labels.alignment = .leading
         labels.spacing = 2
@@ -54,7 +77,7 @@ internal final class AIQueryView: NSView {
         self.stack.alignment = .leading
         self.stack.spacing = 0
         self.stack.translatesAutoresizingMaskIntoConstraints = false
-        for view in [Self.separator(), self.chipBar, labels, Self.separator(), self.answerScroll, Self.separator(), self.footer] {
+        for view in [Self.separator(), self.chipBar, labels] + self.answerViews {
             self.stack.addArrangedSubview(view)
             view.widthAnchor.constraint(equalTo: self.stack.widthAnchor).isActive = true
         }
@@ -103,8 +126,27 @@ internal final class AIQueryView: NSView {
     /// Whether the answer and what belongs to it shows; before the first question there is none.
     internal var hasAnswer = false {
         didSet {
-            for view in self.stack.arrangedSubviews.suffix(4) {
+            for view in self.answerViews {
                 view.isHidden = self.hasAnswer == false
+            }
+            self.questionRow.isHidden = self.question == nil
+        }
+    }
+
+    /// The website the question is about, which can be allowed for good; nil for a note.
+    internal var website: WebDomain? {
+        didSet {
+            self.alwaysAllowButton.title = self.website.map { String(localized: "Always Allow \($0.name)  ⇧⌘↩") } ?? ""
+            self.alwaysAllowButton.isHidden = self.website == nil
+        }
+    }
+
+    /// The question about a link, with its buttons, while there is one.
+    internal var question: String? {
+        didSet {
+            self.questionLabel.stringValue = self.question ?? ""
+            for view in [self.questionRow, self.refuseButton, self.allowButton] {
+                view.isHidden = self.question == nil
             }
         }
     }

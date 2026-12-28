@@ -10,6 +10,8 @@ internal struct AIAttachment: Equatable, Sendable {
     internal var modified: Date?
     /// Whether it is only what was selected in the note.
     internal var isExcerpt = false
+    /// The note's file, from which its links to other files start. The model doesn't get it.
+    internal var url: URL?
 
     /// How a model gets it: the text in a tag that says which note it is. Questions such as what changed last need the date.
     internal var source: String {
@@ -18,10 +20,15 @@ internal struct AIAttachment: Equatable, Sendable {
         attributes += self.tags.isEmpty == true ? [] : [("tags", self.tags.joined(separator: ", "))]
         attributes += self.modified.map { [("modified", $0.formatted(Self.dateStyle))] } ?? []
         attributes += self.isExcerpt == true ? [("excerpt", "yes")] : []
+        return Self.source(of: "note", attributes, text: self.text)
+    }
+
+    /// A text as material for a model, in a tag that says what it is.
+    internal static func source(of name: String, _ attributes: [(String, String)], text: String) -> String {
         let written = attributes.map { name, value in
             return " \(name)=\"\(value.replacing("\"", with: "'").replacing(/\s+/, with: " "))\""
         }
-        return "<note\(written.joined())>\n\(self.text)\n</note>"
+        return "<\(name)\(written.joined())>\n\(text)\n</\(name)>"
     }
 
     private static let dateStyle = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()

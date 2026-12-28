@@ -45,6 +45,16 @@ struct NoteIndexerTests {
         await indexer.shutDown()
     }
 
+    @Test func wordsInTablesAreFound() async throws {
+        try self.notes.write("a.org", "Vergleich\n\n| App | *Dimble* |\n|---+---|\n| Ice | offen |\n")
+        let (library, indexer) = try self.make()
+        await library.scan()
+        await indexer.flush()
+        for word in ["dimble", "offen"] {
+            #expect(try await indexer.store.search(word, in: .all).map(\.path) == ["a.org"])
+        }
+    }
+
     /// Everything the index holds about the notes, in a stable order.
     func dump(_ store: NoteIndexStore) async throws -> [String] {
         let notes = try await store.notes(in: .all).map { "\($0)" }.sorted()

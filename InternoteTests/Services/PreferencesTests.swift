@@ -40,6 +40,11 @@ struct PreferencesTests {
         let choice = ModelChoice(provider: .openAI, model: "gpt:x", effort: .extraHigh)
         preferences.modelChoice = choice
         #expect(preferences.modelChoice == choice)
+        #expect(preferences.allowedDomains.isEmpty == true)
+        preferences.allowedDomains = ["b.org", "a.org", "www.b.org"].compactMap(WebDomain.init)
+        #expect(preferences.allowedDomains.map(\.name) == ["a.org", "b.org"])
+        store.set(["a.org", "localhost"], forKey: "aiAllowedWebsites")
+        #expect(preferences.allowedDomains.map(\.name) == ["a.org"])
         preferences.captureHints = .top
         #expect(preferences.captureHints == .top)
         preferences.openNotes = ["a.org", "sub/b.org"]

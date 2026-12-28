@@ -58,7 +58,7 @@ struct OpenAIAPITests {
 
     @Test func aQuestionIsNeverStored() throws {
         let query = AIQuery(message: "Hello", attachments: [], choice: ModelChoice(provider: .openAI, model: "gpt-6.2-sol", effort: .maximum))
-        let request = self.api.answerRequest(for: query, apiKey: "sk-test")
+        let request = self.api.answerRequest(for: query, after: [], apiKey: "sk-test")
         #expect(request.url?.absoluteString == "https://api.openai.com/v1/responses")
         #expect(request.httpMethod == "POST")
         #expect(request.value(forHTTPHeaderField: "authorization") == "Bearer sk-test")
@@ -67,11 +67,11 @@ struct OpenAIAPITests {
         #expect(Set(body.keys) == ["model", "instructions", "input", "stream", "store", "reasoning"])
         #expect(body["store"] as? Bool == false)
         #expect(body["stream"] as? Bool == true)
-        #expect(body["input"] as? String == "Hello")
+        #expect(body["input"] as? [[String: String]] == [["role": "user", "content": "Hello"]])
         #expect(body["instructions"] as? String == AIQuery.instructions)
         #expect(body["reasoning"] as? [String: String] == ["effort": "max"])
         let withoutEffort = AIQuery(message: "Hello", attachments: [], choice: ModelChoice(provider: .openAI, model: "gpt-6.2-sol"))
-        let plain = try #require(self.api.answerRequest(for: withoutEffort, apiKey: "").httpBody)
+        let plain = try #require(self.api.answerRequest(for: withoutEffort, after: [], apiKey: "").httpBody)
         #expect((try JSONSerialization.jsonObject(with: plain) as? [String: Any])?["reasoning"] == nil)
     }
 
