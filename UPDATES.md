@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.34.0, more time for the test of long tables 22:56)
+
+- laying out a table of 500 rows may take 3 s in its test instead of 1.5 s. a slow runner on github took 1.59 s, which stopped the first run of the release 0.34.0; the same code passed before and after
+- decision by the maintainer: a limit leaves room for slow runners and is there to catch a serious slowdown
+- no version bump: only a test
+
 ### 2026-12-28 (v0.34.0, a test for macos 26 19:59)
 
 - the first run on github of 0.34.0 failed in one new test, which opened a popup over a window that was never shown; macos 26 doesn't attach it then. the app always shows its window first, and so does the test now
