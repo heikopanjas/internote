@@ -156,6 +156,15 @@ struct AIAgentTests {
         #expect(self.log.calls.isEmpty == true)
     }
 
+    @Test func theModelIsToldWhereItMayOpenAnyPage() {
+        var query = self.query(.claude)
+        #expect(query.instructions.contains("any page") == false)
+        query.websites = ["github.com", "gnu.org"].compactMap(WebDomain.init)
+        #expect(query.instructions.hasSuffix("The websites, with their subdomains: github.com, gnu.org") == true)
+        query.canReadLinks = false
+        #expect(query.instructions == AIQuery.instructions)
+    }
+
     @Test func withoutLinksThereIsNoTool() async throws {
         #expect(AIQuery(message: "", attachments: [], choice: .standard).instructions == AIQuery.instructions)
         for provider in [ProviderID.claude, .openAI] {

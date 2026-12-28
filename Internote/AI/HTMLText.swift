@@ -17,13 +17,16 @@ internal struct HTMLText {
         var body: Node?
     }
 
-    /// Elements that hold no text for readers, or only the way around the site.
+    /// Elements that hold no text for readers, or only the way around the site, whose links come first.
     private static let skipped: Set<String> = [
         "head", "script", "style", "noscript", "template", "svg", "canvas", "iframe", "object", "nav", "footer", "aside", "button", "select", "input", "textarea"
     ]
     private static let headingLevels = ["h1": 1, "h2": 2, "h3": 3, "h4": 4, "h5": 5, "h6": 6]
     private static let paragraphs: Set<String> = ["p", "ul", "ol", "dl", "table", "pre", "blockquote", "figure", "section", "article"]
     private static let lines: Set<String> = ["br", "div", "tr", "dt", "dd", "header", "main", "body", "figcaption", "details", "summary", "form", "hr"]
+
+    /// The most links kept of a page's navigation.
+    private static let navigationLimit = 50
 
     internal private(set) var title = ""
     internal private(set) var text = ""
@@ -135,9 +138,11 @@ internal struct HTMLText {
 
     private static func text(below root: Node?, base: URL, address: WebAddress) -> String {
         var writer = HTMLTextWriter()
+        var navigation: [Node] = []
         Self.visit(root) { node in
             let name = Self.name(of: node)
             guard Self.skipped.contains(name) == false, Self.isHidden(node) == false else {
+                navigation += name == "nav" ? [node] : []
                 return false
             }
             if let level = Self.headingLevels[name] {
@@ -157,7 +162,7 @@ internal struct HTMLText {
                     writer.startCell()
                 case "a":
                     // A place on the same page is no address of its own.
-                    let target = Self.attribute("href", of: node).flatMap { URL(string: $0, relativeTo: base) }.flatMap { WebAddress(url: $0.absoluteURL) }
+                    let target = Self.target(of: node, base: base)
                     writer.startLink(to: target == address ? nil : target)
                 case _ where Self.paragraphs.contains(name) == true:
                     writer.startParagraph()
@@ -189,7 +194,35 @@ internal struct HTMLText {
                     break
             }
         }
-        return writer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = writer.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // In front, since the end of a long page is cut.
+        return text.isEmpty == true ? "" : Self.links(in: navigation, base: base, address: address) + text
+    }
+
+    /// The links of the navigation next to a page's text, such as the tabs of a project on GitHub: often they lead to what a question is about.
+    private static func links(in navigation: [Node], base: URL, address: WebAddress) -> String {
+        var writer = HTMLTextWriter()
+        var known: Set<WebAddress> = [address]
+        writer.write("Navigation:")
+        for part in navigation {
+            Self.visit(part) { node in
+                guard Self.isHidden(node) == false else {
+                    return false
+                }
+                if Self.name(of: node) == "a", known.count <= Self.navigationLimit, let target = Self.target(of: node, base: base), known.insert(target).inserted == true {
+                    writer.startItem()
+                    writer.startLink(to: target)
+                    writer.write(Self.words(below: node))
+                    writer.endLink()
+                }
+                return true
+            }
+        }
+        return known.count == 1 ? "" : writer.text + "\n\n"
+    }
+
+    private static func target(of link: Node, base: URL) -> WebAddress? {
+        return Self.attribute("href", of: link).flatMap { URL(string: $0, relativeTo: base) }.flatMap { WebAddress(url: $0.absoluteURL) }
     }
 
     /// What readers don't see isn't given to a model either: hidden text is where a page would put instructions for one.

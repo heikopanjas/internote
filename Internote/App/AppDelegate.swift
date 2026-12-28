@@ -397,13 +397,13 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             let notes = AttachmentCollector(library: current.library, store: current.indexer?.store)
             let reader = LinkReader(query: query, notes: notes, pages: WebPageReader(web: environment.web))
             reader.allows = handlers.allows
-            reader.trusts = { address in environment.preferences.allowedDomains.contains { $0.covers(address) } }
+            reader.trusted = { environment.preferences.allowedDomains }
             reader.onReading = handlers.onReading
             reader.onReport = handlers.onReport
             try await AIAgent(client: Self.client(for: query.choice.provider, in: environment), read: reader.read).answer(to: query, onProgress: handlers.onProgress)
         }
-        popup.hasAllowedWebsites = {
-            return environment.preferences.allowedDomains.isEmpty == false
+        popup.allowedWebsites = {
+            return environment.preferences.allowedDomains
         }
         popup.onAlwaysAllow = { [weak settings] website in
             environment.preferences.allowedDomains.append(website)

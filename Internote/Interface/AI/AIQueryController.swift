@@ -45,8 +45,8 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     /// Saves an answer as a new note, and returns whether that worked.
     internal var onSave: (String) async -> Bool = { _ in false }
     internal var onOpenLink: (String) -> Void = { _ in }
-    /// Whether there are websites that aren't asked about.
-    internal var hasAllowedWebsites: () -> Bool = { false }
+    /// The websites that aren't asked about.
+    internal var allowedWebsites: () -> [WebDomain] = { [] }
     /// Called when the user allows a website for good.
     internal var onAlwaysAllow: (WebDomain) -> Void = { _ in }
     internal var onVisibilityChange: (Bool) -> Void = { _ in }
@@ -276,7 +276,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         guard message.isEmpty == false, self.state.isRunning == false, let attachments = self.attachments else {
             return
         }
-        let query = AIQuery(message: message, attachments: attachments.notes, choice: self.shownChoice, canReadLinks: self.canReadLinks)
+        let query = AIQuery(message: message, attachments: attachments.notes, choice: self.shownChoice, canReadLinks: self.canReadLinks, websites: self.allowedWebsites())
         self.text = ""
         self.reports = []
         self.state = .waiting
@@ -296,9 +296,10 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     // MARK: - Links
 
-    /// Whether there is any link the model may ask for.
+    /// Whether there is any link the model may ask for, or a website where it needs none.
     private var canReadLinks: Bool {
-        return self.attachmentsHaveLinks == true || LinkScope(message: self.panel.field.stringValue, attachments: []).isEmpty == false
+        return self.attachmentsHaveLinks == true || self.allowedWebsites().isEmpty == false
+            || LinkScope(message: self.panel.field.stringValue, attachments: []).isEmpty == false
     }
 
     private var handlers: AIAnswerHandlers {
@@ -368,7 +369,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     }
 
     private var linkHint: String {
-        return self.hasAllowedWebsites() == true
+        return self.allowedWebsites().isEmpty == false
             ? String(localized: "Internote asks you before a link is read, except on the websites you always allow.") : String(localized: "Internote asks you before a link is read.")
     }
 

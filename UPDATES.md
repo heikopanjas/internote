@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.28.1, any page on allowed websites)
+
+- asked for the number of issues of a project on github, a model knew the right address, but only told the user where to look: it could open nothing but written addresses, also on websites that are always allowed
+- decision by the maintainer: on these websites a model may open any page, also one whose address it knows or worked out; it is told their names for that, also when a question has no links. everywhere else only written addresses are opened, as before
+- a page there that leads on to another website is now asked about before that one is contacted, not only before its text goes to the model: otherwise a made up address could carry something away through a website that forwards its visitors
+- up to 50 links of the navigation next to a page's text are kept, in front of it; the tabs of a github project were lost before
+- version bump: 0.28.0 to 0.28.1 (patch - bug fix)
+
 ### 2026-12-28 (v0.28.0, websites that are always allowed)
 
 - the question about a web page can allow its website for good, with shift command return; the list is in settings > ai, where websites are added and removed

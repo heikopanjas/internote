@@ -55,6 +55,16 @@ struct HTMLTextTests {
         #expect(try Self.read(html).text == text)
     }
 
+    /// As on GitHub, where the tabs of a project are next to its text.
+    @Test func theNavigationsLinksComeFirst() throws {
+        let tabs = "<li><a href='/a'>A <b>12</b></a><li><a href='/a'>A</a><li><a href='#x'>X</a><li hidden><a href='/h'>H</a>"
+        let page = try Self.read("<nav><a href='/all'>All</a></nav><main><nav><ul>\(tabs)</ul></nav><p>Text</main>")
+        #expect(page.text == "Navigation:\n- [[https://example.com/a][A 12]]\n\nText")
+        #expect(try Self.read("<main><nav><a href='#x'>X</a></nav>Text</main>").text == "Text")
+        let many = (0 ..< 80).map { "<a href='/\($0)'>\($0)</a>" }.joined()
+        #expect(try Self.read("<nav>\(many)</nav>Text").text.components(separatedBy: "\n- ").count == 51)
+    }
+
     @Test func linksStartWhereThePageSays() throws {
         #expect(try Self.read("<head><base href='/v2/'></head><a href='a'>A</a>").text == "[[https://example.com/v2/a][A]]")
     }

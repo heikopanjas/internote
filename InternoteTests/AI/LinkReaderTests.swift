@@ -98,33 +98,61 @@ struct LinkReaderTests {
         let web = WebStub(html: [Self.start: "<a href='\(next)'>N</a>", next: "Ende", "https://other.org/": "x"])
         let reader = self.reader("\(Self.start) https://other.org/ [[id:3b6f]]", web: web)
         let trusted = try #require(WebDomain("example.com"))
-        reader.trusts = { trusted.covers($0) }
+        reader.trusted = { [trusted] }
         self.log.refuses = true
         #expect(await self.read(Self.start, with: reader).isError == false)
         #expect(await self.read(next, with: reader).isError == false)
         #expect(self.log.asked.isEmpty == true)
         #expect(self.log.reading == [try Self.page(Self.start), try Self.page(next)])
-        // Trust opens neither another website, nor a note, nor an address that is written nowhere.
+        #expect(web.websites == [[trusted], [trusted]])
+        // Trust opens neither another website nor a note.
         #expect(await self.read("https://other.org/", with: reader).isError == true)
         #expect(await self.read("id:3b6f", with: reader).isError == true)
         #expect(self.log.asked == [try Self.page("https://other.org/"), .note("Einkauf")])
-        #expect(await self.read("\(Self.start)?q=Milch", with: reader).isError == true)
         #expect(web.loaded == [Self.start, next])
     }
 
-    /// A trusted website that leads on to another one doesn't make that one trusted.
+    /// A model often knows where something is, such as the issues of a project on GitHub.
+    @Test func onATrustedWebsiteAnyPageIsRead() async throws {
+        let issues = "https://github.com/a/b/issues"
+        let web = WebStub(html: [issues: "Open (12)", "https://other.org/": "x"])
+        let reader = self.reader("Wie viele?", web: web)
+        #expect(await self.read(issues, with: reader).isError == true)
+        reader.trusted = { [WebDomain("github.com")].compactMap(\.self) }
+        #expect(await self.read(issues, with: reader).text.contains("Open (12)") == true)
+        for link in ["https://other.org/", "https://github.com.other.org/", "https://github.com:81/", "id:3b6f"] {
+            #expect(await self.read(link, with: reader).isError == true)
+        }
+        #expect(self.log.asked.isEmpty == true)
+        #expect(web.loaded == [issues])
+    }
+
+    /// A trusted website that leads on to another one doesn't make that one trusted: it is asked about before it is contacted.
     @Test(arguments: [true, false])
     func redirectsFromATrustedWebsiteAreAskedAbout(isRefused: Bool) async throws {
-        let web = WebStub([Self.start: WebStub.Page(body: Data("Fremd".utf8), url: "https://other.org/")])
-        let reader = self.reader(Self.start, web: web)
-        let trusted = try #require(WebDomain("example.com"))
-        reader.trusts = { trusted.covers($0) }
+        let target = "https://other.org/?q=1"
+        let web = WebStub([Self.start: WebStub.Page(body: Data(), status: 302, location: target), target: WebStub.Page(body: Data("Fremd".utf8))])
+        let reader = self.reader("", web: web)
+        reader.trusted = { [WebDomain("example.com")].compactMap(\.self) }
         self.log.refuses = isRefused
         let result = await self.read(Self.start, with: reader)
-        #expect(self.log.asked == [try Self.page("https://other.org/")])
+        #expect(self.log.asked == [try Self.page(target)])
         #expect(result.isError == isRefused)
         #expect(result.text.contains("Fremd") != isRefused)
-        #expect(self.log.reports.map(\.outcome) == [isRefused == true ? .refused : .read])
+        #expect(web.loaded == (isRefused == true ? [Self.start] : [Self.start, target]))
+        #expect(self.log.reports == [LinkReport(request: try Self.page(target), outcome: isRefused == true ? .refused : .read)])
+    }
+
+    @Test func aRedirectThatLeadsNowhereIsReported() async throws {
+        let target = "https://other.org/"
+        let web = WebStub([Self.start: WebStub.Page(body: Data(), status: 302, location: target)])
+        let reader = self.reader(Self.start, web: web)
+        // The user allowed this one, so where it leads was followed already and is no question.
+        #expect(await self.read(Self.start, with: reader) == LinkResult(text: WebPageError.redirected(to: nil).reason, isError: true))
+        let trusting = self.reader(Self.start, web: web)
+        trusting.trusted = { [WebDomain("example.com")].compactMap(\.self) }
+        #expect(await self.read(Self.start, with: trusting).isError == true)
+        #expect(self.log.reports.map(\.outcome) == [.failed, .failed])
     }
 
     @Test func madeUpAddressesAreNeitherAskedForNorOpened() async {

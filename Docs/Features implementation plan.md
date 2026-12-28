@@ -34,7 +34,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 19 | Tool calls and the agent | | Done, 0.26.5 |
 | 20 | Reading links | | Done, 0.26.6 |
 | 21 | Asking in the popup | | Done, 0.27.0; real questions to be checked by the maintainer |
-| 22 | Websites that are always allowed | | Done, 0.28.0 |
+| 22 | Websites that are always allowed | | Done, 0.28.0; any page there since 0.28.1 |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -63,7 +63,7 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 6 | 13 | Does "shared key chain" mean only synced through iCloud, or also shared with Interdict? | Decided: synced only, with keys of Internote's own |
 | 7 | 18 | What can be done with an answer? | Decided: read it, copy it, insert it at the caret, or save it as a new note |
 | 8 | 21 | Is the user asked before a model reads a link? | Decided: before each one, notes and web pages alike |
-| 9 | 20 | Which links may a model follow? | Decided: those in the message and its notes, and those in what it has read; never an address it made up |
+| 9 | 20 | Which links may a model follow? | Decided: those in the message and its notes, and those in what it has read; an address it made up only on websites that are always allowed |
 | 10 | 22 | What does an allowed website cover? | Decided: its pages and those of its subdomains, never notes |
 
 ---

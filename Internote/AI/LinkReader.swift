@@ -1,6 +1,6 @@
 import Foundation
 
-/// Reads links for a model during one question. Nothing is read or sent before the user allowed it.
+/// Reads links for a model during one question. Nothing is read or sent before the user allowed it, once or for a whole website.
 @MainActor
 internal final class LinkReader {
     /// The most links the user is asked about for one question.
@@ -13,10 +13,10 @@ internal final class LinkReader {
         case note(URL)
     }
 
-    /// Asks whether a link may be read. Together with `trusts` this is the one place that decides it, for every kind of link.
+    /// Asks whether a link may be read. Together with `trusted` this is the one place that decides it, for every kind of link.
     internal var allows: (LinkRequest) async -> Bool = { _ in false }
-    /// Whether the user always allows the website a page is on.
-    internal var trusts: (WebAddress) -> Bool = { _ in false }
+    /// The websites the user always allows. Any page there may be read, also one whose address the model knows or worked out by itself.
+    internal var trusted: () -> [WebDomain] = { [] }
     /// Called when a link is allowed, before it is read.
     internal var onReading: (LinkRequest) -> Void = { _ in }
     internal var onReport: (LinkReport) -> Void = { _ in }
@@ -54,6 +54,9 @@ internal final class LinkReader {
                 }
                 return await self.readNote(at: url.standardizedFileURL)
             case nil:
+                if let address = WebAddress(link), self.isTrusted(address) == true {
+                    return await self.readPage(at: address)
+                }
                 return Self.failure("This address is written neither in the message, nor in a note, nor in anything you have read, so it isn't opened.")
         }
     }
@@ -62,26 +65,56 @@ internal final class LinkReader {
         return LinkResult(text: reason, isError: true)
     }
 
+    private func isTrusted(_ address: WebAddress) -> Bool {
+        return self.trusted().contains { $0.covers(address) }
+    }
+
     private func readPage(at address: WebAddress) async -> LinkResult {
+        // A trusted page is only followed on trusted websites: any other one could learn something from an address the model made up.
+        let websites = self.isTrusted(address) == true ? self.trusted() : nil
         if let refusal = await self.refusal(of: .page(address), as: .page(address)) {
             return refusal
         }
         do {
-            let page = try await self.pages.page(at: address, limit: min(Self.pageLimit, self.room))
-            // Who trusts a website doesn't trust every other one it leads on to.
-            if self.trusts(address) == true, self.trusts(page.address) == false, await self.allows(.page(page.address)) == false {
-                return self.refused(.page(page.address))
-            }
-            self.room -= page.text.count
-            self.scope.add(page.text, from: .page)
-            self.onReport(LinkReport(request: .page(address), outcome: page.isShortened == true ? .shortened : .read))
-            let source = AIAttachment.source(of: "page", [("address", address.url.absoluteString), ("title", page.title)], text: page.text)
-            return LinkResult(text: page.isShortened == true ? "\(source)\n\nThis is only the beginning of the page. The rest can't be read." : source)
+            return self.result(for: try await self.pages.page(at: address, within: websites, limit: self.pageRoom), at: address)
+        }
+        catch .redirected(to: let target?) where websites != nil {
+            return await self.readPage(leadingTo: target)
         }
         catch {
-            self.onReport(LinkReport(request: .page(address), outcome: .failed))
-            return Self.failure(error.reason)
+            return self.failed(error, at: address)
         }
+    }
+
+    /// Asks about another website before it is contacted, with the whole address a trusted one leads to.
+    private func readPage(leadingTo address: WebAddress) async -> LinkResult {
+        guard await self.allows(.page(address)) == true else {
+            return self.refused(.page(address))
+        }
+        self.onReading(.page(address))
+        do {
+            return self.result(for: try await self.pages.page(at: address, limit: self.pageRoom), at: address)
+        }
+        catch {
+            return self.failed(error, at: address)
+        }
+    }
+
+    private var pageRoom: Int {
+        return min(Self.pageLimit, self.room)
+    }
+
+    private func result(for page: WebPage, at address: WebAddress) -> LinkResult {
+        self.room -= page.text.count
+        self.scope.add(page.text, from: .page)
+        self.onReport(LinkReport(request: .page(address), outcome: page.isShortened == true ? .shortened : .read))
+        let source = AIAttachment.source(of: "page", [("address", page.address.url.absoluteString), ("title", page.title)], text: page.text)
+        return LinkResult(text: page.isShortened == true ? "\(source)\n\nThis is only the beginning of the page. The rest can't be read." : source)
+    }
+
+    private func failed(_ error: WebPageError, at address: WebAddress) -> LinkResult {
+        self.onReport(LinkReport(request: .page(address), outcome: .failed))
+        return Self.failure(error.reason)
     }
 
     private func readNote(at url: URL) async -> LinkResult {
@@ -123,7 +156,7 @@ internal final class LinkReader {
     }
 
     private func isAllowed(_ request: LinkRequest) async -> Bool {
-        if case .page(let address) = request, self.trusts(address) == true {
+        if case .page(let address) = request, self.isTrusted(address) == true {
             return true
         }
         return await self.allows(request)

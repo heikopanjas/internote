@@ -7,13 +7,13 @@ internal struct WebPageReader: Sendable {
 
     internal let web: any WebLoading
 
-    /// The text of a page, up to `limit` characters.
+    /// The text of a page, up to `limit` characters. With `websites` it isn't followed to any other.
     @concurrent
-    internal func page(at address: WebAddress, limit: Int) async throws(WebPageError) -> WebPage {
+    internal func page(at address: WebAddress, within websites: [WebDomain]? = nil, limit: Int) async throws(WebPageError) -> WebPage {
         let data: Data
         let response: URLResponse
         do {
-            (data, response) = try await self.web.load(address, limit: Self.maximumSize)
+            (data, response) = try await self.web.load(address, within: websites, limit: Self.maximumSize)
         }
         catch {
             throw WebPageError.unreachable
@@ -23,7 +23,11 @@ internal struct WebPageReader: Sendable {
             throw WebPageError.unreachable
         }
         guard response.statusCode == 200 else {
-            throw (300 ..< 400).contains(response.statusCode) == true ? WebPageError.redirected : WebPageError.status(response.statusCode)
+            guard (300 ..< 400).contains(response.statusCode) == true else {
+                throw WebPageError.status(response.statusCode)
+            }
+            let target = response.value(forHTTPHeaderField: "location").flatMap { URL(string: $0, relativeTo: place.url) }
+            throw WebPageError.redirected(to: target.flatMap { WebAddress(url: $0.absoluteURL) })
         }
         let (title, text) = try Self.text(of: data, response, at: place)
         guard text.isEmpty == false else {

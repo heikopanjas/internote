@@ -2,8 +2,8 @@
 internal enum WebPageError: Error, Equatable, Sendable {
     case unreachable
     case status(Int)
-    /// It leads to an address that isn't opened, such as one in the user's network.
-    case redirected
+    /// It leads on to where it may not be followed. Without an address that is nowhere to go at all, such as the user's network.
+    case redirected(to: WebAddress?)
     case unsupportedType
     case noText
 

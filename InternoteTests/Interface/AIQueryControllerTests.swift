@@ -386,7 +386,7 @@ struct AIQueryControllerTests {
     @Test func aWebsiteCanBeAllowedForGood() async throws {
         let model = self.model
         self.controller.onAlwaysAllow = { model.websites.append($0.name) }
-        self.controller.hasAllowedWebsites = { model.websites.isEmpty == false }
+        self.controller.allowedWebsites = { model.websites.compactMap(WebDomain.init) }
         await self.open()
         defer { self.controller.close() }
         await self.askUntilAsked([.note("A"), .page(try #require(WebAddress("https://www.github.com/a"))), .page(try #require(WebAddress("https://gnu.org/")))])
@@ -410,8 +410,11 @@ struct AIQueryControllerTests {
         #expect(self.model.websites.count == 2)
         self.model.links = []
         self.controller.panel.field.stringValue = ""
-        await self.ask("https://example.com ")
+        // On these websites the model needs no link.
+        await self.ask("Wie viele?")
         #expect(self.view.linksLabel.stringValue == "Internote asks you before a link is read, except on the websites you always allow.")
+        #expect(self.model.queries.last?.canReadLinks == true)
+        #expect(self.model.queries.last?.websites.map(\.name) == ["github.com", "gnu.org"])
     }
 
     @Test func stoppingAnswersAnOpenQuestion() async {
@@ -565,7 +568,7 @@ struct AIQueryControllerTests {
         handlers.onProgress(.discarded)
         handlers.onReading(.note(""))
         controller.onAlwaysAllow(try #require(WebDomain("a.org")))
-        #expect(controller.hasAllowedWebsites() == false)
+        #expect(controller.allowedWebsites().isEmpty == true)
         handlers.onReport(LinkReport(request: .note(""), outcome: .read))
         #expect(await handlers.allows(.note("")) == false)
         try? await controller.answer(AIQuery(message: "", attachments: [], choice: .standard), handlers)

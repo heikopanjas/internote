@@ -66,7 +66,7 @@ internal final class AllowedWebsitesRow: NSObject, NSTableViewDataSource, NSTabl
         self.noteLabel.stringValue =
             isProblem == true
             ? String(localized: "This is no website that can be allowed. Enter a name such as github.com, without a port, or paste an address.")
-            : String(localized: "AI queries read pages on these websites and their subdomains without asking you. You are asked about every other page, and about every note.")
+            : String(localized: "AI queries can open any page on these websites and their subdomains without asking you. You are asked about every other page, and about every note.")
         self.noteLabel.textColor = isProblem == true ? .systemRed : .secondaryLabelColor
     }
 

@@ -4,7 +4,8 @@ internal enum LinkTool {
     internal static let parameter = "link"
     internal static let description = """
         Reads what a link leads to: a web page or another note. Takes a link from the message, from an attached note, or from something this tool \
-        returned, exactly as it is written there. Other addresses are refused. The user may refuse a link.
+        returned, exactly as it is written there. On the websites your instructions name, if any, it takes the address of any page. Other addresses \
+        are refused. The user may refuse a link.
         """
 
     /// What the tool takes, as a JSON schema.
@@ -12,7 +13,7 @@ internal enum LinkTool {
         "type": "object",
         "properties": [
             LinkTool.parameter: [
-                "type": "string", "description": "The link's address exactly as written, such as https://example.com/page, id:3b6f0c2e-9a41, or file:other.org"
+                "type": "string", "description": "The link's address, such as https://example.com/page, id:3b6f0c2e-9a41, or file:other.org"
             ]
         ], "required": [.string(LinkTool.parameter)], "additionalProperties": false
     ]

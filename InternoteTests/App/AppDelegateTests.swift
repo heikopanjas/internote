@@ -278,7 +278,7 @@ struct AppDelegateTests {
         let popup = delegate.mainWindow.aiQuery
         delegate.queryAI(nil)
         await popup.collectTask?.value
-        #expect(popup.hasAllowedWebsites() == false)
+        #expect(popup.allowedWebsites().isEmpty == true)
         for index in 0 ..< 2 {
             popup.panel.field.stringValue = link
             popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
@@ -290,7 +290,7 @@ struct AppDelegateTests {
         }
         #expect(self.test.web.loaded == [link, link])
         #expect(self.test.preferences.allowedDomains.map(\.name) == ["example.com"])
-        #expect(popup.hasAllowedWebsites() == true)
+        #expect(popup.allowedWebsites().map(\.name) == ["example.com"])
         let pane = try #require(delegate.settingsWindow.panes.compactMap { $0 as? AISettingsViewController }.first)
         #expect(pane.websites.tableView.numberOfRows == 1)
         await self.finish(delegate)

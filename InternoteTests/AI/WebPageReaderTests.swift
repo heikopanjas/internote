@@ -33,7 +33,9 @@ struct WebPageReaderTests {
     }
 
     @Test(arguments: [
-        (nil, WebPageError.unreachable), (WebStub.Page(body: Data(), status: 404), .status(404)), (WebStub.Page(body: Data(), status: 302), .redirected),
+        (nil, WebPageError.unreachable), (WebStub.Page(body: Data(), status: 404), .status(404)), (WebStub.Page(body: Data(), status: 302), .redirected(to: nil)),
+        (WebStub.Page(body: Data(), status: 301, location: "/b"), .redirected(to: WebAddress("https://example.com/b"))),
+        (WebStub.Page(body: Data(), status: 302, location: "https://127.0.0.1/"), .redirected(to: nil)),
         (WebStub.Page(body: Data("%PDF".utf8), type: "application/pdf"), .unsupportedType), (WebStub.Page(body: Data("<script>a()</script>".utf8)), .noText),
         (WebStub.Page(body: Data("a".utf8), type: nil), .unsupportedType), (WebStub.Page(body: Data("a".utf8), url: "https://127.0.0.1/"), .unreachable)
     ])
@@ -42,7 +44,7 @@ struct WebPageReaderTests {
     }
 
     @Test func everyReasonIsDifferent() {
-        let reasons = [WebPageError.unreachable, .status(404), .redirected, .unsupportedType, .noText].map(\.reason)
+        let reasons = [WebPageError.unreachable, .status(404), .redirected(to: nil), .unsupportedType, .noText].map(\.reason)
         #expect(Set(reasons).count == 5)
         #expect(reasons[1].contains("404") == true)
     }

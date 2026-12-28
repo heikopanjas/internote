@@ -12,10 +12,13 @@ final class WebStub: WebLoading {
         var status = 200
         /// Where redirects led.
         var url: String?
+        /// Where it leads on to.
+        var location: String?
     }
 
     let pages: [String: Page]
     private let recorded = Mutex<[String]>([])
+    private let recordedWebsites = Mutex<[[WebDomain]?]>([])
 
     init(_ pages: [String: Page] = [:]) {
         self.pages = pages
@@ -25,18 +28,25 @@ final class WebStub: WebLoading {
         self.init(html.mapValues { Page(body: Data($0.utf8)) })
     }
 
+    /// Where each request had to stay.
+    var websites: [[WebDomain]?] {
+        return self.recordedWebsites.withLock { $0 }
+    }
+
     var loaded: [String] {
         return self.recorded.withLock { $0 }
     }
 
-    func load(_ address: WebAddress, limit: Int) async throws -> (data: Data, response: URLResponse) {
+    func load(_ address: WebAddress, within websites: [WebDomain]?, limit: Int) async throws -> (data: Data, response: URLResponse) {
         let name = address.url.absoluteString
         self.recorded.withLock { $0.append(name) }
+        self.recordedWebsites.withLock { $0.append(websites) }
         guard let page = self.pages[name], let url = URL(string: page.url ?? name) else {
             throw URLError(.cannotFindHost)
         }
         let type = page.type.map { type in type + (page.encoding.map { "; charset=\($0)" } ?? "") }
-        guard let response = HTTPURLResponse(url: url, statusCode: page.status, httpVersion: nil, headerFields: type.map { ["content-type": $0] }) else {
+        let headers = ["content-type": type, "location": page.location].compactMapValues(\.self)
+        guard let response = HTTPURLResponse(url: url, statusCode: page.status, httpVersion: nil, headerFields: headers) else {
             throw URLError(.badServerResponse)
         }
         return (page.body.prefix(limit), response)
