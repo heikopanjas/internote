@@ -13,11 +13,11 @@ extension MarkupTextView {
         let isEnd = location > 0 && location == text.length && text.mutableString.character(at: location - 1) != 0x0A
         let place = isEnd == true ? location - 1 : location
         var lines = NSRange()
-        guard place < text.length,
-            text.attribute(NoteStyler.tableAttribute, at: place, longestEffectiveRange: &lines, in: NSRange(location: 0, length: text.length)) != nil
-        else {
+        // Where there is none, its range would be all the text up to the next one, which takes long to find.
+        guard place < text.length, text.attribute(NoteStyler.tableAttribute, at: place, effectiveRange: nil) != nil else {
             return nil
         }
+        text.attribute(NoteStyler.tableAttribute, at: place, longestEffectiveRange: &lines, in: NSRange(location: 0, length: text.length))
         return lines
     }
 

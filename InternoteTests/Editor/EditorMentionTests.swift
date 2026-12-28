@@ -56,6 +56,36 @@ struct EditorMentionTests {
         return self.library.live.session.documents[url]?.text.string ?? ""
     }
 
+    /// Typing reads the header anew only where a change can matter. Random edits show that it misses none.
+    @Test(arguments: 0 ..< 6)
+    func theHeaderFollowsEveryEditThatMatters(seed: Int) async throws {
+        let pieces = [
+            "* Kopf :kauf:\n", "** Noch einer :@Büro:rot:\n", "Ein Satz.\n", "\n", "#+FILETAGS: :grün:@Hof:\n", "#+begin_example\n", "#+end_example\n", "#+TITLE: Neu\n",
+            "#+CATEGORY: Haus\n", ":kauf:", "*", " ", "* ", "#", "#+", "x", "- Punkt\n", ":PROPERTIES:\n", ":END:\n", "| a |\n", ""
+        ]
+        // The same edits in every run.
+        var state = UInt64(seed + 1)
+        let next = { (limit: Int) -> Int in
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return Int((state >> 33) % UInt64(limit))
+        }
+        _ = try await self.open((0 ..< 12).map { _ in pieces[next(pieces.count)] }.joined() + "|")
+        let text = self.editor.textView
+        let title = self.editor.titleView.textView
+        for step in 0 ..< 60 {
+            let length = (text.string as NSString).length
+            let start = next(length + 1)
+            let range = (text.string as NSString).rangeOfComposedCharacterSequences(for: NSRange(location: start, length: min(next(9), length - start)))
+            if text.shouldChangeText(in: range, replacementString: pieces[next(pieces.count)]) == true {
+                text.textStorage?.replaceCharacters(in: range, with: pieces[next(pieces.count)])
+                text.didChangeText()
+            }
+            let shown = (self.editor.mentionBar.mentions.map(\.mention.orgTag), title.string)
+            self.editor.followSource(force: true)
+            #expect(shown == (self.editor.mentionBar.mentions.map(\.mention.orgTag), title.string), "seed \(seed), step \(step): \(text.string.debugDescription)")
+        }
+    }
+
     /// The text with `|` at the caret.
     var state: String {
         let text = self.editor.textView.string as NSString

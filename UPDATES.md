@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.29.2, faster typing in long notes 14:56)
+
+- a keystroke in a note of 100 kb takes 4.2 ms instead of 7.2 in a debug build: with every letter the title, contexts, and tags above the text were read anew from the whole note, though only lines starting with an asterisk, a number sign, or a colon can change them
+- found by the first run on github since 0.26.2, where only the test for this time failed, with 17.5 ms instead of 16 at most; that runner takes more than twice as long as this mac, so the test was at its limit there before too, and the limit stays
+- the caret's table is no longer looked for in notes without tables, which took 0.2 ms
+- random edits check that the title, contexts, and tags still follow every change that matters
+- version bump: 0.29.1 to 0.29.2 (patch - faster)
+
 ### 2026-12-28 (v0.29.1, tables in ai answers 14:30)
 
 - the instructions for ai answers no longer hold models back from tables: 0.29.0 allowed them for comparisons only and called lists better for everything else

@@ -518,7 +518,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         else {
             self.styler.style(storage, in: whole, bodyStart: self.bodyStart, snapshot: snapshot)
         }
-        self.restyled(storage)
+        self.underlineMarkedText(in: storage)
+        self.updateHeader()
     }
 
     /// The source is as wide as the window.
@@ -526,9 +527,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.textView.columnWidth = self.isShowingSource == true ? nil : self.styler.columnWidth
     }
 
-    /// After styling: the header follows, and a composition keeps its underline.
-    private func restyled(_ storage: NSTextStorage) -> Void {
-        self.updateHeader()
+    /// After styling a composition keeps its underline.
+    private func underlineMarkedText(in storage: NSTextStorage) -> Void {
         if self.textView.hasMarkedText() == true, let marked = self.textView.markedTextAttributes {
             storage.addAttributes(marked, range: NSIntersectionRange(self.textView.markedRange(), NSRange(location: 0, length: storage.length)))
         }
@@ -616,14 +616,26 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             }
         }
         if let changed = library.live.session.documents[url], let snapshot = self.snapshot, let tracker = self.tracker {
-            self.update(snapshot, tracker: tracker, through: changes, to: changed, edited: edited, storage: storage)
+            let changesHeader = document.text.text(in: start ..< end).map { Self.changesHeader(string, edited: edited, removed: $0) } != false
+            self.update(snapshot, tracker: tracker, through: changes, to: changed, edited: edited, storage: storage, changesHeader: changesHeader)
+        }
+    }
+
+    /// Whether an edit can change the title, the contexts, or the tags: only headings, keywords, blocks, and drawers do, whose lines start
+    /// with a sign. Reading them all again takes a long note a good part of the time a keystroke has.
+    private static func changesHeader(_ string: NSString, edited: NSRange, removed: String) -> Bool {
+        let lines = string.paragraphRange(for: edited)
+        let before = string.substring(with: NSRange(location: lines.location, length: edited.location - lines.location))
+        let after = string.substring(with: NSRange(location: edited.upperBound, length: lines.upperBound - edited.upperBound))
+        return [string.substring(with: lines), before + removed + after].contains { text in
+            return text.contains(/(?m)^[ \t]*[*#:]/)
         }
     }
 
     /// Updates the presentation through `changes` and restyles the edited lines and the blocks the update replaced.
     private func update(
         _ snapshot: PresentationSnapshot, tracker: PresentationTracker, through changes: [DocumentChange], to document: SourceDocument, edited: NSRange,
-        storage: NSTextStorage
+        storage: NSTextStorage, changesHeader: Bool
     ) -> Void {
         var tracker = tracker
         let updated = self.analyzer.update(snapshot, to: document, through: changes.map(\.replacements))
@@ -663,7 +675,10 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         let candidates = max(blocks.lowerBound - 1, 0) ..< min(blocks.upperBound + 1, updated.blockCount)
         self.styler.style(storage, in: region, bodyStart: self.bodyStart, snapshot: updated, blocks: blocks.isEmpty == true ? nil : candidates)
-        self.restyled(storage)
+        self.underlineMarkedText(in: storage)
+        if changesHeader == true {
+            self.updateHeader()
+        }
     }
 
     /// Return in a list item continues the list with the same marker: numbers count up, and checkboxes start unticked. Return
