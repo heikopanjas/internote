@@ -13,7 +13,8 @@ import Foundation
 /// - [ ] Milch
 /// ```
 ///
-/// The title and the file tags are left out when there are none, as are the body and its blank line.
+/// A draft whose sharing was chosen also gets an `#+INTERNOTE_SHARING:` line below these. The title and the file tags are left out when there are
+/// none, as are the body and its blank line.
 internal enum NoteTemplate {
     private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
@@ -24,6 +25,9 @@ internal enum NoteTemplate {
         }
         if draft.mentions.isEmpty == false {
             lines.append("#+FILETAGS: \(NoteFileTags.value(draft.mentions))")
+        }
+        if let sharing = draft.sharing {
+            lines.append(NoteKeywords.line(NoteSharing.keyword, sharing.rawValue))
         }
         if draft.body.isEmpty == false {
             lines += ["", draft.body]

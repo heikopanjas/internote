@@ -30,9 +30,12 @@ struct LinkReaderTests {
         await self.indexer.flush()
     }
 
-    func reader(_ message: String, attachments: [AIAttachment] = [], web: WebStub = WebStub(), limit: Int = AttachmentCollector.standardLimit) -> LinkReader {
+    func reader(
+        _ message: String, attachments: [AIAttachment] = [], web: WebStub = WebStub(), limit: Int = AttachmentCollector.standardLimit, standard: NoteSharing = .protected
+    ) -> LinkReader {
         let query = AIQuery(message: message, attachments: attachments, choice: .standard)
-        let reader = LinkReader(query: query, notes: AttachmentCollector(library: self.library, store: self.indexer.store, limit: limit), pages: WebPageReader(web: web))
+        let notes = AttachmentCollector(library: self.library, store: self.indexer.store, limit: limit, standardSharing: standard)
+        let reader = LinkReader(query: query, notes: notes, pages: WebPageReader(web: web))
         let log = self.log
         reader.allows = { request in
             log.asked.append(request)
@@ -174,6 +177,41 @@ struct LinkReaderTests {
             #expect(result.text.contains("Geheim") == false)
         }
         #expect(self.log.asked.isEmpty == true)
+    }
+
+    /// Neither the text nor the title gets to the model, and the user isn't asked.
+    @Test(arguments: ["id:secret", "file:secret.org"])
+    func privateNotesAreNeverRead(link: String) async throws {
+        let url = try self.base.notes.write("secret.org", ":PROPERTIES:\n:ID: secret\n:END:\n#+TITLE: Tagebuch\n#+INTERNOTE_SHARING: private\n\nGeheim [[id:3b6f]]\n")
+        await self.library.scan()
+        await self.indexer.flush()
+        let reader = self.reader("[[\(link)]]")
+        for _ in 0 ..< 2 {
+            let result = await self.read(link, with: reader)
+            #expect(result.isError == true)
+            #expect(result.text.contains("Geheim") == false)
+            #expect(result.text.contains("Tagebuch") == false)
+        }
+        #expect(self.log.asked.isEmpty == true)
+        #expect(self.log.reading.isEmpty == true)
+        #expect(self.log.reports == [LinkReport(request: .note("Tagebuch"), outcome: .withheld)])
+        // Its links stay closed too.
+        #expect(await self.read("id:3b6f", with: reader).isError == true)
+        // The same note once it is public.
+        _ = try await self.library.openView(on: url)
+        _ = self.library.setKeyword(NoteSharing.keyword, to: "public", in: url)
+        #expect(await self.read(link, with: self.reader("[[\(link)]]")).text.contains("Geheim") == true)
+        #expect(self.log.asked.isEmpty == true)
+        #expect(self.log.reading == [.note("Tagebuch")])
+    }
+
+    /// The setting that lets notes be sent doesn't let a model go through them on its own.
+    @Test func onlyNotesMarkedPublicAreReadUnasked() async {
+        let reader = self.reader("[[id:3b6f]]", standard: .public)
+        #expect(await self.read("id:3b6f", with: reader).isError == false)
+        #expect(self.log.asked == [.note("Einkauf")])
+        #expect(await self.read("id:3b6f", with: self.reader("[[id:3b6f]]", standard: .private)).isError == true)
+        #expect(self.log.asked.count == 1)
     }
 
     @Test func attachedNotesAreThereAlready() async {

@@ -4,6 +4,90 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.34.0, a test for macos 26 19:59)
+
+- the first run on github of 0.34.0 failed in one new test, which opened a popup over a window that was never shown; macos 26 doesn't attach it then. the app always shows its window first, and so does the test now
+- no version bump: only a test
+
+### 2026-12-28 (v0.34.0, open todos taken out of the sidebar 19:08)
+
+- decision by the maintainer: the entry open todos leaves the sidebar, since it isn't useful enough for its place. checkboxes are ticked in the note, as before
+- everything only this entry needed is gone too: the open items in the index, ticking items of notes that aren't open, flipping todo headings, and following an item through later changes of its file
+- deleting and putting back is now the only change of a note that isn't open, and reads and writes the file in one go
+- the index is built anew once
+- version bump: 0.33.1 to 0.34.0 (minor - a feature removed)
+
+### 2026-12-28 (v0.33.1, no modification date in the note 18:55)
+
+- decision by the maintainer, taking back the one from earlier today: notes no longer get #+INTERNOTE_MODIFICATION_DATE, and the date of the file counts again for the order of the notes
+- the date of the file is right by itself whichever program saves the note, while the line needed a hook in emacs, and every edit changed the header of the note too
+- the creation date stays in the note, since a file can lose its own when a program saves it as a new one
+- the line is taken out of the notes that got one; 0.33.0 was never committed or released
+- version bump: 0.33.0 to 0.33.1 (patch - an unreleased feature removed)
+
+### 2026-12-28 (v0.33.0, the notes folder needs no git 18:49)
+
+- reminder by the maintainer: the notes folder may be under git, but it can just as well be an ordinary folder, so nothing may need git or assume it
+- the app never did; only the reasons given for the modification date sounded like it, in the readme, agents.md, and the entry below. files get new dates from copies, restored backups, and syncing too, so the date in the note helps in every folder
+- no version bump: only documentation and comments
+
+### 2026-12-28 (v0.33.0, modification date in the note 18:44)
+
+- every save with changes writes the time into the note as #+INTERNOTE_MODIFICATION_DATE, also for ticks and deletions of closed notes; opening a note changes nothing
+- decision by the maintainer: this date counts for the order of the notes and for what a model is told, and the file's date only without it, since the notes are in git, where a clone or checkout gives every file a new date
+- emacs doesn't change the line by itself; the readme has a few lines of setup for it, tested with org 9.8.7
+- the open note follows the date without a step to undo. following it first took 0.1 s in a note of 100 kb, once a minute while typing, since any change of the header has the whole note analyzed again; now it takes 0.3 ms
+- the index is built anew once
+- thirtieth step of the features implementation plan
+- version bump: 0.32.0 to 0.33.0 (minor - new feature)
+
+### 2026-12-28 (v0.32.0, sharing as a keyword 18:44)
+
+- decision by the maintainer: the property drawer holds only what emacs and org understand, and everything only internote understands is a line that starts with #+INTERNOTE_. the creation date is the one exception, since emacs users agree on that property though org doesn't know it
+- so the access became #+INTERNOTE_SHARING, a name that isn't about ai only: it is meant for everything that sends notes out of the app, which today is only ai queries. the values public, protected, and private stay
+- file > sharing instead of file > access; the setting for unmarked notes starts at protected again
+- the app doesn't read the old property. it was never pushed or released, and the five notes that had it are converted once
+- lines of this kind are taken out of ai answers before they become a note, or a model could mark one as public; not a risk that was there in practice, but the drawer had it too
+- lost with this: emacs can't search for the value as a property, and headings don't inherit it
+- twenty-ninth step of the features implementation plan, in its new part j
+- version bump: 0.31.1 to 0.32.0 (minor - changed feature)
+
+### 2026-12-28 (v0.31.1, locks instead of colors for the access 17:43)
+
+- decision by the maintainer: no color code for a note's access, but symbols: a closed lock for private, an open one for public, and an open one with a warning for protected; also in the menus
+- the symbol is dimmer when the setting for unmarked notes decides, which the outline showed before
+- the line about private notes in the ai popup isn't red anymore, but has the color of the one about notes that were left out
+- version bump: 0.31.0 to 0.31.1 (patch - another look)
+
+### 2026-12-28 (v0.31.0, badge and menu for the access 16:59)
+
+- a small colored rectangle at the upper right of the title says whether a note may go to an ai model: green for public, orange for protected, red for private; a click changes it, and so does file > access
+- it is filled when the note says so itself and only outlined when the setting for unmarked notes decides, so both can be told apart; without color there is a symbol
+- the new note panel has it too, and a choice there goes into the new file
+- not possible behind an open popup, which would still list the note as it was
+- twenty-eighth step of the features implementation plan
+- version bump: 0.30.0 to 0.31.0 (minor - new feature)
+
+### 2026-12-28 (v0.30.0, ai queries respect a note's access 16:59)
+
+- private notes never go to a model, whichever way they are attached: as the open note, a selection from it, through a context or tag, or through a link; the popup names them
+- protected notes are sent only after a question, once for each message; they can be left out there, and escape sends nothing
+- decision by the maintainer: notes without a mark count as protected, which settings > ai can change for all of them, and a note that is marked public is read through a link without a question; one that is public only through the setting is still asked about
+- notes are looked at again when they change while the popup is open; not in the plan, but emacs could make one private after it was gathered
+- came before the badge, so that a red badge never promises what the app doesn't do
+- twenty-seventh step of the features implementation plan
+- version bump: 0.29.3 to 0.30.0 (minor - new feature)
+
+### 2026-12-28 (v0.29.3, properties of notes 16:59)
+
+- the app can read and change properties in a note's drawer, with access as the first one: public, protected, or private; nothing to see yet
+- decision by the maintainer: the property is named access, without ai in its name, and has words instead of colors as values. org has no property for this; checked with org 9.8.7, which reads and writes it and passes it on to headings
+- a value the app doesn't know counts as private, and of several the strictest, since whoever wrote it wanted to protect the note
+- no file is changed for this: notes without the property get no line
+- it counts for internote only; other programs that can read the folder still read every note
+- new part i of the features implementation plan, whose twenty-sixth step this is
+- version bump: 0.29.2 to 0.29.3 (patch - nothing to use yet)
+
 ### 2026-12-28 (v0.29.2, faster typing in long notes 14:56)
 
 - a keystroke in a note of 100 kb takes 4.2 ms instead of 7.2 in a debug build: with every letter the title, contexts, and tags above the text were read anew from the whole note, though only lines starting with an asterisk, a number sign, or a colon can change them

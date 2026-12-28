@@ -36,8 +36,6 @@ internal final class NotesLibrary {
     }
     /// The notes that were edited again while they were saved, so the index doesn't have the saved text yet.
     private var unannounced: Set<URL> = []
-    /// The app's latest changes of each file; see ``remember(_:of:)``.
-    private var steps: [URL: [NoteVersionStep]] = [:]
     /// What the last scan couldn't read.
     private var lastScan = NoteFolderScan()
     /// The notes whose file is being read or written, each with who waits for its turn, in order.
@@ -301,87 +299,24 @@ internal final class NotesLibrary {
 
     // MARK: - Ticking
 
-    /// The most steps kept of one note: enough for the ticks and saves the sidebar's rows lag behind.
-    private static let maximumSteps = 16
-
-    /// Remembers how a save or a tick changed the file, so rows that show the version before still find their item.
-    private func remember(_ step: NoteVersionStep, of url: URL) -> Void {
-        self.steps[url] = (self.steps[url, default: []] + [step]).suffix(Self.maximumSteps)
-    }
-
-    /// Where the item at `offset` of the file's `version` is in the note's text now: after the app's own changes of the file, then after the
-    /// unsaved edits.
-    /// - Throws: `LibraryError.noteChanged` when another app changed the file since, or the item was edited.
-    private func offset(of offset: Int, in version: DiskVersion, of url: URL) throws -> Int {
-        let current = self.live.diskVersion(of: url)
-        var edits: [[TextReplacement]] = []
-        if version != current {
-            var reached = version
-            for step in self.steps[url, default: []] where step.from == reached {
-                edits += step.edits
-                reached = step.to
-            }
-            guard reached == current else {
-                throw LibraryError.noteChanged(url)
-            }
-        }
-        edits += self.live.recoveryJournal(for: url)?.entries.map(\.replacements) ?? []
-        var result = offset
-        for replacements in edits {
-            guard let mapped = replacements.mapped(result) else {
-                throw LibraryError.noteChanged(url)
-            }
-            result = mapped
-        }
-        return result
-    }
-
-    /// Ticks the checklist item or `TODO` heading at `offset` of the note, with its parents and cookies in org files, and
-    /// saves at once. `version` is the version of the file the offset belongs to, as a row of the index has it; nil for an offset in
-    /// the text as it is now. An open note gets the change as one undoable edit; a closed one is written only while it is still at
-    /// the version the index read, so the edit never lands on changed text.
-    /// - Throws: `LibraryError.unknownNote` for a note the library doesn't have, `WorkspaceError.noCheckbox` when nothing at
-    ///   `offset` can be ticked, `LibraryError.noteChanged` when the item can't be found anymore or the file changed since it was
-    ///   indexed, and the errors of applying or writing the change.
-    internal func toggleTodo(in url: URL, at offset: Int, of version: DiskVersion? = nil) async throws -> Void {
+    /// Ticks the checkbox at `offset` of an open note, with its parents and counters, as one undoable edit, and saves at once.
+    /// - Throws: `LibraryError.unknownNote` for a note that isn't open, `WorkspaceError.noCheckbox` when there is none at `offset`, and the
+    ///   errors of applying and writing the change.
+    internal func toggleCheckbox(in url: URL, at offset: Int) async throws -> Void {
         let url = url.standardizedFileURL
-        if self.live.session.documents[url] != nil {
-            _ = try self.tick(url, at: offset, of: version)
-            try await self.save(url).check(url)
-            return
-        }
-        try await self.inTurn(for: url) {
-            for edit in try self.tick(url, at: offset, of: version) {
-                try await self.write(edit)
-            }
-            try await self.saveInTurn(url).check(url)
-        }
-    }
-
-    /// Ticks an open note, or returns the edits for the file of a closed one.
-    private func tick(_ url: URL, at offset: Int, of version: DiskVersion?) throws -> [ClosedFileEdit] {
-        let offset = try version.map { try self.offset(of: offset, in: $0, of: url) } ?? offset
         if self.live.pendingIndexUpdates.contains(url) == true {
             self.live.updateIndex()
         }
-        guard let key = self.live.fileKey(for: url), let document = self.live.workspace.files[key]?.document else {
+        guard let key = self.live.fileKey(for: url), self.live.session.documents[url] != nil else {
             throw LibraryError.unknownNote(url)
         }
-        let edit = try Self.todoEdit(in: self.live.workspace, document: document, file: key, at: offset)
-        if self.live.session.documents[url] != nil {
-            _ = try self.live.apply(try self.live.changeSet(for: [edit]).transactions)
-            _ = self.insertID(into: url)
-            return []
-        }
-        return try self.live.changeSet(for: self.idInsertion(for: key) + [edit]).closedFileEdits
+        let edit = try self.live.workspace.toggleCheckbox(in: key, at: offset)
+        _ = try self.live.apply(try self.live.changeSet(for: [edit]).transactions)
+        _ = self.insertID(into: url)
+        try await self.save(url).check(url)
     }
 
-    /// The edit that gives a note without an ID its `:ID:`, for its first change; none for a note with one.
-    private func idInsertion(for key: FileKey) -> [FileEdit] {
-        return self.live.workspace.files[key]?.idInsertion.map { [FileEdit(file: key, edit: $0)] } ?? []
-    }
-
-    // MARK: - Title, contexts, and tags
+    // MARK: - Title, contexts, tags, and Internote's own keywords
 
     /// Gives an open note this title. Returns the changes of the source; none when it has the title.
     internal func setTitle(_ title: String, in url: URL) -> [DocumentChange] {
@@ -391,6 +326,11 @@ internal final class NotesLibrary {
     /// Adds a context or a tag to an open note's file tags, or takes it out. Returns the changes of the source.
     internal func setMention(_ mention: Mention, isOn: Bool, in url: URL) -> [DocumentChange] {
         return self.editHeader(of: url) { isOn == true ? NoteFileTags.adding(mention, to: $0) : NoteFileTags.removing(mention, from: $0) }
+    }
+
+    /// Gives one of Internote's own keywords of an open note this value, or takes it out for nil. Returns the changes of the source.
+    internal func setKeyword(_ name: String, to value: String?, in url: URL) -> [DocumentChange] {
+        return self.editHeader(of: url) { NoteKeywords.setting(name, to: value, in: $0) }
     }
 
     private func editHeader(of url: URL, _ edits: (String) -> [TextReplacement]) -> [DocumentChange] {
@@ -437,8 +377,9 @@ internal final class NotesLibrary {
                 self.report(content)
                 let replacements = edits(content.text)
                 if replacements.isEmpty == false {
-                    let id = self.idInsertion(for: key).map { TextReplacement($0.edit) }
-                    try await self.write(ClosedFileEdit(file: url, expectedVersion: content.version, replacements: id + replacements))
+                    // The first change brings the note's ID.
+                    let id = self.live.workspace.files[key]?.idInsertion.map { [TextReplacement($0)] } ?? []
+                    try await self.write(id + replacements, over: content)
                 }
             }
         }
@@ -478,51 +419,14 @@ internal final class NotesLibrary {
         }
     }
 
-    /// The edit that ticks the checklist item at `offset`, or else flips the `TODO` or `DONE` keyword of the heading whose
-    /// keyword starts there.
-    private static func todoEdit(in workspace: Workspace, document: Document, file: FileKey, at offset: Int) throws -> FileEdit {
-        do {
-            return try workspace.toggleCheckbox(in: file, at: offset)
-        }
-        catch {
-            // The keyword follows the stars and one space, on the heading's own line.
-            for case .heading(let heading) in document.blocks {
-                if let start = heading.span?.start, start.utf8Offset + heading.level + 1 == offset, let keyword = heading.todoKeyword,
-                    let flipped = ["TODO": "DONE", "DONE": "TODO"][keyword]
-                {
-                    let from = SourceLocation(utf8Offset: offset, line: start.line, column: start.column + heading.level + 1)
-                    let to = SourceLocation(utf8Offset: offset + keyword.utf8.count, line: start.line, column: from.column + keyword.count)
-                    return FileEdit(file: file, edit: SourceEdit(range: SourceSpan(start: from, end: to), replacement: flipped))
-                }
-            }
-            throw error
-        }
-    }
-
-    /// Applies an edit to a closed note on disk, only while the file is at the version the edit was computed from; a stale
-    /// edit brings the index up to date instead, so the next try works.
-    private func write(_ edit: ClosedFileEdit) async throws -> Void {
-        let result: NoteWriteResult
-        var text = ""
-        switch await NoteFiles.load(edit.file) {
-            case .content(let content):
-                if content.version == edit.expectedVersion, let edited = edit.applied(to: content.text) {
-                    text = edited
-                    result = await NoteFiles.write(edited, to: edit.file, expecting: content.version)
-                }
-                else {
-                    result = .changed(content)
-                }
-            case .missing:
-                result = .removed
-            case .unreadable(let reason):
-                result = .failed(reason)
-        }
+    /// Changes a closed note's file, only while it is still at the version that was just read.
+    private func write(_ replacements: [TextReplacement], over content: NoteFileContent) async throws -> Void {
+        let text = try TextSnapshot(content.text).replacing(replacements).string
+        let result = await NoteFiles.write(text, to: content.url, expecting: content.version)
         guard case .saved(let version) = result else {
-            throw self.refused(result, for: edit.file)
+            throw self.refused(result, for: content.url)
         }
-        self.remember(NoteVersionStep(from: edit.expectedVersion, to: version, edits: [edit.replacements]), of: edit.file)
-        self.report(NoteFileContent(url: edit.file, text: text, version: version))
+        self.report(NoteFileContent(url: content.url, text: text, version: version))
     }
 
     /// Reports what a refused write found on disk, and returns why it was refused.
@@ -748,10 +652,6 @@ internal final class NotesLibrary {
             _ = self.refused(result, for: request.document)
             // Not twice: without an expected version, a missing file is no reason to refuse.
             return result == .removed ? await self.write(url) : result
-        }
-        if let journal = self.live.recoveryJournal(for: url) {
-            let edits = journal.entries.filter { $0.revision <= request.revision }.map(\.replacements)
-            self.remember(NoteVersionStep(from: request.expectedVersion, to: version, edits: edits), of: url)
         }
         self.live.didSave(request, version: version)
         // The saved text becomes what the workspace and the note index describe.

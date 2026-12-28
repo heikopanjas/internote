@@ -37,6 +37,7 @@ internal final class Preferences {
         case aiModel
         case aiEffort
         case aiAllowedWebsites
+        case standardSharing
     }
 
     private let store: any KeyValueStoring
@@ -164,6 +165,16 @@ internal final class Preferences {
         }
         set {
             self.store.set(Set(newValue).sorted().map(\.name), forKey: Key.aiAllowedWebsites.rawValue)
+        }
+    }
+
+    /// The sharing of notes without one of their own; the user is asked about them unless chosen otherwise.
+    internal var standardSharing: NoteSharing {
+        get {
+            return self.value(for: .standardSharing, fallback: .protected)
+        }
+        set {
+            self.store.set(newValue.rawValue, forKey: Key.standardSharing.rawValue)
         }
     }
 

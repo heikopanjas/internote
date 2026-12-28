@@ -63,6 +63,13 @@ struct MainMenuTests {
         #expect(item.action == (title == "Show Sidebar" ? #selector(MainWindowController.showOrHideSidebar(_:)) : #selector(MarkupTextView.toggleFormat(_:))))
     }
 
+    @Test func sharingIsInTheFileMenu() throws {
+        let items = try #require(self.item("Sharing")?.submenu?.items)
+        #expect(items.map(\.title) == ["Public", "Protected", "Private", "", "Use Default"])
+        #expect(items.map(\.sharing) == [.public, .protected, .private, nil, nil])
+        #expect(items.filter { $0.isSeparatorItem == false }.allSatisfy { $0.target == nil && $0.action == #selector(MainWindowController.setSharing(_:)) } == true)
+    }
+
     @Test func appActionsTargetTheDelegate() throws {
         for title in ["About Internote", "Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Structured Query…", "AI Query…", "Notes"] {
             let item = try #require(self.item(title))

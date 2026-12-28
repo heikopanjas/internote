@@ -13,11 +13,12 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 - **No markup in the way.** Headings, *emphasis*, and links look like what they are, without org's stars, slashes, and brackets. Show the source to see them.
 - **Tables.** Org tables show with aligned columns and wrapped text. Change them in the source view.
 - **Folding.** Fold headings to see the outline of a long note. The file stays as it is.
-- **Checklists.** Org checkboxes can be ticked in the note or straight from the sidebar, which lists the open items of all notes.
+- **Checklists.** Org checkboxes can be ticked in the note, and counters such as `[1/3]` follow.
 - **Full-text search.** Results appear while you type.
 - **Structured queries.** Combine contexts, tags, words, and phrases, such as `@Home and (#shopping or milk) not "oat milk"`.
 - **Tabs.** Each note keeps its own caret, scroll position, and undo history.
-- **AI queries, if you want them.** Ask Claude or OpenAI about a selection, a note, or all notes with a context or tag, with your own API key. The answer can become a note. It can also read linked notes and web pages, and asks you before each one, except on websites you always allow. Nothing leaves your Mac until you ask, and the popup shows first what goes along.
+- **AI queries, if you want them.** Ask Claude or OpenAI about a selection, a note, or all notes with a context or tag, with your own API key. The answer can become a note. It can also read linked notes and web pages, and asks you before each one, except for public notes and websites you always allow. Nothing leaves your Mac until you ask, and the popup shows first what goes along.
+- **You decide which notes may be shared.** Mark a note as public, protected, or private with the lock beside its title. For now this counts for AI queries, the only thing that sends notes anywhere. Protected notes are sent only after you agree, private ones never. Notes without a mark count as protected, which you can change in Settings > AI.
 - **Typography.** Text keeps a comfortable line length in the middle of the window. Choose the font, size, and spacing for your notes, from a list or with values of your own, the look of bullets and checkboxes, and a separate monospaced font for the source view.
 - **Safe with other editors.** If another app changes a note while you edit it, Internote asks which version to keep. Text you hadn't saved comes back after a crash.
 
@@ -43,7 +44,7 @@ The prereleases on the [releases page](https://github.com/heikopanjas/internote/
 | ⌘F | Search |
 | ⇧⌘F | Open or close the popup for structured queries |
 | ⇧⌘I | Open or close the popup for AI queries |
-| ⌘↩, ⌘D | In the popup for AI queries: allow or refuse a link the model wants to read |
+| ⌘↩, ⌘D | In the popup for AI queries: allow or refuse a link the model wants to read, or send protected notes or leave them out |
 | ⇧⌘↩ | There, always allow the website of the link |
 | ⌘T, ⌘W | New tab, close tab |
 | ⇧⌘B | Show or hide the sidebar |
@@ -63,12 +64,15 @@ The prereleases on the [releases page](https://github.com/heikopanjas/internote/
 :END:
 #+TITLE: Weekend shopping
 #+FILETAGS: :@Home:shopping:
+#+INTERNOTE_SHARING: private
 
 - [ ] Milk
 - [X] Bread
 ```
 
 This file would be named `20261220T152700-weekend-shopping.org`. Changing the title later doesn't rename it, so links to it keep working.
+
+The property drawer holds only what Emacs users know. Lines that start with `#+INTERNOTE_` are Internote's own, and Org ignores them. `#+INTERNOTE_SHARING` is there once you mark a note as `public`, `protected`, or `private`. It counts for everything that sends notes out of Internote, which today is only AI queries. Other programs that can read the folder can still read the note.
 
 Opening and closing a note without a change leaves its file as it is, byte for byte. The first edit of a note without an `:ID:` adds one.
 

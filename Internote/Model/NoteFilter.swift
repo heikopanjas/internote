@@ -10,6 +10,4 @@ internal enum NoteFilter: Equatable, Hashable, Sendable {
     /// when another spelling is shown.
     case context(String)
     case tag(String)
-    /// Notes with open checklist items or TODO headings.
-    case openTodos
 }

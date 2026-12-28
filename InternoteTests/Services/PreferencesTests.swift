@@ -10,6 +10,7 @@ struct PreferencesTests {
         #expect(preferences.notesFolderBookmark == nil)
         #expect(preferences.typographySettings == .standard)
         #expect(preferences.captureHints == .bottom)
+        #expect(preferences.standardSharing == .protected)
     }
 
     @Test func unknownTypographyValuesResetOnlyTheirChoice() {
@@ -47,6 +48,8 @@ struct PreferencesTests {
         #expect(preferences.allowedDomains.map(\.name) == ["a.org"])
         preferences.captureHints = .top
         #expect(preferences.captureHints == .top)
+        preferences.standardSharing = .private
+        #expect(preferences.standardSharing == .private)
         preferences.openNotes = ["a.org", "sub/b.org"]
         preferences.activeNote = "a.org"
         preferences.mainWindowFrame = "100 100 800 600 0 0 1440 900 "

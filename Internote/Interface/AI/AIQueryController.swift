@@ -8,6 +8,8 @@ import AppKit
 internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextViewDelegate, WindowPopup {
     private enum State: Equatable {
         case idle
+        /// Protected notes are among these, and the user is asked before they are sent.
+        case confirming([AIAttachment])
         case waiting
         /// The model wants to read this, and the user is asked.
         case asking(LinkRequest)
@@ -15,10 +17,10 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         case complete
         case failed(String)
 
-        /// Whether the answer isn't there yet.
+        /// Whether there was a question whose answer isn't there yet.
         var isRunning: Bool {
             switch self {
-                case .waiting, .asking, .reading:
+                case .confirming, .waiting, .asking, .reading:
                     return true
                 case .idle, .complete, .failed:
                     return false
@@ -70,8 +72,11 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     /// Whether there are links in what goes along; the message can add some.
     private var attachmentsHaveLinks = false
     private var updateTask: Task<Void, Never>?
+    internal private(set) var refreshTask: Task<Void, Never>?
     private var collectCount = 0
     private var state = State.idle
+    /// What the popup showed before it asked about protected notes.
+    private var earlierState = State.idle
     private var shownChoice = ModelChoice.standard
     private var styler = NoteStyler(settings: .standard)
 
@@ -183,15 +188,35 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     /// Finds the notes for what is attached now. Until they are known and shown, nothing can be sent.
     private func sourcesChanged() -> Void {
+        // The question about protected notes was about others.
+        self.cancelSending()
         self.view.chipBar.show(chips: self.sources.map(self.chip(for:)))
         self.attachments = nil
         self.showSummary()
+        self.gather()
+    }
+
+    /// Finds the notes again after some changed on disk or were saved, since one of them may be private now. Several changes in a row count
+    /// as one.
+    internal func notesChanged() -> Void {
+        guard self.isShown == true, self.refreshTask == nil else {
+            return
+        }
+        self.refreshTask = Task {
+            try? await Task.sleep(for: self.updateDelay)
+            self.refreshTask = nil
+            self.gather()
+        }
+    }
+
+    private func gather() -> Void {
         self.collectCount += 1
         let number = self.collectCount
         let sources = self.sources
         self.collectTask = Task {
             let attachments = await self.collect(sources)
-            if number == self.collectCount {
+            if number == self.collectCount, attachments != self.attachments {
+                self.cancelSending()
                 self.attachments = attachments
                 self.attachmentsHaveLinks = LinkScope(message: "", attachments: attachments.notes).isEmpty == false
                 self.showSummary()
@@ -216,8 +241,12 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         self.view.summaryLabel.stringValue = self.attachments.map { Self.summary(of: $0, for: name) } ?? String(localized: "Gathering the notes…")
         let leftOut = self.attachments?.leftOut ?? []
         self.view.leftOutLabel.isHidden = leftOut.isEmpty
-        self.view.leftOutLabel.stringValue = Self.text(for: leftOut)
+        self.view.leftOutLabel.stringValue = String(localized: "Left out: \(Self.list(leftOut)).")
         self.view.leftOutLabel.toolTip = leftOut.joined(separator: "\n")
+        let withheld = self.attachments?.withheld ?? []
+        self.view.withheldLabel.isHidden = withheld.isEmpty
+        self.view.withheldLabel.stringValue = String(localized: "Private, not sent: \(Self.list(withheld)).")
+        self.view.withheldLabel.toolTip = withheld.joined(separator: "\n")
         self.updateHeight()
     }
 
@@ -232,10 +261,11 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         }
     }
 
-    private static func text(for leftOut: [String]) -> String {
-        let named = leftOut.prefix(3).map { "“\($0)”" }.joined(separator: ", ")
-        let others = leftOut.count - 3
-        return others > 0 ? String(localized: "Left out: \(named), and \(others) more.") : String(localized: "Left out: \(named).")
+    /// The first titles, and how many more there are.
+    private static func list(_ titles: [String]) -> String {
+        let named = titles.prefix(3).map { "“\($0)”" }.joined(separator: ", ")
+        let others = titles.count - 3
+        return others > 0 ? String(localized: "\(named), and \(others) more") : named
     }
 
     // MARK: - Message
@@ -271,12 +301,35 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         return true
     }
 
+    private var message: String {
+        return self.panel.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Sends the message, after a question when there are protected notes.
     private func send() -> Void {
-        let message = self.panel.field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard message.isEmpty == false, self.state.isRunning == false, let attachments = self.attachments else {
+        guard self.message.isEmpty == false, self.state.isRunning == false, let attachments = self.attachments else {
             return
         }
-        let query = AIQuery(message: message, attachments: attachments.notes, choice: self.shownChoice, canReadLinks: self.canReadLinks, websites: self.allowedWebsites())
+        guard attachments.notes.allSatisfy({ $0.sharing == .public }) == true else {
+            self.earlierState = self.state
+            self.show(.confirming(attachments.notes))
+            self.announce(self.view.questionLabel.stringValue)
+            return
+        }
+        self.send(with: attachments.notes)
+    }
+
+    /// Goes back from the question about protected notes. Nothing was sent.
+    private func cancelSending() -> Void {
+        if case .confirming = self.state {
+            self.show(self.earlierState)
+        }
+    }
+
+    private func send(with notes: [AIAttachment]) -> Void {
+        let query = AIQuery(
+            message: self.message, attachments: notes, choice: self.shownChoice, canReadLinks: self.canReadLinks(in: LinkScope(message: self.message, attachments: notes)),
+            websites: self.allowedWebsites())
         self.text = ""
         self.reports = []
         self.state = .waiting
@@ -297,9 +350,8 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     // MARK: - Links
 
     /// Whether there is any link the model may ask for, or a website where it needs none.
-    private var canReadLinks: Bool {
-        return self.attachmentsHaveLinks == true || self.allowedWebsites().isEmpty == false
-            || LinkScope(message: self.panel.field.stringValue, attachments: []).isEmpty == false
+    private func canReadLinks(in scope: LinkScope) -> Bool {
+        return scope.isEmpty == false || self.allowedWebsites().isEmpty == false
     }
 
     private var handlers: AIAnswerHandlers {
@@ -327,11 +379,22 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     }
 
     @objc internal func allow(_ sender: Any?) -> Void {
-        self.decide(true)
+        self.answerQuestion(true)
     }
 
     @objc internal func refuse(_ sender: Any?) -> Void {
-        self.decide(false)
+        self.answerQuestion(false)
+    }
+
+    private func answerQuestion(_ isAllowed: Bool) -> Void {
+        guard case .confirming(let notes) = self.state else {
+            self.decide(isAllowed)
+            return
+        }
+        self.cancelSending()
+        if self.message.isEmpty == false {
+            self.send(with: isAllowed == true ? notes : notes.filter { $0.sharing == .public })
+        }
     }
 
     /// Allows this page and from now on every one on its website.
@@ -343,7 +406,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     }
 
     private func allowOrInsert() -> Void {
-        if self.decision != nil {
+        if self.state.isRunning == true {
             self.allow(nil)
         }
         else {
@@ -359,7 +422,9 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     /// Before a question, that links will be asked about; from the first one on, what became of them.
     private func showLinks() -> Void {
-        let text = self.reports.isEmpty == false ? Self.text(for: self.reports) : self.canReadLinks == true ? self.linkHint : ""
+        // The attachments were searched once; they are too long to do it with every letter.
+        let hasLinks = self.attachmentsHaveLinks == true || self.canReadLinks(in: LinkScope(message: self.panel.field.stringValue, attachments: []))
+        let text = self.reports.isEmpty == false ? Self.text(for: self.reports) : hasLinks == true ? self.linkHint : ""
         if text != self.view.linksLabel.stringValue {
             self.view.linksLabel.stringValue = text
             self.view.linksLabel.toolTip = text
@@ -370,7 +435,8 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     private var linkHint: String {
         return self.allowedWebsites().isEmpty == false
-            ? String(localized: "Internote asks you before a link is read, except on the websites you always allow.") : String(localized: "Internote asks you before a link is read.")
+            ? String(localized: "Internote asks you before a link is read, except for public notes and the websites you always allow.")
+            : String(localized: "Internote asks you before a link is read, except for public notes.")
     }
 
     private static func text(for reports: [LinkReport]) -> String {
@@ -383,9 +449,10 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         let read = names([.read, .shortened])
         let refused = names([.refused])
         let failed = names([.failed])
+        let withheld = names([.withheld])
         return [
             read.isEmpty == true ? "" : String(localized: "Read: \(read)."), refused.isEmpty == true ? "" : String(localized: "Not allowed: \(refused)."),
-            failed.isEmpty == true ? "" : String(localized: "Couldn't be read: \(failed).")
+            withheld.isEmpty == true ? "" : String(localized: "Private, not read: \(withheld)."), failed.isEmpty == true ? "" : String(localized: "Couldn't be read: \(failed).")
         ].filter { $0.isEmpty == false }.joined(separator: " ")
     }
 
@@ -407,6 +474,14 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
             case .page(let address):
                 return String(localized: "Let \(name) read this web page?\n\(address.url.absoluteString)")
         }
+    }
+
+    /// The question whether protected notes may be sent, with the first of their titles.
+    private func sendingQuestion(about titles: [String]) -> String {
+        let name = self.shownChoice.provider.displayName
+        return titles.count == 1
+            ? String(localized: "Send the protected note \(Self.list(titles)) to \(name)?")
+            : String(localized: "Send \(titles.count) protected notes to \(name)?\n\(Self.list(titles))")
     }
 
     // MARK: - Answer
@@ -465,12 +540,21 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         }
         self.view.insertButton.isEnabled = self.canInsert()
         self.view.question = nil
+        self.view.questionLabel.toolTip = nil
         self.view.website = nil
+        self.view.isAskingToSend = false
         var isBusy = isRunning
         self.view.stateLabel.textColor = .secondaryLabelColor
         switch self.state {
             case .idle:
                 self.view.stateLabel.stringValue = ""
+            case .confirming(let notes):
+                let titles = notes.filter { $0.sharing != .public }.map(\.title)
+                self.view.question = self.sendingQuestion(about: titles)
+                self.view.questionLabel.toolTip = titles.joined(separator: "\n")
+                self.view.isAskingToSend = true
+                self.view.stateLabel.stringValue = String(localized: "Nothing is sent yet.")
+                isBusy = false
             case .waiting:
                 self.view.stateLabel.stringValue = self.text.isEmpty == true ? String(localized: "Thinking…") : String(localized: "Writing…")
             case .asking(let request):
@@ -515,6 +599,10 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     /// What arrived until now stays.
     @objc internal func stop(_ sender: Any?) -> Void {
+        if case .confirming = self.state {
+            self.cancelSending()
+            return
+        }
         self.answerTask?.cancel()
         self.decide(false)
     }

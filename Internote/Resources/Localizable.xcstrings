@@ -13,6 +13,9 @@
     "%@ API Key" : {
 
     },
+    "%@ by default" : {
+
+    },
     "%@ couldn't handle the request." : {
 
     },
@@ -53,6 +56,16 @@
     "%@ wanted to read more links than one question may have. Ask about fewer of them." : {
 
     },
+    "%@, and %lld more" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%1$@, and %2$lld more"
+          }
+        }
+      }
+    },
     "%lld characters" : {
 
     },
@@ -80,7 +93,7 @@
     "AI Query…" : {
 
     },
-    "AI queries can open any page on these websites and their subdomains without asking you. You are asked about every other page, and about every note." : {
+    "AI queries can open any page on these websites and their subdomains without asking you. You are asked about every other page." : {
 
     },
     "About" : {
@@ -144,6 +157,9 @@
 
     },
     "Cancel" : {
+
+    },
+    "Cancel  esc" : {
 
     },
     "Capture Shortcut:" : {
@@ -321,10 +337,10 @@
     "Internote" : {
 
     },
-    "Internote asks you before a link is read, except on the websites you always allow." : {
+    "Internote asks you before a link is read, except for public notes and the websites you always allow." : {
 
     },
-    "Internote asks you before a link is read." : {
+    "Internote asks you before a link is read, except for public notes." : {
 
     },
     "Internote cannot find your notes folder anymore. Choose it again to continue." : {
@@ -393,16 +409,6 @@
     },
     "Left" : {
 
-    },
-    "Left out: %@, and %lld more." : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Left out: %1$@, and %2$lld more."
-          }
-        }
-      }
     },
     "Left out: %@." : {
 
@@ -535,6 +541,9 @@
     "Notes Folder:" : {
 
     },
+    "Nothing is sent yet." : {
+
+    },
     "OK" : {
 
     },
@@ -542,9 +551,6 @@
 
     },
     "Open Notes" : {
-
-    },
-    "Open TODOs" : {
 
     },
     "Open in New Tab" : {
@@ -568,7 +574,22 @@
     "Preview" : {
 
     },
+    "Private" : {
+
+    },
+    "Private, not read: %@." : {
+
+    },
+    "Private, not sent: %@." : {
+
+    },
+    "Protected" : {
+
+    },
     "Provider:" : {
+
+    },
+    "Public" : {
 
     },
     "Put Back" : {
@@ -631,10 +652,42 @@
     "Selection in “%@”" : {
 
     },
+    "Send  ⌘↩" : {
+
+    },
+    "Send %lld protected notes to %@?\n%@" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send %1$lld protected notes to %2$@?\n%3$@"
+          }
+        }
+      }
+    },
+    "Send Without  ⌘D" : {
+
+    },
+    "Send the protected note %@ to %@?" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Send the protected note %1$@ to %2$@?"
+          }
+        }
+      }
+    },
     "Set in the note’s source" : {
 
     },
     "Settings…" : {
+
+    },
+    "Sharing" : {
+
+    },
+    "Sharing: %@" : {
 
     },
     "Shortcuts in New Note:" : {
@@ -742,6 +795,9 @@
     "The first %lld notes" : {
 
     },
+    "The lock beside a note’s title says whether the note may be shared: a public one may, a protected one only after you agree, a private one never. This is the choice for notes that don’t say." : {
+
+    },
     "The notes folder can no longer be found." : {
 
     },
@@ -802,7 +858,13 @@
     "Undo" : {
 
     },
+    "Unmarked Notes:" : {
+
+    },
     "Updates:" : {
+
+    },
+    "Use Default" : {
 
     },
     "Use the File" : {

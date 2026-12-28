@@ -254,13 +254,13 @@ struct NoteEditorControllerTests {
         #expect(try self.top(in: window).line == before.line)
     }
 
-    /// The counter above the caret and the checkbox below it change at once, as with a tick in the sidebar.
+    /// The counter above the caret and the checkbox below it change at once, as with every tick.
     @Test func aTickElsewhereKeepsTheSelection() async throws {
         let url = try await self.open(Self.header + "* Liste [/]\n- [ ] Milch\n- [ ] Brot\n- [ ] Eier\n")
         let view = self.editor.textView
         view.setSelectedRange((self.shown as NSString).range(of: "Brot"))
         let offset = try #require(self.session(url).range(of: "[ ] Eier")).lowerBound
-        try await self.library.toggleTodo(in: url, at: self.session(url).utf8.distance(from: self.session(url).startIndex, to: offset))
+        try await self.library.toggleCheckbox(in: url, at: self.session(url).utf8.distance(from: self.session(url).startIndex, to: offset))
         #expect(await waitUntil { self.shown.contains("[1/3]") })
         #expect((self.shown as NSString).substring(with: view.selectedRange()) == "Brot")
     }

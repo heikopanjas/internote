@@ -308,7 +308,7 @@ struct QueryControllerTests {
 
     @Test func aRowShowsTheNoteAndWhatWasFound() async throws {
         let text = "Buy \(NoteSummary.matchStart)milk\(NoteSummary.matchEnd)\nand bread"
-        let note = NoteSummary(path: "a", title: "Shopping", contexts: ["Garden_Work", "Home"], tags: [], modified: .now, openTodos: 0, doneTodos: 0, excerpt: text)
+        let note = NoteSummary(path: "a", title: "Shopping", contexts: ["Garden_Work", "Home"], tags: [], modified: .now, excerpt: text)
         let view = QueryResultView(note: note)
         #expect(view.textField?.stringValue == "Shopping")
         #expect(view.contextsLabel.stringValue == "@Garden Work  @Home")

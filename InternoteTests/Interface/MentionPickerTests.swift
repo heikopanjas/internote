@@ -292,6 +292,11 @@ struct MentionPickerTests {
         #expect(self.textView.string == "@Home ")
     }
 
+    /// The shortest of three runs, so a busy machine matters less.
+    static func time(_ work: () -> Void) -> Duration {
+        return (0 ..< 3).map { _ in ContinuousClock().measure(work) }.min() ?? .zero
+    }
+
     @Test func rowsKeepTheirOrderAndGrowWithTheNumberOfNames() {
         let names = ["Alt", "Büro", "Neubau", "Bau", "bauen"]
         #expect(MentionPicker.rows(for: "bau", in: names) == [.existing("Bau"), .existing("bauen"), .existing("Neubau")])
@@ -299,7 +304,7 @@ struct MentionPickerTests {
         let few = (0 ..< 1_000).map { "Name\($0)" }
         let many = (0 ..< 8_000).map { "Name\($0)" }
         let time = { (names: [String]) in
-            return SidebarViewControllerTests.time { _ = MentionPicker.rows(for: "7", in: names) }
+            return Self.time { _ = MentionPicker.rows(for: "7", in: names) }
         }
         #expect(time(many) < time(few) * 24)
     }

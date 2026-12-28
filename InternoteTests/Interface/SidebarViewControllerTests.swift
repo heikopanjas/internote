@@ -6,23 +6,19 @@ import Testing
 @MainActor
 struct SidebarViewControllerTests {
     static let counts = SidebarCounts(
-        all: 5, inbox: 2, openTodos: 3, contexts: [NameCount(name: "Arbeit", count: 2), NameCount(name: "Haushalt", count: 1)],
+        all: 5, inbox: 2, contexts: [NameCount(name: "Arbeit", count: 2), NameCount(name: "Haushalt", count: 1)],
         tags: [NameCount(name: "einkauf", count: 1)])
     static let first = Self.note("a.org", "Erste")
     static let second = Self.note("b.org", "Zweite")
-    static let milk = OpenTodo(path: "a.org", noteTitle: "Erste", todo: NoteTodo(offset: 10, text: "Milch", state: .open), diskVersion: "v1")
-    static let bread = OpenTodo(path: "a.org", noteTitle: "Erste", todo: NoteTodo(offset: 20, text: "Brot", state: .partial), diskVersion: "v1")
-    static let agenda = OpenTodo(path: "b.org", noteTitle: "Zweite", todo: NoteTodo(offset: 5, text: "Agenda", state: .open), diskVersion: "v1")
 
     static func note(_ path: String, _ title: String) -> NoteSummary {
         return NoteSummary(
-            path: path, title: title, contexts: [], tags: [], modified: Date(timeIntervalSince1970: 0), openTodos: 0, doneTodos: 0, excerpt: "")
+            path: path, title: title, contexts: [], tags: [], modified: Date(timeIntervalSince1970: 0), excerpt: "")
     }
 
     static var content: SidebarContent {
         var content = SidebarContent(counts: Self.counts)
         content.notes = [.all: [Self.first, Self.second], .inbox: [Self.second], .context("arbeit"): [Self.first]]
-        content.todos = [Self.milk, Self.bread, Self.agenda]
         return content
     }
 
@@ -48,9 +44,9 @@ struct SidebarViewControllerTests {
     @Test func entriesShowTheLibraryContextsAndTagsWithCounts() {
         let sidebar = SidebarViewController()
         sidebar.show(Self.content)
-        #expect(self.titles(sidebar) == ["Library", "All Notes", "Inbox", "Open TODOs", "Contexts", "Arbeit", "Haushalt", "Tags", "einkauf"])
-        let openTodos = sidebar.outlineView.view(atColumn: 0, row: 3, makeIfNecessary: true) as? SidebarEntryView
-        #expect(openTodos?.countLabel.stringValue == "3")
+        #expect(self.titles(sidebar) == ["Library", "All Notes", "Inbox", "Contexts", "Arbeit", "Haushalt", "Tags", "einkauf"])
+        let inbox = sidebar.outlineView.view(atColumn: 0, row: 2, makeIfNecessary: true) as? SidebarEntryView
+        #expect(inbox?.countLabel.stringValue == "2")
         #expect(sidebar.outlineView.selectedRow == 1)
         #expect(sidebar.selectedFilter == .all)
     }
@@ -58,7 +54,7 @@ struct SidebarViewControllerTests {
     @Test func emptyIndexShowsOnlyTheLibrary() {
         let sidebar = SidebarViewController()
         sidebar.show(SidebarContent())
-        #expect(self.titles(sidebar) == ["Library", "All Notes", "Inbox", "Open TODOs"])
+        #expect(self.titles(sidebar) == ["Library", "All Notes", "Inbox"])
         #expect(sidebar.outlineView(sidebar.outlineView, isItemExpandable: sidebar.nodes[0].children[0]) == false)
     }
 
@@ -66,35 +62,35 @@ struct SidebarViewControllerTests {
         let sidebar = SidebarViewController()
         sidebar.show(Self.content)
         sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.all)"))
-        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.openTodos)"))
-        #expect(self.titles(sidebar).prefix(10) == ["Library", "All Notes", "Erste", "Zweite", "Inbox", "Open TODOs", "Erste", "Milch", "Brot", "Zweite"])
+        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.inbox)"))
+        #expect(self.titles(sidebar).prefix(6) == ["Library", "All Notes", "Erste", "Zweite", "Inbox", "Zweite"])
         let note = sidebar.outlineView.view(atColumn: 0, row: 2, makeIfNecessary: true) as? SidebarEntryView
         #expect(note?.badge.isHidden == true)
         sidebar.show(Self.content)
         #expect(self.titles(sidebar).prefix(4) == ["Library", "All Notes", "Erste", "Zweite"])
         sidebar.outlineView.collapseItem(try self.node(sidebar, "entry:\(NoteFilter.all)"))
-        #expect(sidebar.expandedKeys.contains("entry:\(NoteFilter.openTodos)") == true)
+        #expect(sidebar.expandedKeys.contains("entry:\(NoteFilter.inbox)") == true)
         #expect(sidebar.expandedKeys.contains("entry:\(NoteFilter.all)") == false)
         sidebar.show(Self.content)
         #expect(self.titles(sidebar).prefix(3) == ["Library", "All Notes", "Inbox"])
     }
 
-    @Test func selectingANoteOrItsOpenItemOpensTheNote() throws {
+    @Test func selectingANoteOpensIt() throws {
         let sidebar = SidebarViewController()
         var opened: [String?] = []
         sidebar.onSelectNote = { opened.append($0) }
         sidebar.show(Self.content)
         sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.context("arbeit"))"))
-        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.openTodos)"))
+        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.all)"))
         try self.select(sidebar, "entry:\(NoteFilter.inbox)")
         #expect(opened.isEmpty == true)
         #expect(sidebar.selectedFilter == .inbox)
         try self.select(sidebar, "note:\(NoteFilter.context("arbeit")):a.org")
         #expect(opened == ["a.org"])
         #expect(sidebar.selectedFilter == .context("arbeit"))
-        try self.select(sidebar, "todo:b.org:5")
+        try self.select(sidebar, "note:\(NoteFilter.all):b.org")
         #expect(opened == ["a.org", "b.org"])
-        #expect(sidebar.selectedFilter == .openTodos)
+        #expect(sidebar.selectedFilter == .all)
         sidebar.outlineView.deselectAll(nil)
         #expect(opened == ["a.org", "b.org"])
     }
@@ -223,60 +219,13 @@ struct SidebarViewControllerTests {
     @Test func searchingOpensEntriesWithMatchesAndCountsThem() throws {
         let sidebar = SidebarViewController()
         var content = SidebarContent(counts: Self.counts)
-        content.notes = [.all: [Self.first], .openTodos: [Self.second]]
+        content.notes = [.all: [Self.first], .inbox: [Self.second]]
         content.isSearching = true
         sidebar.show(content)
-        #expect(self.titles(sidebar).prefix(6) == ["Library", "All Notes", "Erste", "Inbox", "Open TODOs", "Zweite"])
+        #expect(self.titles(sidebar).prefix(5) == ["Library", "All Notes", "Erste", "Inbox", "Zweite"])
         let all = sidebar.outlineView.view(atColumn: 0, row: 1, makeIfNecessary: true) as? SidebarEntryView
         #expect(all?.countLabel.stringValue == "1")
         #expect(sidebar.expandedKeys.isEmpty == true)
-    }
-
-    /// The shortest of three runs, so a busy machine matters less.
-    static func time(_ work: () -> Void) -> Duration {
-        return (0 ..< 3).map { _ in ContinuousClock().measure(work) }.min() ?? .zero
-    }
-
-    @Test func theTreeOfOpenItemsGrowsWithTheirNumber() {
-        let content = { (count: Int) in
-            var content = SidebarContent()
-            content.todos = (0 ..< count).map { index in
-                // Two items in each note.
-                let todo = NoteTodo(offset: index % 2, text: "x", state: .open)
-                return OpenTodo(path: "notes/some-note-\(index / 2).org", noteTitle: "\(index / 2)", todo: todo, diskVersion: "v1")
-            }
-            return content
-        }
-        let entry = SidebarNode.tree(content(6))[0].children[2]
-        #expect(entry.children.map(\.notePath) == ["notes/some-note-0.org", "notes/some-note-1.org", "notes/some-note-2.org"])
-        #expect(entry.children.map { $0.children.compactMap(\.notePath).count } == [2, 2, 2])
-        let few = content(1_000)
-        let many = content(8_000)
-        // Eight times the items take about eight times as long; comparing each with each would take 64 times.
-        #expect(Self.time { _ = SidebarNode.tree(many) } < Self.time { _ = SidebarNode.tree(few) } * 24)
-    }
-
-    @Test func checkboxesTickOpenItems() throws {
-        let sidebar = SidebarViewController()
-        var toggled: [OpenTodo] = []
-        sidebar.onToggle = { toggled.append($0) }
-        sidebar.show(Self.content)
-        // Loading the view chooses the size from System Settings, which differs between Macs.
-        sidebar.outlineView.rowSizeStyle = .small
-        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.openTodos)"))
-        let row = try #require(sidebar.outlineView.view(atColumn: 0, row: try self.row(sidebar, "todo:a.org:20"), makeIfNecessary: true) as? SidebarTodoView)
-        let entry = sidebar.outlineView.view(atColumn: 0, row: try self.row(sidebar, "entry:\(NoteFilter.all)"), makeIfNecessary: true) as? NSTableCellView
-        #expect(row.textField?.stringValue == "Brot")
-        #expect(row.textField?.font?.pointSize == entry?.textField?.font?.pointSize)
-        #expect(row.textField?.font?.pointSize == sidebar.rowFont.pointSize)
-        #expect(row.checkbox.title == "")
-        #expect(row.checkbox.accessibilityLabel() == "Brot")
-        #expect(row.checkbox.controlSize == .small)
-        let bread = row.checkbox
-        #expect(bread.state == .mixed)
-        sidebar.toggle(bread)
-        sidebar.toggle(SidebarTodoButton())
-        #expect(toggled == [Self.bread])
     }
 
     @Test func deleteMovesTheSelectedNoteOnly() throws {
@@ -361,7 +310,6 @@ struct SidebarViewControllerTests {
     @Test func partsAreBuiltInCodeAndCallbacksDefaultToNothing() {
         #expect(SidebarEntryView(coder: NSCoder()) == nil)
         #expect(SidebarSectionView(coder: NSCoder()) == nil)
-        #expect(SidebarTodoView(coder: NSCoder()) == nil)
         #expect(SidebarEntryView(title: "Leer", symbol: "tray", count: 0).badge.isHidden == true)
         #expect(SidebarEntryView(title: "Voll", symbol: "tray", count: 3).badge.isHidden == false)
         let badge = SidebarBadgeView()
@@ -374,7 +322,6 @@ struct SidebarViewControllerTests {
         let sidebar = SidebarViewController()
         sidebar.onSelectNote("a.org")
         sidebar.onOpenInNewTab("a.org")
-        sidebar.onToggle(Self.milk)
         sidebar.onDelete("a.org", false)
         sidebar.onPutBack("a.org")
     }

@@ -127,12 +127,9 @@ struct MainWindowControllerTests {
         let controller = self.make()
         controller.store = try await self.store()
         await controller.reloadTask?.value
-        #expect(controller.sidebar.nodes.map(\.children.count) == [3, 2, 3])
+        #expect(controller.sidebar.nodes.map(\.children.count) == [2, 2, 3])
         #expect(self.children(controller, .all).map(\.notePath) == [NoteIndexStoreTests.shopping.path, NoteIndexStoreTests.meeting.path, NoteIndexStoreTests.idea.path])
         #expect(self.children(controller, .context("arbeit")).map(\.notePath) == [NoteIndexStoreTests.meeting.path])
-        let todos = self.children(controller, .openTodos)
-        #expect(todos.map(\.notePath) == [NoteIndexStoreTests.shopping.path, NoteIndexStoreTests.meeting.path])
-        #expect(todos.map(\.children.count) == [1, 1])
     }
 
     @Test func searchNarrowsEveryEntry() async throws {
@@ -144,8 +141,6 @@ struct MainWindowControllerTests {
         await controller.reloadTask?.value
         #expect(controller.searchText == "muller")
         #expect(self.children(controller, .all).map(\.notePath) == [NoteIndexStoreTests.meeting.path])
-        #expect(self.children(controller, .openTodos).map(\.notePath) == [NoteIndexStoreTests.meeting.path])
-        #expect(self.children(controller, .openTodos).first?.children.isEmpty == true)
         #expect(self.children(controller, .inbox).isEmpty == true)
     }
 
@@ -211,15 +206,12 @@ struct MainWindowControllerTests {
         controller.store = store
         await controller.reloadTask?.value
         #expect(self.children(controller, .all).isEmpty == true)
-        #expect(self.children(controller, .openTodos).isEmpty == true)
     }
 
     @Test func sidebarEventsReachTheOwner() {
         let controller = self.make()
-        var toggled: [OpenTodo] = []
         var deleted: [String] = []
         var selected: [String] = []
-        controller.onToggle = { toggled.append($0) }
         controller.onDelete = { path, isTrashed in deleted.append("\(path) \(isTrashed)") }
         var restored: [String] = []
         controller.onPutBack = { restored.append($0) }
@@ -232,14 +224,11 @@ struct MainWindowControllerTests {
                 selected.append(path)
             }
         }
-        let todo = OpenTodo(path: "a.org", noteTitle: "A", todo: NoteTodo(offset: 1, text: "x", state: .open), diskVersion: "v1")
-        controller.sidebar.onToggle(todo)
         controller.sidebar.onDelete("a.org", true)
         controller.sidebar.onPutBack("b.org")
         #expect(restored == ["b.org"])
         controller.sidebar.onSelectNote("a.org")
         controller.sidebar.onOpenInNewTab("b.org")
-        #expect(toggled == [todo])
         #expect(deleted == ["a.org true"])
         #expect(selected == ["a.org"])
         #expect(newTabs == ["b.org"])
@@ -464,8 +453,8 @@ struct MainWindowControllerTests {
         #expect(controller.query.notes.isEmpty == true)
         try await controller.store?.upsert(NoteRecord.testing(path: "new.org", body: "brandnew"))
         await controller.reload()
-        await controller.query.loadTask?.value
-        #expect(controller.query.notes.map(\.path) == ["new.org"])
+        // The reload for the new index can come late and search once more.
+        #expect(await waitUntil { controller.query.notes.map(\.path) == ["new.org"] } == true)
         controller.query.panel.onCommandReturn()
         await controller.query.openTask?.value
         #expect(opened == ["new.org"])
@@ -519,10 +508,40 @@ struct MainWindowControllerTests {
         await controller.tabs.closeAll()
     }
 
+    @Test func theMenuChangesTheSharingOfTheActiveNote() async throws {
+        let controller = self.make()
+        let items = NoteSharing.menuItems(target: nil, action: #selector(MainWindowController.setSharing(_:))).filter { $0.isSeparatorItem == false }
+        #expect(items.contains(where: controller.validateMenuItem) == false)
+        #expect(items.map(\.state) == [.off, .off, .off, .off])
+        controller.setSharing(items[0])
+        let notes = try NoteFolder()
+        let recovery = try TemporaryFolder()
+        let library = NotesLibrary(folder: notes.url, configuration: .testing(recovery: recovery.url))
+        let url = try notes.write("a.org", "#+TITLE: A\n\nText\n")
+        await library.scan()
+        controller.tabs.library = library
+        await controller.tabs.open(url).value
+        #expect(items.allSatisfy(controller.validateMenuItem) == true)
+        #expect(items.map(\.state) == [.off, .off, .off, .on])
+        controller.setSharing(items[2])
+        #expect(items.allSatisfy(controller.validateMenuItem) == true)
+        #expect(items.map(\.state) == [.off, .off, .on, .off])
+        // Not behind a popup, which lists the note as it was, nor in the source.
+        controller.toggleQuery()
+        defer { controller.window.orderOut(nil) }
+        #expect(controller.query.isShown == true)
+        #expect(controller.validateMenuItem(items[0]) == false)
+        controller.toggleQuery()
+        #expect(controller.validateMenuItem(items[0]) == true)
+        controller.toggleSource(nil)
+        #expect(controller.validateMenuItem(items[0]) == false)
+        await controller.tabs.closeAll()
+        #expect(try notes.read("a.org").contains("#+INTERNOTE_SHARING: private\n") == true)
+    }
+
     @Test func defaultCallbacksDoNothing() {
         let controller = self.make()
         controller.onClose()
-        controller.onToggle(OpenTodo(path: "a", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open), diskVersion: "v1"))
         controller.onDelete("a", false)
         controller.onPutBack("a")
         controller.onOpenNote("a", false)

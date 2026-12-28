@@ -37,7 +37,7 @@ internal enum NoteHeader {
 
     /// Whether a line sets something for the whole note. The start of a block, a transclusion, and what describes the element below,
     /// such as `#+CAPTION:`, belong to the text.
-    private static func isKeyword(_ line: String) -> Bool {
+    internal static func isKeyword(_ line: String) -> Bool {
         guard let key = line.prefixMatch(of: /#\+([^\s:]+):/)?.output.1 else {
             return false
         }

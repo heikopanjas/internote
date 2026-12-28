@@ -11,21 +11,23 @@ internal final class AIQueryView: NSView {
     internal let summaryLabel = AIQueryView.label()
     /// The titles that were left out.
     internal let leftOutLabel = AIQueryView.label()
+    /// The titles of private notes.
+    internal let withheldLabel = AIQueryView.label()
     /// Whether links can be read, and which ones were.
     internal let linksLabel = AIQueryView.label()
-    /// Asks whether a link may be read. It shows all of an address, on as many lines as that takes.
+    /// Asks whether protected notes may be sent, or a link be read. It shows all of an address, on as many lines as that takes.
     internal let questionLabel = NSTextField(wrappingLabelWithString: "")
     /// Without a width at first, like the scroll view it is in, whose width it takes from there on.
     internal let answerView = MarkupTextView(frame: .zero)
     internal let progress = NSProgressIndicator()
     /// How far the answer is, or why it isn't complete.
     internal let stateLabel = AIQueryView.label()
-    internal let stopButton = AIQueryView.button(String(localized: "Stop  esc"), key: "", modifiers: [])
+    internal let stopButton = AIQueryView.button("", key: "", modifiers: [])
     internal let copyButton = AIQueryView.button(String(localized: "Copy  ⇧⌘C"), key: "c", modifiers: [.command, .shift])
     internal let insertButton = AIQueryView.button(String(localized: "Insert  ⌘↩"), key: "", modifiers: [])
     internal let saveButton = AIQueryView.button(String(localized: "New Note  ⇧⌘N"), key: "n", modifiers: [.command, .shift])
-    internal let refuseButton = AIQueryView.button(String(localized: "Don't Allow  ⌘D"), key: "d", modifiers: .command)
-    internal let allowButton = AIQueryView.button(String(localized: "Allow  ⌘↩"), key: "", modifiers: [])
+    internal let refuseButton = AIQueryView.button("", key: "d", modifiers: .command)
+    internal let allowButton = AIQueryView.button("", key: "", modifiers: [])
     /// Its title names the website.
     internal let alwaysAllowButton = AIQueryView.button("", key: "", modifiers: [])
     internal let answerScroll = NSScrollView()
@@ -40,6 +42,7 @@ internal final class AIQueryView: NSView {
         self.answerViews = [Self.separator(), self.questionRow, self.answerScroll, Self.separator(), self.footer]
         super.init(frame: frameRect)
         self.leftOutLabel.textColor = .systemOrange
+        self.withheldLabel.textColor = .systemOrange
         self.answerView.isEditable = false
         self.answerView.isRichText = false
         self.answerView.drawsBackground = false
@@ -67,7 +70,8 @@ internal final class AIQueryView: NSView {
         self.questionRow.edgeInsets = NSEdgeInsets(top: 12, left: Self.inset, bottom: 12, right: Self.inset)
         self.question = nil
         self.website = nil
-        let labels = NSStackView(views: [self.summaryLabel, self.leftOutLabel, self.linksLabel])
+        self.isAskingToSend = false
+        let labels = NSStackView(views: [self.summaryLabel, self.withheldLabel, self.leftOutLabel, self.linksLabel])
         labels.orientation = .vertical
         labels.alignment = .leading
         labels.spacing = 2
@@ -141,7 +145,16 @@ internal final class AIQueryView: NSView {
         }
     }
 
-    /// The question about a link, with its buttons, while there is one.
+    /// Whether the question is about sending protected notes instead of a link.
+    internal var isAskingToSend = false {
+        didSet {
+            self.allowButton.title = self.isAskingToSend == true ? String(localized: "Send  ⌘↩") : String(localized: "Allow  ⌘↩")
+            self.refuseButton.title = self.isAskingToSend == true ? String(localized: "Send Without  ⌘D") : String(localized: "Don't Allow  ⌘D")
+            self.stopButton.title = self.isAskingToSend == true ? String(localized: "Cancel  esc") : String(localized: "Stop  esc")
+        }
+    }
+
+    /// The question, with its buttons, while there is one.
     internal var question: String? {
         didSet {
             self.questionLabel.stringValue = self.question ?? ""

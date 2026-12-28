@@ -1,10 +1,10 @@
 import AppKit
 
 /// The sidebar: a source list tree of the library entries, contexts, and tags with their counts, each holding its notes
-/// behind a disclosure triangle, and in Open TODOs each note's open items with working checkboxes.
+/// behind a disclosure triangle.
 ///
 /// A search field above the tree filters it: its owner narrows every entry to the notes the text matches.
-/// Selecting a note, or one of its open items, opens the note.
+/// Selecting a note opens it.
 /// Reloads build new nodes, so open entries and the selection are kept by key.
 @MainActor
 internal final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuItemValidation {
@@ -15,7 +15,7 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
     internal private(set) var selectedFilter: NoteFilter = .all
     /// The note the selection opened, kept while it is listed somewhere.
     internal private(set) var selectedPath: String?
-    /// The entries and notes the user opened, by key.
+    /// The entries the user opened, by key.
     internal private(set) var expandedKeys: Set<String> = []
     /// Called with the note to open in the active tab.
     internal var onSelectNote: (String) -> Void = { _ in }
@@ -32,7 +32,6 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         let isClick = event?.type == .leftMouseDown || event?.type == .leftMouseUp
         return isClick && event?.modifierFlags.contains(.command) == true
     }
-    internal var onToggle: (OpenTodo) -> Void = { _ in }
     /// Called with the note to delete, and whether it is in the Trash already.
     internal var onDelete: (String, Bool) -> Void = { _, _ in }
     /// Called with the note to take out of the Trash.
@@ -234,12 +233,6 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         return false
     }
 
-    @objc internal func toggle(_ sender: SidebarTodoButton) -> Void {
-        if let todo = sender.todo {
-            self.onToggle(todo)
-        }
-    }
-
     // MARK: - Data source
 
     internal func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
@@ -290,25 +283,16 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
                 view = SidebarEntryView(title: title, symbol: symbol, count: count)
             case .note(_, let title, _):
                 view = SidebarEntryView(title: title, symbol: "doc.text", count: nil)
-            case .todo(let todo):
-                let row = SidebarTodoView(todo: todo, target: self, action: #selector(self.toggle(_:)))
-                row.checkbox.controlSize = self.outlineView.effectiveRowSizeStyle == .small ? .small : .regular
-                view = row
         }
         view.textField?.font = self.rowFont
         return view
     }
 
-    /// Remembers an entry the user opened. Open TODOs opens with its notes open, so their items show.
+    /// Remembers an entry the user opened.
     internal func outlineViewItemDidExpand(_ notification: Notification) {
         let node = notification.userInfo?["NSObject"] as? SidebarNode
         if self.isReloading == false, let key = node?.key {
             self.expandedKeys.insert(key)
-        }
-        if let node = node, case .entry(.openTodos, _, _, _) = node.kind {
-            for child in node.children {
-                self.outlineView.expandItem(child)
-            }
         }
     }
 

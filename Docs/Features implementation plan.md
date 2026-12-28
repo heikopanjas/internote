@@ -39,6 +39,13 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 23 | Tables in Intertext | §7.3 | Done, Intertext 0.21.0 |
 | 24 | Drawing | §7.3 | Done, 0.29.0 |
 | 25 | Selecting, typing, and AI answers | §7.3 | Done, 0.29.0; to be tried by the maintainer |
+| **I** | **Access for AI models** | | |
+| 26 | Properties and access | §8 | Done, 0.29.3 |
+| 27 | AI queries respect it | §8 | Done, 0.30.0; to be tried by the maintainer with real models |
+| 28 | Badge and menu | §8 | Done, 0.31.0; to be tried by the maintainer |
+| **J** | **Internote's own keywords** | | |
+| 29 | Sharing as a keyword | §8 | Done, 0.32.0 |
+| 30 | The modification date | | Dropped by the maintainer on the day it was built, 0.33.1 |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -69,6 +76,11 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 8 | 21 | Is the user asked before a model reads a link? | Decided: before each one, notes and web pages alike |
 | 9 | 20 | Which links may a model follow? | Decided: those in the message and its notes, and those in what it has read; an address it made up only on websites that are always allowed |
 | 10 | 22 | What does an allowed website cover? | Decided: its pages and those of its subdomains, never notes |
+| 11 | 26 | How does a note say whether it may go to a model? | Decided: the property `ACCESS` in its drawer with `public`, `protected`, or `private`, shown as locks instead of the colors of the note |
+| 12 | 26 | What counts for notes without it? | Decided: `protected`, which can be changed for all of them in Settings › AI |
+| 13 | 27 | Is a public note read through a link without a question? | Decided: yes, when the note itself says so |
+| 14 | 29 | Where do values go that Emacs and Org don't know? | Decided: into `#+INTERNOTE_…` lines, never into the property drawer. `:CREATED:` is the one exception, since Emacs users agree on it. So `ACCESS` became `#+INTERNOTE_SHARING`, a name for more than AI |
+| 15 | 30 | Is the modification date in the note too? | Decided: no. Every program that saves a file sets its date, but only Internote would set a line in the note |
 
 ---
 
@@ -341,6 +353,41 @@ Added on 2026-12-28, not from the note: a model can't open the links in what it 
 
 **Done when** a note with a table reads well at every width, and working beside the table leaves its source alone.
 
+## I. Access for AI models
+
+### Step 26: Properties and access
+
+- [x] `NoteProperties` reads and changes any property in a note's drawer, and leaves every other byte as it is
+- [x] `ACCESS` with its three values; an unknown value counts as private, and of several the strictest
+- [x] The setting for notes without it
+
+### Step 27: AI queries respect it
+
+- [x] Private notes never go along: as the open note, as a selection from it, through contexts and tags, or through a link
+- [x] The popup asks before it sends protected notes, once for each question; ⌘↩ sends them, ⌘D leaves them out, Escape goes back
+- [x] A note that changes while the popup is open is looked at again
+
+### Step 28: Badge and menu
+
+- [x] A lock at the upper right of the header: closed for private, open for public, and open with a warning for protected; dimmer where the setting decides (colors until 0.31.1)
+- [x] Its menu, and File › Access, in the editor and the capture panel; each choice is one step to undo
+
+**Done when** no way leads from a private note to a request, and every note shows which access it has.
+
+## J. Internote's own keywords
+
+### Step 29: Sharing as a keyword
+
+- [x] `NoteKeywords` reads and changes `#+INTERNOTE_…` lines in a note's header, instead of `NoteProperties` for the drawer
+- [x] `#+INTERNOTE_SHARING` instead of `:ACCESS:`, and the word sharing in the whole app; the values and rules stay
+- [x] An AI answer can't bring such a line into a note
+
+### Step 30: The modification date
+
+Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every save wrote. It was wrong after every edit in Emacs without a hook there, and changed the header of a note with each edit, while the file's date is right by itself. `:CREATED:` stays, since a file's creation date can get lost when a program saves it as a new file.
+
+**Done when** no private note leaves the app, and the drawer holds only `:ID:` and `:CREATED:`.
+
 ---
 
 ## Later
@@ -352,7 +399,8 @@ Not scheduled yet. These are the other parts of §7; the first two would add the
 - **§7.2** Quotes and dashes by language, drawn only; the language found per note; line breaks, OpenType features, optical sizes
 - **§7.4** Typography presets, paper tones, PDF export and printing
 
-- **AI queries**: an auto mode that reads links without asking, and contexts or notes that never go to a model. Both belong into `LinkReader.allows`, the second also into `AttachmentCollector`. PDF files behind links
+- **AI queries**: an auto mode that reads links without asking, which belongs into `LinkReader.allows`; an access for whole contexts, and for single headings. PDF files behind links
+- **Properties**: an editor for any property of a note, and structured queries that find notes by them, such as all private ones
 
 Found on the way:
 

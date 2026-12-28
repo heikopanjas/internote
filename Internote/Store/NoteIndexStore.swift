@@ -91,13 +91,12 @@ internal actor NoteIndexStore {
             try Self.delete(record.path, in: connection)
             try connection.run(
                 """
-                INSERT INTO notes (path, id, title, created, modified, disk_version, open_todos, done_todos, is_trashed)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO notes (path, id, title, created, modified, disk_version, is_trashed)
+                VALUES (?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     .text(record.path), .text(record.id), .text(record.title), .integer(Self.seconds(record.created)), .integer(Self.seconds(record.modified)),
-                    .text(record.diskVersion), .integer(Int64(record.openTodos)), .integer(Int64(record.doneTodos)),
-                    .integer(record.isTrashed == true ? 1 : 0)
+                    .text(record.diskVersion), .integer(record.isTrashed == true ? 1 : 0)
                 ])
             let rowID = connection.lastInsertRowID
             for (table, names) in [("note_contexts", record.contexts), ("note_tags", record.tags)] {
@@ -105,11 +104,6 @@ internal actor NoteIndexStore {
                     try connection.run(
                         "INSERT INTO \(table) (path, key, name) VALUES (?, ?, ?)", [.text(record.path), .text(Mention.key(name)), .text(name)])
                 }
-            }
-            for todo in record.todos {
-                try connection.run(
-                    "INSERT INTO todos (path, offset, text, state) VALUES (?, ?, ?, ?)",
-                    [.text(record.path), .integer(Int64(todo.offset)), .text(todo.text), .integer(todo.state.rawValue)])
             }
             // The full-text row shares the note's rowid, so lists join it without scanning. Its tags hold the contexts too: the title
             // is stored without its mentions, and the ones in it are still found.
@@ -197,7 +191,7 @@ internal actor NoteIndexStore {
             LIMIT \(limit ?? -1)
             """,
             (relevance.map { [.text($0)] } ?? []) + condition.values
-        ) { (note: Self.summary($0), row: $0.integer(8)) }
+        ) { (note: Self.summary($0), row: $0.integer(6)) }
         guard let relevance = relevance else {
             return found.map(\.note)
         }
@@ -215,18 +209,12 @@ internal actor NoteIndexStore {
         }
     }
 
-    /// Everything the sidebar shows: the counts, and for every entry the notes the search matches. Open TODOs without a search has the
-    /// open items under their notes; with one, the matching notes that have open items. One call, so all of it is from the same moment.
+    /// Everything the sidebar shows: the counts, and for every entry the notes the search matches. One call, so all of it is from the same moment.
     internal func sidebar(matching text: String) throws -> SidebarContent {
         var content = SidebarContent(counts: try self.counts())
         content.isSearching = SearchQuery.matchExpression(text) != nil
         for filter in content.filters {
-            if filter == .openTodos, content.isSearching == false {
-                content.todos = try self.openTodos()
-            }
-            else {
-                content.notes[filter] = try self.search(text, in: filter)
-            }
+            content.notes[filter] = try self.search(text, in: filter)
         }
         return content
     }
@@ -236,10 +224,9 @@ internal actor NoteIndexStore {
         let connection = try self.open()
         var counts = SidebarCounts()
         let inbox = NoteFilter.inbox.condition.sql
-        _ = try connection.query("SELECT count(*), coalesce(sum(\(inbox)), 0), coalesce(sum(n.open_todos), 0) FROM notes n WHERE \(NoteFilter.all.condition.sql)") { row in
+        _ = try connection.query("SELECT count(*), coalesce(sum(\(inbox)), 0) FROM notes n WHERE \(NoteFilter.all.condition.sql)") { row in
             counts.all = Int(row.integer(0))
             counts.inbox = Int(row.integer(1))
-            counts.openTodos = Int(row.integer(2))
         }
         // Of several spellings the first in binary order is shown, which is the capitalized one.
         let kept = "path NOT IN (SELECT path FROM notes WHERE is_trashed)"
@@ -250,26 +237,6 @@ internal actor NoteIndexStore {
         return counts
     }
 
-    /// The open and partially done checklist items and TODO headings of the notes the filter selects, grouped by note, newest
-    /// note first, in file order within a note.
-    internal func openTodos(in filter: NoteFilter = .all) throws -> [OpenTodo] {
-        let condition = filter.condition
-        return try self.open().query(
-            """
-            SELECT t.path, n.title, t.offset, t.text, t.state, n.disk_version
-            FROM todos t JOIN notes n ON n.path = t.path
-            WHERE t.state != \(TodoState.done.rawValue) AND \(condition.sql)
-            ORDER BY n.modified DESC, n.path, t.offset
-            """,
-            condition.values
-        ) { row in
-            // Done items are filtered out, so a state is open or partial.
-            let state: TodoState = row.integer(4) == TodoState.partial.rawValue ? .partial : .open
-            let todo = NoteTodo(offset: Int(row.integer(2)), text: row.text(3), state: state)
-            return OpenTodo(path: row.text(0), noteTitle: row.text(1), todo: todo, diskVersion: row.text(5))
-        }
-    }
-
     /// The path of the note with this org `:ID:`, for `id:` links.
     internal func path(forID id: String) throws -> String? {
         return try self.open().query("SELECT path FROM notes WHERE id = ? COLLATE NOCASE ORDER BY path LIMIT 1", [.text(id)]) { $0.text(0) }.first
@@ -277,7 +244,7 @@ internal actor NoteIndexStore {
 
     /// What `summary(_:)` reads, before the excerpt.
     private static let summaryColumns = """
-        n.path, n.title, n.modified, n.open_todos, n.done_todos,
+        n.path, n.title, n.modified,
           (SELECT group_concat(name, char(31)) FROM note_contexts c WHERE c.path = n.path),
           (SELECT group_concat(name, char(31)) FROM note_tags t WHERE t.path = n.path)
         """
@@ -293,9 +260,9 @@ internal actor NoteIndexStore {
 
     private static func summary(_ row: SQLiteRow) -> NoteSummary {
         return NoteSummary(
-            path: row.text(0), title: row.text(1), contexts: Self.names(row.optionalText(5)), tags: Self.names(row.optionalText(6)),
-            modified: Date(timeIntervalSince1970: TimeInterval(row.integer(2))), openTodos: Int(row.integer(3)), doneTodos: Int(row.integer(4)),
-            excerpt: row.text(7))
+            path: row.text(0), title: row.text(1), contexts: Self.names(row.optionalText(3)), tags: Self.names(row.optionalText(4)),
+            modified: Date(timeIntervalSince1970: TimeInterval(row.integer(2))),
+            excerpt: row.text(5))
     }
 
     private static func nameCount(_ row: SQLiteRow) -> NameCount {

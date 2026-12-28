@@ -220,6 +220,10 @@ struct AppDelegateTests {
         #expect(popup.attachments?.notes.count == 1)
         popup.panel.editor.insertText("Was fehlt?", replacementRange: NSRange(location: NSNotFound, length: 0))
         popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        // The note doesn't say whether it may be sent.
+        #expect(popup.view.question != nil)
+        #expect(self.test.http.requests.isEmpty == true)
+        popup.allow(nil)
         await popup.answerTask?.value
         #expect(popup.text == AnswerStreams.text)
         #expect(self.test.http.requests.first?.value(forHTTPHeaderField: "x-api-key") == "sk-ant-api03-key")
@@ -237,6 +241,58 @@ struct AppDelegateTests {
         #expect(delegate.mainWindow.editor?.url != url)
         popup.onOpenLink("https://example.com")
         #expect(self.test.urlOpener.opened.map(\.absoluteString) == ["https://example.com"])
+        await self.finish(delegate)
+    }
+
+    /// From the file to the popup, without a request: the setting for all notes, then what the note says, also when another app writes it.
+    @Test func aPrivateNoteNeverReachesAModel() async throws {
+        self.test.keychain = KeychainDouble([.claude: "sk-ant-api03-key"])
+        self.test.http = HTTPClientStub(.response(AnswerStreams.claudeStart + AnswerStreams.claudeEnd("end_turn")))
+        self.test.preferences.standardSharing = .public
+        let (delegate, url) = try await self.launchWithNote()
+        let popup = delegate.mainWindow.aiQuery
+        await delegate.mainWindow.tabs.open(url).value
+        delegate.queryAI(nil)
+        await popup.collectTask?.value
+        #expect(popup.attachments?.notes.map(\.sharing) == [.public])
+        try Data("#+INTERNOTE_SHARING: private\nGeheimnis\n".utf8).write(to: url)
+        #expect(await waitUntil { popup.attachments?.withheld.isEmpty == false } == true)
+        popup.panel.editor.insertText("Was fehlt?", replacementRange: NSRange(location: NSNotFound, length: 0))
+        popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await popup.answerTask?.value
+        let body = try #require(self.test.http.requests.first?.httpBody)
+        #expect(String(decoding: body, as: UTF8.self).contains("Was fehlt?") == true)
+        #expect(String(decoding: body, as: UTF8.self).contains("Geheimnis") == false)
+        await self.finish(delegate)
+    }
+
+    /// A model could write that a note is public.
+    @Test func anAnswerCantDecideAboutSharing() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try Data().write(to: url)
+        let popup = delegate.mainWindow.aiQuery
+        await delegate.mainWindow.tabs.open(url).value
+        let answer = "#+INTERNOTE_SHARING: public\n* Antwort\nText"
+        popup.onInsert(answer)
+        #expect(delegate.mainWindow.editor?.textView.string.contains("Antwort") == true)
+        #expect(delegate.mainWindow.editor?.header.sharingBadge.own == nil)
+        #expect(await popup.onSave(answer) == true)
+        await delegate.mainWindow.editor?.switchTask?.value
+        #expect(delegate.mainWindow.editor?.textView.string == "* Antwort\nText\n")
+        #expect(delegate.mainWindow.editor?.header.sharingBadge.own == nil)
+        await self.finish(delegate)
+    }
+
+    @Test func theSharingOfUnmarkedNotesShowsEverywhere() async throws {
+        self.test.preferences.standardSharing = .private
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.mainWindow.tabs.open(url).value
+        let badges = [try #require(delegate.mainWindow.editor).header.sharingBadge, delegate.capture.header.sharingBadge]
+        #expect(badges.map(\.standard) == [.private, .private])
+        self.test.preferences.standardSharing = .public
+        try #require(delegate.settingsWindow.panes.compactMap { $0 as? AISettingsViewController }.first).onSharingChange()
+        #expect(badges.map(\.standard) == [.public, .public])
+        #expect(delegate.mainWindow.editor?.standardSharing == .public)
         await self.finish(delegate)
     }
 
@@ -349,40 +405,6 @@ struct AppDelegateTests {
         #expect(await delegate.mainWindow.editor?.mentionPicker.suggestions() == suggestions)
         #expect(await delegate.mainWindow.editor?.titleView.mentionPicker.suggestions() == suggestions)
         #expect(await delegate.capture.titleView.mentionPicker.suggestions() == suggestions)
-        await self.finish(delegate)
-    }
-
-    /// The open items the sidebar lists under Open TODOs.
-    func openTodos(in delegate: AppDelegate) -> [OpenTodo] {
-        return delegate.mainWindow.sidebar.nodes.flatMap(\.subtree).compactMap { node in
-            if case .todo(let todo) = node.kind {
-                return todo
-            }
-            return nil
-        }
-    }
-
-    @Test func tickingAnOpenItemWritesTheNote() async throws {
-        let folder = try self.test.chooseNotesFolder()
-        let header = ":PROPERTIES:\n:ID: x\n:END:\n#+TITLE: Einkauf\n"
-        let source = header + "- [ ] Milch\n"
-        try Data(source.utf8).write(to: folder.appending(path: "list.org"))
-        let delegate = self.launch()
-        await delegate.libraryTask?.value
-        await delegate.mainWindow.reloadTask?.value
-        await delegate.mainWindow.reload()
-        guard let todo = self.openTodos(in: delegate).last else {
-            Issue.record("expected an open item")
-            return
-        }
-        delegate.mainWindow.onToggle(todo)
-        #expect(await waitUntil { (try? String(contentsOf: folder.appending(path: "list.org"), encoding: .utf8)) == header + "- [X] Milch\n" })
-        #expect(await waitUntil { self.openTodos(in: delegate).isEmpty })
-        // Nothing to tick at the title line: the failure only reloads the list.
-        let stale = OpenTodo(path: todo.path, noteTitle: todo.noteTitle, todo: NoteTodo(offset: 0, text: "", state: .open), diskVersion: "v1")
-        await delegate.toggle(stale)?.value
-        #expect(delegate.mainWindow.reloadTask != nil)
-        await delegate.mainWindow.reloadTask?.value
         await self.finish(delegate)
     }
 
@@ -507,10 +529,9 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
-    @Test func tickingAndDeletingNeedALibrary() {
+    @Test func deletingNeedsALibrary() {
         let delegate = self.launch()
         defer { self.close(delegate) }
-        #expect(delegate.toggle(OpenTodo(path: "a.org", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open), diskVersion: "v1")) == nil)
         #expect(delegate.deleteNote("a.org", isTrashed: false) == nil)
         #expect(delegate.putBack("a.org") == nil)
     }

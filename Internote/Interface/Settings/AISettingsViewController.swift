@@ -11,6 +11,10 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
     internal let providerPopUp = NSPopUpButton()
     internal let modelPopUp = NSPopUpButton()
     internal let effortPopUp = NSPopUpButton()
+    /// The sharing of notes without one of their own.
+    internal let sharingPopUp = NSPopUpButton()
+    /// Called when the sharing of unmarked notes was changed.
+    internal var onSharingChange: () -> Void = {}
     internal private(set) var loadTask: Task<Void, Never>?
 
     private let preferences: Preferences
@@ -46,7 +50,8 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
 
     override internal func loadView() {
         let actions = [
-            (self.providerPopUp, #selector(self.providerChanged(_:))), (self.modelPopUp, #selector(self.modelChanged(_:))), (self.effortPopUp, #selector(self.effortChanged(_:)))
+            (self.providerPopUp, #selector(self.providerChanged(_:))), (self.modelPopUp, #selector(self.modelChanged(_:))), (self.effortPopUp, #selector(self.effortChanged(_:))),
+            (self.sharingPopUp, #selector(self.sharingChanged(_:)))
         ]
         for (popUp, action) in actions {
             popUp.autoenablesItems = false
@@ -71,13 +76,25 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
                     ))
             ]
         ]
+        let sharingRow = gridRows.count
+        gridRows += [
+            [SettingsLayout.label(String(localized: "Unmarked Notes:")), self.sharingPopUp],
+            [
+                NSGridCell.emptyContentView,
+                SettingsLayout.note(
+                    String(
+                        localized:
+                            "The lock beside a note’s title says whether the note may be shared: a public one may, a protected one only after you agree, a private one never. This is the choice for notes that don’t say."
+                    ))
+            ]
+        ]
         let firstWebsite = gridRows.count
         gridRows += [
             [SettingsLayout.label(String(localized: "Always Allow:")), self.websites.makeControls()], [NSGridCell.emptyContentView, self.websites.list],
             [NSGridCell.emptyContentView, self.websites.noteLabel]
         ]
         let grid = SettingsLayout.grid(gridRows)
-        for index in [2, firstMenu, firstWebsite - 1, firstWebsite] {
+        for index in [2, firstMenu, sharingRow - 1, sharingRow, firstWebsite] {
             SettingsLayout.startGroup(at: index, in: grid)
         }
         self.view = SettingsLayout.container(for: grid, isCentered: true)
@@ -115,6 +132,11 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
         self.showProviders(of: choice)
         self.showModels(of: choice)
         self.showEfforts(of: choice)
+        self.sharingPopUp.removeAllItems()
+        for sharing in NoteSharing.allCases {
+            self.add(sharing.displayName, value: sharing.rawValue, to: self.sharingPopUp)
+        }
+        self.select(self.preferences.standardSharing.rawValue, in: self.sharingPopUp)
     }
 
     private func showProviders(of choice: ModelChoice) -> Void {
@@ -187,6 +209,13 @@ internal final class AISettingsViewController: NSViewController, SettingsPane {
         choice.effort = (self.effortPopUp.selectedItem?.representedObject as? String).flatMap(ReasoningEffort.init(rawValue:))
         self.preferences.modelChoice = choice
         self.refresh()
+    }
+
+    @objc internal func sharingChanged(_ sender: Any?) -> Void {
+        if let sharing = (self.sharingPopUp.selectedItem?.representedObject as? String).flatMap(NoteSharing.init(rawValue:)) {
+            self.preferences.standardSharing = sharing
+            self.onSharingChange()
+        }
     }
 
     private func choose(_ popUp: NSPopUpButton, _ change: (String, ModelChoice) -> ModelChoice?) -> Void {

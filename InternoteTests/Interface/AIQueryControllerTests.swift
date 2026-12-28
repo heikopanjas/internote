@@ -54,7 +54,7 @@ struct AIQueryControllerTests {
         }
         self.controller.mentionPicker.suggestions = { MentionSuggestions(contexts: ["Home_Office", "Work"], tags: ["food"]) }
         self.controller.collect = { sources in
-            return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: "12345") })
+            return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: "12345", sharing: .public) })
         }
         self.controller.answer = { query, handlers async throws(AIError) in
             model.queries.append(query)
@@ -135,7 +135,7 @@ struct AIQueryControllerTests {
         #expect(
             self.model.queries == [
                 AIQuery(
-                    message: "Was fehlt?", attachments: [AIAttachment(title: "note(file:///notes/list.org)", text: "12345")],
+                    message: "Was fehlt?", attachments: [AIAttachment(title: "note(file:///notes/list.org)", text: "12345", sharing: .public)],
                     choice: ModelChoice(provider: .openAI, model: "gpt-x", effort: .low))
             ])
         #expect(self.controller.text == "Nichts.")
@@ -197,6 +197,123 @@ struct AIQueryControllerTests {
         defer { self.controller.close() }
         #expect(self.view.leftOutLabel.stringValue == "Left out: “A”, “B”, “C”, and 2 more.")
         #expect(self.view.leftOutLabel.toolTip == "A\nB\nC\nD\nE")
+    }
+
+    @Test func privateNotesAreNamedAndStayHere() async {
+        self.controller.collect = { _ in AIAttachments(withheld: ["A", "B"]) }
+        self.model.pieces = ["Ja"]
+        await self.open()
+        defer { self.controller.close() }
+        #expect(self.view.withheldLabel.isHidden == false)
+        #expect(self.view.withheldLabel.stringValue == "Private, not sent: “A”, “B”.")
+        #expect(self.view.withheldLabel.toolTip == "A\nB")
+        #expect(self.view.leftOutLabel.isHidden == true)
+        await self.ask()
+        #expect(self.model.queries.map(\.attachments) == [[]])
+        #expect(self.view.question == nil)
+    }
+
+    static let mixed = [
+        AIAttachment(title: "Offen", text: "a", sharing: .public), AIAttachment(title: "Tagebuch", text: "[[id:1]]", sharing: .protected)
+    ]
+
+    @Test func protectedNotesAreSentOnlyAfterAQuestion() async {
+        self.controller.collect = { _ in AIAttachments(notes: Self.mixed) }
+        self.model.pieces = ["Ja"]
+        await self.open()
+        defer { self.controller.close() }
+        #expect(self.view.withheldLabel.isHidden == true)
+        await self.ask()
+        #expect(self.view.question == "Send the protected note “Tagebuch” to Claude?")
+        #expect(self.view.questionLabel.toolTip == "Tagebuch")
+        #expect(self.model.spoken == ["Send the protected note “Tagebuch” to Claude?"])
+        #expect(self.view.stateLabel.stringValue == "Nothing is sent yet.")
+        #expect([self.view.allowButton, self.view.refuseButton, self.view.stopButton].map(\.title) == ["Send  ⌘↩", "Send Without  ⌘D", "Cancel  esc"])
+        #expect([self.view.allowButton, self.view.refuseButton, self.view.stopButton].map(\.isHidden) == [false, false, false])
+        #expect(self.view.progress.isHidden == true)
+        // Neither Return nor the key for websites sends anything.
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        self.controller.alwaysAllow(nil)
+        #expect(self.model.queries.isEmpty == true)
+        #expect(self.press("\r") == true)
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.map(\.attachments) == [Self.mixed])
+        #expect(self.model.queries.last?.canReadLinks == true)
+        #expect(self.controller.text == "Ja")
+        #expect(self.view.stopButton.title == "Stop  esc")
+        // The next question asks again; ⌘D leaves them out, with their links.
+        await self.ask("Und jetzt?")
+        #expect(self.press("d") == true)
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.last?.attachments == [Self.mixed[0]])
+        #expect(self.model.queries.last?.message == "Und jetzt?")
+        #expect(self.model.queries.last?.canReadLinks == false)
+    }
+
+    @Test func escapeGoesBackAndKeepsTheEarlierAnswer() async {
+        self.controller.collect = { _ in AIAttachments(notes: Self.mixed) }
+        self.model.pieces = ["Ja"]
+        await self.open()
+        defer { self.controller.close() }
+        await self.ask()
+        await self.press(#selector(NSResponder.cancelOperation(_:)))
+        #expect(self.controller.isShown == true)
+        #expect(self.view.hasAnswer == false)
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        self.controller.allow(nil)
+        await self.controller.answerTask?.value
+        await self.ask("Und?")
+        #expect(self.controller.text == "Ja")
+        #expect(self.view.copyButton.isHidden == true)
+        self.controller.panel.onClose()
+        #expect(self.view.stateLabel.stringValue == "The answer is complete.")
+        #expect(self.view.copyButton.isHidden == false)
+        #expect(self.model.queries.count == 1)
+        // A message that was deleted meanwhile isn't sent.
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        self.controller.panel.field.stringValue = ""
+        self.controller.allow(nil)
+        #expect(self.view.question == nil)
+        #expect(self.model.queries.count == 1)
+    }
+
+    @Test func manyProtectedNotesAreCounted() async {
+        self.controller.collect = { _ in AIAttachments(notes: ["A", "B", "C", "D", "E"].map { AIAttachment(title: $0, text: "") }) }
+        await self.open()
+        defer { self.controller.close() }
+        await self.ask()
+        #expect(self.view.question == "Send 5 protected notes to Claude?\n“A”, “B”, “C”, and 2 more")
+        #expect(self.view.questionLabel.toolTip == "A\nB\nC\nD\nE")
+        // The question was about these notes only.
+        self.controller.mentionPicker.onTake(Self.home)
+        #expect(self.view.question == nil)
+        await self.controller.collectTask?.value
+        #expect(self.model.queries.isEmpty == true)
+    }
+
+    /// Another app can make a note private while the popup is open.
+    @Test func aChangedNoteIsLookedAtAgain() async {
+        self.controller.notesChanged()
+        #expect(self.controller.refreshTask == nil)
+        self.controller.collect = { _ in AIAttachments(notes: Self.mixed) }
+        await self.open()
+        defer { self.controller.close() }
+        await self.ask()
+        // Without a difference the question stays.
+        self.controller.notesChanged()
+        self.controller.notesChanged()
+        await self.controller.refreshTask?.value
+        await self.controller.collectTask?.value
+        #expect(self.view.question != nil)
+        self.controller.collect = { _ in AIAttachments(notes: [Self.mixed[0]], withheld: ["Tagebuch"]) }
+        self.controller.notesChanged()
+        await self.controller.refreshTask?.value
+        await self.controller.collectTask?.value
+        #expect(self.view.question == nil)
+        #expect(self.view.withheldLabel.stringValue == "Private, not sent: “Tagebuch”.")
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.map(\.attachments) == [[Self.mixed[0]]])
     }
 
     /// Return can come before the notes are found: then the user hasn't seen what goes along.
@@ -310,14 +427,14 @@ struct AIQueryControllerTests {
 
     @Test func thePopupSaysWhetherLinksCanBeRead() async {
         self.controller.collect = { sources in
-            return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: $0 == .note(Self.note) ? "[[id:123]]" : "") })
+            return AIAttachments(notes: sources.map { AIAttachment(title: "\($0)", text: $0 == .note(Self.note) ? "[[id:123]]" : "", sharing: .public) })
         }
         self.controller.currentSource = { nil }
         await self.open()
         #expect(self.view.linksLabel.isHidden == true)
         await self.type("https://example.com ")
         #expect(self.view.linksLabel.isHidden == false)
-        #expect(self.view.linksLabel.stringValue == "Internote asks you before a link is read.")
+        #expect(self.view.linksLabel.stringValue == "Internote asks you before a link is read, except for public notes.")
         await self.press(#selector(NSResponder.insertNewline(_:)))
         await self.controller.answerTask?.value
         #expect(self.model.queries.last?.canReadLinks == true)
@@ -370,6 +487,16 @@ struct AIQueryControllerTests {
         #expect(self.model.inserted == ["Fertig."])
     }
 
+    @Test func aPrivateLinkIsNamed() async {
+        self.model.outcome = .withheld
+        await self.open()
+        defer { self.controller.close() }
+        await self.askUntilAsked([.note("Tagebuch")])
+        self.controller.allow(nil)
+        await self.controller.answerTask?.value
+        #expect(self.view.linksLabel.stringValue == "Private, not read: “Tagebuch”.")
+    }
+
     @Test func readingShowsWhat() async throws {
         let page = LinkRequest.page(try #require(WebAddress("https://example.com/a")))
         self.model.outcome = .failed
@@ -412,7 +539,7 @@ struct AIQueryControllerTests {
         self.controller.panel.field.stringValue = ""
         // On these websites the model needs no link.
         await self.ask("Wie viele?")
-        #expect(self.view.linksLabel.stringValue == "Internote asks you before a link is read, except on the websites you always allow.")
+        #expect(self.view.linksLabel.stringValue == "Internote asks you before a link is read, except for public notes and the websites you always allow.")
         #expect(self.model.queries.last?.canReadLinks == true)
         #expect(self.model.queries.last?.websites.map(\.name) == ["github.com", "gnu.org"])
     }

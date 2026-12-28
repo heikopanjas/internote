@@ -80,9 +80,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.onClose = { [weak self] in
             self?.saveNotes(nil)
         }
-        self.mainWindow.onToggle = { [unowned self] todo in
-            self.toggle(todo)
-        }
         self.mainWindow.onDelete = { [unowned self] path, isTrashed in
             self.deleteNote(path, isTrashed: isTrashed)
         }
@@ -111,6 +108,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         typography.onChange = { [unowned self] in
             self.applyTypography()
+        }
+        self.applySharing()
+        ai.onSharingChange = { [unowned self] in
+            self.applySharing()
         }
         self.connectAIQuery(settings: ai)
         self.mainWindow.aiQuery.apply(settings)
@@ -256,6 +257,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             library.onEvent = { [weak self, weak indexer] event in
                 indexer?.handle(event)
                 self?.mainWindow.tabs.handle(event)
+                self?.mainWindow.aiQuery.notesChanged()
                 self?.reopenUnsavedNote(after: event)
             }
             self.show(OpenLibrary(library: library, indexer: indexer))
@@ -358,6 +360,20 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.toggleAIQuery()
     }
 
+    /// Shows the sharing of unmarked notes in the tabs and the capture panel.
+    private func applySharing() -> Void {
+        let sharing = self.environment.preferences.standardSharing
+        self.mainWindow.tabs.standardSharing = sharing
+        self.capture.header.sharingBadge.standard = sharing
+    }
+
+    /// Finds the notes for AI queries, with the setting for unmarked notes as it is now; nil without a library.
+    private var attachmentCollector: AttachmentCollector? {
+        return self.current.map { current in
+            return AttachmentCollector(library: current.library, store: current.indexer?.store, standardSharing: self.environment.preferences.standardSharing)
+        }
+    }
+
     /// Gives the AI popup what it works with: the open note, the chosen model, the notes, and what happens to an answer.
     private func connectAIQuery(settings: AISettingsViewController) -> Void {
         let popup = self.mainWindow.aiQuery
@@ -385,16 +401,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             self?.settingsWindow.show(settings)
         }
         popup.collect = { [weak self] sources in
-            guard let current = self?.current else {
-                return AIAttachments()
-            }
-            return await AttachmentCollector(library: current.library, store: current.indexer?.store).attachments(for: sources)
+            return await self?.attachmentCollector?.attachments(for: sources) ?? AIAttachments()
         }
         popup.answer = { [weak self] query, handlers async throws(AIError) in
-            guard let current = self?.current else {
+            guard let notes = self?.attachmentCollector else {
                 throw AIError.stopped
             }
-            let notes = AttachmentCollector(library: current.library, store: current.indexer?.store)
             let reader = LinkReader(query: query, notes: notes, pages: WebPageReader(web: environment.web))
             reader.allows = handlers.allows
             reader.trusted = { environment.preferences.allowedDomains }
@@ -412,11 +424,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         popup.canInsert = { [weak self] in
             return self?.mainWindow.editor?.url != nil
         }
+        // An answer can't decide about sharing: a model could write that a note is public.
         popup.onInsert = { [weak self] answer in
-            self?.mainWindow.editor?.insert(answer: answer)
+            self?.mainWindow.editor?.insert(answer: NoteKeywords.removingOwn(from: answer))
         }
         popup.onSave = { [weak self] answer in
-            guard let self = self, let url = await self.createNote(from: CaptureDraft(text: answer)) else {
+            guard let self = self, let url = await self.createNote(from: CaptureDraft(text: NoteKeywords.removingOwn(from: answer))) else {
                 return false
             }
             self.mainWindow.tabs.open(url, inNewTab: true)
@@ -429,23 +442,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     private static func client(for provider: ProviderID, in environment: AppEnvironment) -> ProviderClient {
         return ProviderClient(api: provider.api, keychain: KeychainStore(api: environment.keychain, configuration: provider.keychain), http: environment.http)
-    }
-
-    /// Ticks an open item in its note; the index change then removes it from the list. A failed tick reloads the list.
-    @discardableResult
-    internal func toggle(_ todo: OpenTodo) -> Task<Void, Never>? {
-        guard let library = self.library else {
-            return nil
-        }
-        let url = library.folder.appending(path: todo.path)
-        return Task {
-            do {
-                try await library.toggleTodo(in: url, at: todo.todo.offset, of: DiskVersion(todo.diskVersion))
-            }
-            catch {
-                await self.show(error, changing: url, in: library)
-            }
-        }
     }
 
     /// After a sidebar action failed: reloads the sidebar, which may show an older state, and tells the user what the system refused.

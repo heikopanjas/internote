@@ -80,6 +80,40 @@ struct AttachmentCollectorTests {
         #expect(await self.collect([.note(self.url("old"))]).notes.map(\.contexts) == [[]])
     }
 
+    /// Whichever way a private note is attached, nothing of it goes along.
+    @Test(arguments: ["#+INTERNOTE_SHARING: private", "#+internote_sharing: Private", "#+INTERNOTE_SHARING: privat", "#+INTERNOTE_SHARING:"])
+    func aPrivateNoteStaysHere(line: String) async throws {
+        try self.base.notes.write("list.org", ":PROPERTIES:\n:ID: a\n:END:\n#+TITLE: Einkauf\n\(line)\n#+FILETAGS: :@Zwei_Orte:shopping:\n\nMilch\n")
+        let url = self.url("list")
+        for source in [.note(url), .selection("Milch", in: url), .mention(Mention(kind: .context, name: "Zwei_Orte"))] as [AISource] {
+            #expect(await self.collect([source]) == AIAttachments(withheld: ["Einkauf"]))
+        }
+        // The others still do, it takes no room, and it is named once.
+        let tagged = await self.collect([.selection("Milch", in: url), .note(url), Self.shopping], limit: 4)
+        #expect(tagged.notes.map(\.title) == ["Alt"])
+        #expect(tagged.withheld == ["Einkauf"])
+        #expect(tagged.leftOut.isEmpty == true)
+    }
+
+    @Test func sharingTypedAMomentAgoCounts() async throws {
+        let url = self.url("list")
+        _ = try await self.library.openView(on: url)
+        _ = self.library.setKeyword(NoteSharing.keyword, to: "private", in: url)
+        #expect(try self.base.notes.read("list.org").contains("SHARING") == false)
+        #expect(await self.collect([.note(url)]) == AIAttachments(withheld: ["Einkauf"]))
+        _ = self.library.setKeyword(NoteSharing.keyword, to: "public", in: url)
+        #expect(await self.collect([.note(url), .selection("x", in: url)]).notes.map(\.sharing) == [.public, .public])
+    }
+
+    @Test(arguments: NoteSharing.allCases)
+    func theSettingDecidesForNotesThatDontSay(sharing: NoteSharing) async throws {
+        try self.base.notes.write("old.org", "#+INTERNOTE_SHARING: protected\n#+TITLE: Alt\n#+FILETAGS: :shopping:\n\nBrot\n")
+        let result = await AttachmentCollector(library: self.library, store: self.indexer.store, standardSharing: sharing).attachments(for: [Self.shopping])
+        #expect(result.notes.map(\.sharing) == (sharing == .private ? [.protected] : [sharing, .protected]))
+        #expect(result.withheld == (sharing == .private ? ["Einkauf"] : []))
+        #expect(await self.collect([.note(self.url("list"))]).notes.map(\.sharing) == [.protected])
+    }
+
     @Test func whatDoesNotFitIsNamed() async {
         // The newest one is too long, the older one fits.
         let result = await self.collect([Self.shopping], limit: 10)
@@ -93,9 +127,9 @@ struct AttachmentCollectorTests {
 
     @Test func aNoteThatCantBeReadIsNamed() async throws {
         try self.base.notes.remove("old.org")
-        let result = await self.collect([Self.shopping, .note(self.url("missing"))])
+        let result = await self.collect([Self.shopping, .note(self.url("missing")), .selection("x", in: self.url("away"))])
         #expect(result.notes.map(\.title) == ["Einkauf"])
-        #expect(result.leftOut == ["missing", "Alt"])
+        #expect(result.leftOut == ["missing", "away", "Alt"])
     }
 
     @Test func withoutAnIndexTagsHaveNoNotes() async {

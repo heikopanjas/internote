@@ -40,12 +40,6 @@ struct NoteRecordTests {
         #expect(record.modified == Self.dates.modified)
         #expect(record.diskVersion == "v1")
         #expect(record.body == "Milch\nBrot\nKartoffeln, 2 kg")
-        #expect(record.todos.map(\.text) == ["Milch", "Brot", "Kartoffeln, 2 kg"])
-        #expect(record.todos.map(\.state) == [.open, .done, .open])
-        #expect(record.openTodos == 2)
-        #expect(record.doneTodos == 1)
-        let offset = Self.sample.utf8.distance(from: Self.sample.startIndex, to: Self.sample.range(of: "[ ] Milch")?.lowerBound ?? Self.sample.endIndex)
-        #expect(record.todos.first?.offset == offset)
     }
 
     @Test(arguments: [
@@ -85,32 +79,8 @@ struct NoteRecordTests {
         #expect(record.tags == ["Einkauf", "non_vegan", "x"])
     }
 
-    @Test func todoHeadingsAndNestedChecklistsAreTodos() {
-        let source = "* TODO Call back\n* DONE Pay\n* NEXT Plan\n- [-] Groceries\n  - [X] Bread\n  - [ ]\n- plain\n"
-        let record = self.record(source)
-        #expect(record.todos.map(\.text) == ["Call back", "Pay", "Groceries", "Bread", ""])
-        #expect(record.todos.map(\.state) == [.open, .done, .partial, .done, .open])
-        #expect(record.todos.first?.offset == 2)
-        #expect(record.todos[1].offset == source.utf8.distance(from: source.startIndex, to: source.range(of: "DONE")?.lowerBound ?? source.endIndex))
-    }
-
-    @Test func checkboxItemWithOnlyASublistHasNoText() {
-        let record = self.record("- [ ]\n  - [X] child\n")
-        #expect(record.todos.map(\.text) == ["", "child"])
-    }
-
     @Test func missingCreatedPropertyUsesTheFileDate() {
         #expect(self.record("Text\n").created == Self.dates.created)
         #expect(self.record(":PROPERTIES:\n:CREATED: someday\n:END:\nText\n").created == Self.dates.created)
-    }
-
-    @Test func quotedChecklistsCountToo() {
-        let item = ListItem(
-            blocks: [.paragraph(Paragraph(inlines: [.text("Quoted"), .lineBreak(nil), .text("@there")]))], checkbox: .unchecked,
-            checkboxSpan: SourceSpan(start: SourceLocation(utf8Offset: 4, line: 1, column: 5), end: SourceLocation(utf8Offset: 7, line: 1, column: 8)))
-        let document = Document(blocks: [.quote([.list(ListBlock(kind: .unordered, items: [item]))]), .thematicBreak(nil)])
-        let record = NoteRecord(path: "q.md", document: document, dates: Self.dates, diskVersion: "v")
-        #expect(record.todos == [NoteTodo(offset: 4, text: "Quoted @there", state: .open)])
-        #expect(record.title == "Quoted @there")
     }
 }

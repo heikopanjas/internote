@@ -123,6 +123,23 @@ struct AISettingsViewControllerTests {
         #expect(pane.effortPopUp.itemTitles == ["Model’s Default"])
     }
 
+    @Test func theSharingOfUnmarkedNotesIsChosen() async {
+        let pane = await self.makePane(KeychainDouble())
+        #expect(pane.sharingPopUp.itemTitles == ["Public", "Protected", "Private"])
+        #expect(pane.sharingPopUp.titleOfSelectedItem == "Protected")
+        self.choose("Public", in: pane.sharingPopUp)
+        var changes = 0
+        pane.onSharingChange = { changes += 1 }
+        self.choose("Private", in: pane.sharingPopUp)
+        #expect(changes == 1)
+        #expect(self.preferences.standardSharing == .private)
+        pane.refresh()
+        #expect(pane.sharingPopUp.titleOfSelectedItem == "Private")
+        pane.sharingPopUp.select(nil)
+        pane.sharingChanged(nil)
+        #expect(self.preferences.standardSharing == .private)
+    }
+
     @Test func aRejectedKeySaysSoAndTheChosenModelStays() async {
         self.preferences.modelChoice = ModelChoice(provider: .claude, model: "claude-opus-5-6", effort: .maximum)
         let pane = await self.makePane(KeychainDouble([.claude: "sk-ant-api03-abcd1234"]), claude: .failure(.rejectedAPIKey))

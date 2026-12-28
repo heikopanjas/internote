@@ -41,7 +41,20 @@ internal enum MainMenu {
         menu.addItem(Self.item(String(localized: "Close Tab"), action: #selector(AppMenuActions.closeTab(_:)), key: "w"))
         menu.addItem(Self.item(String(localized: "Close Window"), action: #selector(NSWindow.performClose(_:)), key: "w", modifiers: [.command, .shift]))
         menu.addItem(Self.item(String(localized: "Save"), action: #selector(AppMenuActions.saveNotes(_:)), key: "s", target: actions))
+        menu.addItem(.separator())
+        menu.addItem(Self.sharingItem())
         return menu
+    }
+
+    /// Whether the note may leave Internote, for the note in the key window.
+    private static func sharingItem() -> NSMenuItem {
+        let item = NSMenuItem(title: String(localized: "Sharing"), action: nil, keyEquivalent: "")
+        let menu = NSMenu(title: item.title)
+        for choice in NoteSharing.menuItems(target: nil, action: #selector(MainWindowController.setSharing(_:))) {
+            menu.addItem(choice)
+        }
+        item.submenu = menu
+        return item
     }
 
     private static func editMenu(actions: any AppMenuActions) -> NSMenu {

@@ -14,11 +14,9 @@ struct NoteIndexStoreTests {
 
     static let shopping = NoteRecord.testing(
         path: "20261220T152700-wochenendeinkauf.org", title: "Wochenendeinkauf", contexts: ["Haushalt"], modified: 300, tags: ["einkauf", "Wochenende"],
-        todos: [NoteTodo(offset: 10, text: "Milch", state: .open), NoteTodo(offset: 20, text: "Brot", state: .done)],
         body: "Milch\nBrot\nKartoffeln, 2 kg")
     static let meeting = NoteRecord.testing(
-        path: "meeting.org", title: "Meeting mit Müller", contexts: ["Arbeit"], modified: 200, tags: ["work"],
-        todos: [NoteTodo(offset: 5, text: "Agenda", state: .partial)], body: "Brot holen danach")
+        path: "meeting.org", title: "Meeting mit Müller", contexts: ["Arbeit"], modified: 200, tags: ["work"], body: "Brot holen danach")
     static let idea = NoteRecord.testing(path: "sub/idea.org", title: "Idee", modified: 100, body: "Eine Idee über Brot")
 
     func filled() async throws -> NoteIndexStore {
@@ -36,15 +34,13 @@ struct NoteIndexStoreTests {
         #expect(first.title == "Wochenendeinkauf")
         #expect(first.tags == ["einkauf", "Wochenende"])
         #expect(first.modified == Date(timeIntervalSince1970: 300))
-        #expect(first.openTodos == 1)
-        #expect(first.doneTodos == 1)
         #expect(first.excerpt == "Milch")
         #expect(notes[2].tags.isEmpty == true)
     }
 
     @Test(arguments: [
         (NoteFilter.inbox, ["sub/idea.org"]), (.context("Arbeit"), ["meeting.org"]), (.tag("WOCHENENDE"), ["20261220T152700-wochenendeinkauf.org"]),
-        (.openTodos, ["20261220T152700-wochenendeinkauf.org", "meeting.org"]), (.context("Nowhere"), [])
+        (.context("Nowhere"), [])
     ])
     func filtersSelectTheirNotes(filter: NoteFilter, paths: [String]) async throws {
         #expect(try await self.filled().notes(in: filter).map(\.path) == paths)
@@ -53,19 +49,17 @@ struct NoteIndexStoreTests {
     @Test func deletedNotesAreInTheTrashOnly() async throws {
         let store = try await self.filled()
         let old = NoteRecord.testing(
-            path: "old.org", title: "Alt", contexts: ["Arbeit"], modified: 400, tags: ["work", "alt"], todos: [NoteTodo(offset: 1, text: "x", state: .open)],
+            path: "old.org", title: "Alt", contexts: ["Arbeit"], modified: 400, tags: ["work", "alt"],
             isTrashed: true, body: "Brot")
         try await store.upsert(old)
         #expect(try await store.notes(in: .trash).map(\.path) == ["old.org"])
-        for filter in [NoteFilter.all, .inbox, .openTodos, .context("arbeit"), .tag("work"), .tag("alt")] {
+        for filter in [NoteFilter.all, .inbox, .context("arbeit"), .tag("work"), .tag("alt")] {
             #expect(try await store.notes(in: filter).contains { $0.path == "old.org" } == false)
         }
         #expect(try await store.search("Brot", in: .all).contains { $0.path == "old.org" } == false)
         #expect(try await store.search("Brot", in: .trash).map(\.path) == ["old.org"])
-        #expect(try await store.openTodos().contains { $0.path == "old.org" } == false)
         let counts = try await store.counts()
         #expect(counts.all == 3)
-        #expect(counts.openTodos == 2)
         #expect(counts.contexts == [NameCount(name: "Arbeit", count: 1), NameCount(name: "Haushalt", count: 1), NameCount(name: "Trash", count: 1)])
         #expect(counts.tags.map(\.name).contains("alt") == false)
         // The Trash comes last, whatever the alphabet says.
@@ -82,7 +76,6 @@ struct NoteIndexStoreTests {
         #expect(notes.count == 3)
         #expect(notes.first?.title == "Einkauf")
         #expect(notes.first?.tags == ["neu"])
-        #expect(notes.first?.openTodos == 0)
         #expect(try await store.search("milch", in: .all).isEmpty == true)
         #expect(try await store.search("apfel", in: .all).map(\.path) == [Self.shopping.path])
         #expect(try await store.counts().tags.map(\.name) == ["neu", "work"])
@@ -94,7 +87,6 @@ struct NoteIndexStoreTests {
         try await store.remove(path: "never-there.org")
         #expect(try await store.paths() == [Self.meeting.path, Self.idea.path])
         #expect(try await store.search("kartof", in: .all).isEmpty == true)
-        #expect(try await store.openTodos().map(\.path) == [Self.meeting.path])
     }
 
     @Test func searchFindsPrefixesWithoutDiacritics() async throws {
@@ -124,7 +116,6 @@ struct NoteIndexStoreTests {
         let counts = try await self.filled().counts()
         #expect(counts.all == 3)
         #expect(counts.inbox == 1)
-        #expect(counts.openTodos == 2)
         #expect(counts.contexts == [NameCount(name: "Arbeit", count: 1), NameCount(name: "Haushalt", count: 1)])
         #expect(counts.tags == [NameCount(name: "einkauf", count: 1), NameCount(name: "Wochenende", count: 1), NameCount(name: "work", count: 1)])
         #expect(try await NoteIndexStore(url: self.folder.url.appending(path: "empty.sqlite")).counts() == SidebarCounts())
@@ -151,14 +142,6 @@ struct NoteIndexStoreTests {
         #expect(counts.contexts.map(\.key) == ["büro", "garden_work"])
         #expect(try await store.notes(in: .context("Büro")).count == 2)
         #expect(try await store.notes(in: .tag("SHOPPING")).count == 2)
-    }
-
-    @Test func openTodosListOpenAndPartialItemsByNote() async throws {
-        let todos = try await self.filled().openTodos()
-        #expect(todos.map(\.todo.text) == ["Milch", "Agenda"])
-        #expect(todos.map(\.todo.state) == [.open, .partial])
-        #expect(todos.first?.noteTitle == "Wochenendeinkauf")
-        #expect(try await self.filled().openTodos(in: .context("Arbeit")).map(\.path) == [Self.meeting.path])
     }
 
     @Test func deletingTheDatabaseLosesNothingButTheRows() async throws {
@@ -205,11 +188,10 @@ struct NoteIndexStoreTests {
         let store = try NoteIndexStore(url: self.url)
         for number in 0 ..< 1_000 {
             let record = NoteRecord.testing(
-                path: "note-\(number).org", contexts: number.isMultiple(of: 3) ? ["Arbeit"] : [], modified: number, tags: ["tag\(number % 10)"],
-                todos: [NoteTodo(offset: 1, text: "Punkt", state: number.isMultiple(of: 2) ? .open : .done)], body: "Text \(number)\nmore")
+                path: "note-\(number).org", contexts: number.isMultiple(of: 3) ? ["Arbeit"] : [], modified: number, tags: ["tag\(number % 10)"], body: "Text \(number)\nmore")
             try await store.upsert(record)
         }
-        for filter in [NoteFilter.all, .inbox, .context("Arbeit"), .tag("TAG3"), .openTodos] {
+        for filter in [NoteFilter.all, .inbox, .context("Arbeit"), .tag("TAG3")] {
             let clock = ContinuousClock()
             var count = 0
             let duration = try await clock.measure {

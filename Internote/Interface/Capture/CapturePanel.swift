@@ -12,6 +12,9 @@ internal final class CapturePanel: NSPanel {
     internal var onCancel: () -> Void = {}
     internal var onToggleChecklist: () -> Void = {}
     internal var onToggleSource: () -> Void = {}
+    internal var onSetSharing: (NoteSharing?) -> Void = { _ in }
+    /// The draft's own sharing, for the check mark in File › Sharing.
+    internal var sharing: NoteSharing?
     /// Whether the text shows as source, for the title of View › Show Source.
     internal var isShowingSource = false
 
@@ -55,7 +58,16 @@ internal final class CapturePanel: NSPanel {
         self.onToggleSource()
     }
 
+    /// File › Sharing while the panel is the key window, for the draft.
+    @objc internal func setSharing(_ sender: NSMenuItem) {
+        self.onSetSharing(sender.sharing)
+    }
+
     override internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(self.setSharing(_:)) {
+            menuItem.state = menuItem.sharing == self.sharing ? .on : .off
+            return true
+        }
         guard menuItem.action == #selector(self.toggleSource(_:)) else {
             return super.validateMenuItem(menuItem)
         }
