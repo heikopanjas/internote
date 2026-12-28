@@ -58,10 +58,9 @@ struct NoteIndexerTests {
     /// Everything the index holds about the notes, in a stable order.
     func dump(_ store: NoteIndexStore) async throws -> [String] {
         let notes = try await store.notes(in: .all).map { "\($0)" }.sorted()
-        let todos = try await store.openTodos().map { "\($0)" }.sorted()
         let counts = "\(try await store.counts())"
         let search = try await store.search("milch", in: .all).map(\.path)
-        return notes + todos + [counts] + search
+        return notes + [counts] + search
     }
 
     @Test func deletingTheIndexRebuildsTheSameRows() async throws {
@@ -108,7 +107,6 @@ struct NoteIndexerTests {
         await library.save(url)
         await indexer.flush()
         #expect(try await indexer.store.search("brot", in: .all).map(\.path) == ["a.org"])
-        #expect(try await indexer.store.openTodos().count == 2)
         await library.closeView(view)
         try self.notes.remove("a.org")
         await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
@@ -161,9 +159,9 @@ struct NoteIndexerTests {
     func contents(of url: URL) throws -> [String] {
         let connection = try SQLiteConnection(url: url)
         return try [
-            "SELECT path || '|' || ifnull(id, '-') || '|' || title || '|' || disk_version || '|' || open_todos || '|' || done_todos || '|' || is_trashed FROM notes",
+            "SELECT path || '|' || ifnull(id, '-') || '|' || title || '|' || disk_version || '|' || is_trashed FROM notes",
             "SELECT path || '|' || key || '|' || name FROM note_tags", "SELECT path || '|' || key || '|' || name FROM note_contexts",
-            "SELECT path || '|' || offset || '|' || text || '|' || state FROM todos", "SELECT path || '|' || title || '|' || body || '|' || tags FROM notes_fts"
+            "SELECT path || '|' || title || '|' || body || '|' || tags FROM notes_fts"
         ].flatMap { sql in
             return try connection.query(sql) { $0.text(0) }.sorted()
         }
@@ -191,7 +189,9 @@ struct NoteIndexerTests {
         await library.start()
         // Without an ID in the file there is none in the index.
         #expect(try await self.isUpToDate(indexer) == true)
-        try await library.toggleTodo(in: list, at: 2)
+        let listView = try await library.openView(on: list)
+        try await library.toggleCheckbox(in: list, at: 2)
+        await library.closeView(listView)
         #expect(try await self.isUpToDate(indexer) == true)
         try await library.setTrashed(true, in: list)
         #expect(try await self.isUpToDate(indexer) == true)
@@ -275,17 +275,17 @@ struct NoteIndexerTests {
         await library.start()
         await indexer.flush()
         let other = try SQLiteConnection(url: self.indexFile)
-        try other.execute("DROP TABLE todos")
+        try other.execute("DROP TABLE note_contexts")
         try self.notes.write("a.org", Self.note + "- [ ] Brot\n")
         await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
         #expect(try await self.isUpToDate(indexer) == true)
         // The second time the note waits, and other notes are stored on.
-        try SQLiteConnection(url: self.indexFile).execute("ALTER TABLE todos RENAME TO gone")
-        let third = try self.notes.write("c.org", "- [ ] Dritte\n")
+        try SQLiteConnection(url: self.indexFile).execute("ALTER TABLE note_contexts RENAME TO gone")
+        let third = try self.notes.write("c.org", "#+FILETAGS: :@Büro:\nDritte\n")
         await library.handle([FileWatcher.Event(url: third, needsRescan: false)])
         await indexer.flush()
         #expect(try await indexer.store.paths() == ["a.org", "b.org"])
-        try SQLiteConnection(url: self.indexFile).execute("ALTER TABLE gone RENAME TO todos")
+        try SQLiteConnection(url: self.indexFile).execute("ALTER TABLE gone RENAME TO note_contexts")
         let fourth = try self.notes.write("d.org", "Vierte\n")
         await library.handle([FileWatcher.Event(url: fourth, needsRescan: false)])
         #expect(try await self.isUpToDate(indexer) == true)

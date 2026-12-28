@@ -11,8 +11,6 @@ internal struct NoteSummary: Equatable, Sendable {
     internal let contexts: [String]
     internal let tags: [String]
     internal let modified: Date
-    internal let openTodos: Int
-    internal let doneTodos: Int
     /// The search snippet with its matches marked, or the first line of the body.
     internal var excerpt: String
 }

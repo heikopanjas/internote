@@ -18,8 +18,6 @@ extension NoteFilter {
                 return ("EXISTS (SELECT 1 FROM note_contexts c WHERE c.path = n.path AND c.key = ?)", [.text(Mention.key(context))])
             case .tag(let tag):
                 return ("EXISTS (SELECT 1 FROM note_tags t WHERE t.path = n.path AND t.key = ?)", [.text(Mention.key(tag))])
-            case .openTodos:
-                return ("n.open_todos > 0", [])
         }
     }
 }

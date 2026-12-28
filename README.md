@@ -13,7 +13,7 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 - **No markup in the way.** Headings, *emphasis*, and links look like what they are, without org's stars, slashes, and brackets. Show the source to see them.
 - **Tables.** Org tables show with aligned columns and wrapped text. Change them in the source view.
 - **Folding.** Fold headings to see the outline of a long note. The file stays as it is.
-- **Checklists.** Org checkboxes can be ticked in the note or straight from the sidebar, which lists the open items of all notes.
+- **Checklists.** Org checkboxes can be ticked in the note, and counters such as `[1/3]` follow.
 - **Full-text search.** Results appear while you type.
 - **Structured queries.** Combine contexts, tags, words, and phrases, such as `@Home and (#shopping or milk) not "oat milk"`.
 - **Tabs.** Each note keeps its own caret, scroll position, and undo history.

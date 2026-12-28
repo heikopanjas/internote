@@ -21,7 +21,6 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal let aiQuery = AIQueryController()
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
-    internal var onToggle: (OpenTodo) -> Void = { _ in }
     /// Called with the note to delete, and whether it is in the Trash already.
     internal var onDelete: (String, Bool) -> Void = { _, _ in }
     internal var onPutBack: (String) -> Void = { _ in }
@@ -128,9 +127,6 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         }
         self.tabs.onActivate = { [weak self] url in
             self?.sidebar.reveal(url.flatMap { self?.path(of: $0) })
-        }
-        self.sidebar.onToggle = { [weak self] todo in
-            self?.onToggle(todo)
         }
         self.sidebar.onDelete = { [weak self] path, isTrashed in
             self?.onDelete(path, isTrashed)

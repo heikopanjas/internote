@@ -32,7 +32,7 @@ The org files are the only source of truth. Everything else, SQLite included, ca
 | Decision | Choice | Reason |
 | --- | --- | --- |
 | Source of truth | One `.org` file per note in a notes folder | Emacs, git, and backups keep working; nothing is locked in a database |
-| SQLite | Derived index only: FTS5, contexts, tags, open TODOs | Fast sidebar queries and search; deleting the database file loses nothing |
+| SQLite | Derived index only: FTS5, contexts, tags | Fast sidebar queries and search; deleting the database file loses nothing |
 | Document engine | Intertext, used through `LiveWorkspace` (`IntertextHost`) | Parsing, IDs, links, editing, undo, presentation, conflicts, and recovery already exist and are tested |
 | Role of the app | Intertext host: disk I/O, FSEvents, rendering, SQLite | Intertext never touches the disk by design; the host contract says what the app owns |
 | UI toolkit | AppKit only, no SwiftUI | Same as Interdict; TextKit 2 needs AppKit anyway |
@@ -75,7 +75,7 @@ Every note is an ordinary org file that Emacs and org-roam read without changes.
 | Modified | File modification time | Never absent |
 | Checklist item | `- [ ]`, `- [X]`, `- [-]` (partial), in any list | Not a TODO |
 | Progress counter | `[/]` or `[%]` on a heading or a parent list item | No counter shown |
-| TODO heading | `* TODO …` / `* DONE …` | Counts as an open TODO when `TODO` |
+| TODO heading | `* TODO …` / `* DONE …` | Ordinary text |
 
 Changed on 2026-12-24: contexts and tags are typed in the text as `@Name` and `#name`, outside code, links, and keyword lines; a finished name leaves the text and joins `#+FILETAGS:`, so the source holds only what org knows. New notes no longer get `#+CATEGORY:`, since org allows one per file. Names hold letters, digits, and `_`, with at least one letter; a `-` becomes `_`, since Emacs can’t search for a tag with a hyphen. Names are compared without case, umlauts included. `@` and `#` words that stay in the title or text are ordinary text.
 
@@ -228,8 +228,6 @@ CREATE TABLE notes (
   created      INTEGER NOT NULL,     -- Unix seconds
   modified     INTEGER NOT NULL,
   disk_version TEXT NOT NULL,
-  open_todos   INTEGER NOT NULL,
-  done_todos   INTEGER NOT NULL,
   is_trashed   INTEGER NOT NULL         -- the file tag @Trash; since schema version 4
 );
 CREATE INDEX notes_modified ON notes(modified DESC);
@@ -241,13 +239,6 @@ CREATE TABLE note_tags (
 ) WITHOUT ROWID;
 CREATE INDEX note_tags_key ON note_tags(key);
 -- note_contexts has the same columns and index; a note without rows there is in the Inbox
-CREATE TABLE todos (
-  path   TEXT NOT NULL REFERENCES notes(path) ON DELETE CASCADE,
-  offset INTEGER NOT NULL,           -- UTF-8 offset of the checkbox or TODO keyword
-  text   TEXT NOT NULL,
-  state  INTEGER NOT NULL,           -- 0 open, 1 done, 2 partial
-  PRIMARY KEY (path, offset)
-) WITHOUT ROWID;
 CREATE VIRTUAL TABLE notes_fts USING fts5(
   path UNINDEXED, title, body, tags,
   tokenize = 'unicode61 remove_diacritics 2'
@@ -255,9 +246,9 @@ CREATE VIRTUAL TABLE notes_fts USING fts5(
 ```
 
 - [ ] `SQLiteConnection`: open, prepare with a statement cache, bind, step, finalize, transactions; errors carry the SQLite code and message; `PRAGMA foreign_keys = ON`
-- [ ] `NoteRecord` extraction from Intertext’s `workspace.files[key].document`: title, contexts from the `metadata.tags` with a leading `@` and `metadata.fields["category"]`, tags from the other `metadata.tags` and heading tags, TODOs from checkbox list items and `TODO`/`DONE` headings, body from `document.plainText`
-- [ ] Upsert one note per transaction (notes row, tags, todos, FTS row deleted and inserted); skip notes whose `disk_version` is unchanged
-- [ ] Queries: notes for All, Inbox, a context, a tag, or Open TODOs, newest first; counts per context and tag for the sidebar
+- [ ] `NoteRecord` extraction from Intertext’s `workspace.files[key].document`: title, contexts from the `metadata.tags` with a leading `@` and `metadata.fields["category"]`, tags from the other `metadata.tags` and heading tags, body from `document.plainText`
+- [ ] Upsert one note per transaction (notes row, tags, FTS row deleted and inserted); skip notes whose `disk_version` is unchanged
+- [ ] Queries: notes for All, Inbox, a context, or a tag, newest first; counts per context and tag for the sidebar
 - [ ] Search: each typed term quoted and given a `*` suffix for prefix matching, ranked by `bm25(notes_fts, 0, 5.0, 1.0, 2.0)` (title weighs most), with `snippet()` on the body for the list, joined with the current sidebar filter, limit 200
 
 Acceptance: deleting the database and relaunching rebuilds the same rows; searching `kartof` finds the sample note; `Muller` finds `Müller`; any list query over 1,000 notes returns in under 50 ms.
@@ -278,12 +269,12 @@ Acceptance: from any app, including one in full screen, hotkey, typing, and ⌘�
 Changed on 2026-12-20: two columns instead of three, with the notes in the sidebar tree and a title bar across the whole window.
 
 - [x] `NSSplitViewController` with two panes: sidebar and editor; the title bar and toolbar span the whole window
-- [x] Sidebar: source-list `NSOutlineView` with Library (All Notes, Inbox, Open TODOs), Contexts, and Tags, each with a count and its notes behind a disclosure triangle
-- [x] Open TODOs: holds the notes with open items, and under each note the open checklist items themselves, each with a working checkbox that calls `toggleCheckbox` through `LiveWorkspace.changeSet(for:)` (call `updateIndex()` first when the note has unsaved edits). This is the shopping-list view
+- [x] Sidebar: source-list `NSOutlineView` with Library (All Notes, Inbox), Contexts, and Tags, each with a count and its notes behind a disclosure triangle
+- Taken out again on 2026-12-28, since it wasn't useful enough: Open TODOs: held the notes with open items, and under each note the open checklist items themselves, each with a working checkbox that calls `toggleCheckbox` through `LiveWorkspace.changeSet(for:)` (call `updateIndex()` first when the note has unsaved edits). This is the shopping-list view
 - [x] Title bar (changed 2026-12-20): drawn by the app to match Rex, with the sidebar symbol and the tabs; New Note is in the File menu; the search field sits at the top of the sidebar and narrows every entry
 - [x] Delete puts the note into the special context `@Trash`, a file tag (changed 2026-12-24), listed only there; Delete in the Trash moves the file to the system’s Trash with `NSWorkspace.recycle`, and Put Back takes a note out
 
-Acceptance: ticking an item in Open TODOs changes exactly the checkbox bytes and its parents and cookies in the file, and the item leaves the list; Emacs shows the change on revert.
+Acceptance: ticking an item in a note changes exactly the checkbox bytes and its parents and cookies in the file; Emacs shows the change on revert.
 
 ### B6: Editor
 

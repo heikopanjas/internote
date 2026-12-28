@@ -408,40 +408,6 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
-    /// The open items the sidebar lists under Open TODOs.
-    func openTodos(in delegate: AppDelegate) -> [OpenTodo] {
-        return delegate.mainWindow.sidebar.nodes.flatMap(\.subtree).compactMap { node in
-            if case .todo(let todo) = node.kind {
-                return todo
-            }
-            return nil
-        }
-    }
-
-    @Test func tickingAnOpenItemWritesTheNote() async throws {
-        let folder = try self.test.chooseNotesFolder()
-        let header = ":PROPERTIES:\n:ID: x\n:END:\n#+TITLE: Einkauf\n"
-        let source = header + "- [ ] Milch\n"
-        try Data(source.utf8).write(to: folder.appending(path: "list.org"))
-        let delegate = self.launch()
-        await delegate.libraryTask?.value
-        await delegate.mainWindow.reloadTask?.value
-        await delegate.mainWindow.reload()
-        guard let todo = self.openTodos(in: delegate).last else {
-            Issue.record("expected an open item")
-            return
-        }
-        delegate.mainWindow.onToggle(todo)
-        #expect(await waitUntil { (try? String(contentsOf: folder.appending(path: "list.org"), encoding: .utf8)) == header + "- [X] Milch\n" })
-        #expect(await waitUntil { self.openTodos(in: delegate).isEmpty })
-        // Nothing to tick at the title line: the failure only reloads the list.
-        let stale = OpenTodo(path: todo.path, noteTitle: todo.noteTitle, todo: NoteTodo(offset: 0, text: "", state: .open), diskVersion: "v1")
-        await delegate.toggle(stale)?.value
-        #expect(delegate.mainWindow.reloadTask != nil)
-        await delegate.mainWindow.reloadTask?.value
-        await self.finish(delegate)
-    }
-
     /// Waits until the sidebar lists exactly these entries with notes, as `title: paths`.
     func sidebarShows(_ expected: [String: [String]], in delegate: AppDelegate) async -> Bool {
         return await waitUntil {
@@ -563,10 +529,9 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
-    @Test func tickingAndDeletingNeedALibrary() {
+    @Test func deletingNeedsALibrary() {
         let delegate = self.launch()
         defer { self.close(delegate) }
-        #expect(delegate.toggle(OpenTodo(path: "a.org", noteTitle: "a", todo: NoteTodo(offset: 0, text: "", state: .open), diskVersion: "v1")) == nil)
         #expect(delegate.deleteNote("a.org", isTrashed: false) == nil)
         #expect(delegate.putBack("a.org") == nil)
     }

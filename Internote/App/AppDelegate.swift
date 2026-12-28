@@ -80,9 +80,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.onClose = { [weak self] in
             self?.saveNotes(nil)
         }
-        self.mainWindow.onToggle = { [unowned self] todo in
-            self.toggle(todo)
-        }
         self.mainWindow.onDelete = { [unowned self] path, isTrashed in
             self.deleteNote(path, isTrashed: isTrashed)
         }
@@ -445,23 +442,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     private static func client(for provider: ProviderID, in environment: AppEnvironment) -> ProviderClient {
         return ProviderClient(api: provider.api, keychain: KeychainStore(api: environment.keychain, configuration: provider.keychain), http: environment.http)
-    }
-
-    /// Ticks an open item in its note; the index change then removes it from the list. A failed tick reloads the list.
-    @discardableResult
-    internal func toggle(_ todo: OpenTodo) -> Task<Void, Never>? {
-        guard let library = self.library else {
-            return nil
-        }
-        let url = library.folder.appending(path: todo.path)
-        return Task {
-            do {
-                try await library.toggleTodo(in: url, at: todo.todo.offset, of: DiskVersion(todo.diskVersion))
-            }
-            catch {
-                await self.show(error, changing: url, in: library)
-            }
-        }
     }
 
     /// After a sidebar action failed: reloads the sidebar, which may show an older state, and tells the user what the system refused.

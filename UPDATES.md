@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-28 (v0.34.0, open todos taken out of the sidebar 19:08)
+
+- decision by the maintainer: the entry open todos leaves the sidebar, since it isn't useful enough for its place. checkboxes are ticked in the note, as before
+- everything only this entry needed is gone too: the open items in the index, ticking items of notes that aren't open, flipping todo headings, and following an item through later changes of its file
+- deleting and putting back is now the only change of a note that isn't open, and reads and writes the file in one go
+- the index is built anew once
+- version bump: 0.33.1 to 0.34.0 (minor - a feature removed)
+
 ### 2026-12-28 (v0.33.1, no modification date in the note 18:55)
 
 - decision by the maintainer, taking back the one from earlier today: notes no longer get #+INTERNOTE_MODIFICATION_DATE, and the date of the file counts again for the order of the notes

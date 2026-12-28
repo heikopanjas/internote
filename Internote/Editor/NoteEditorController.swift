@@ -521,7 +521,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             return
         }
         Task {
-            try? await library.toggleTodo(in: url, at: offset)
+            try? await library.toggleCheckbox(in: url, at: offset)
             self.followSource()
         }
     }
@@ -624,7 +624,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             return
         }
         guard document.revision == self.revision else {
-            // The source moved on, such as by a tick from Open TODOs, before the text followed it: the text follows now, which
+            // The source moved on, such as by a deletion in the sidebar, before the text followed it: the text follows now, which
             // takes this change back; characters can't change while the text storage processes an edit.
             Task {
                 self.followSource()

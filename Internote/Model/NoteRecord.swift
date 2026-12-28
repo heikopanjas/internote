@@ -14,18 +14,8 @@ internal struct NoteRecord: Equatable, Sendable {
     internal let diskVersion: String
     /// The other file tags and the headings' tags, case kept, without repeats ignoring case.
     internal let tags: [String]
-    internal let todos: [NoteTodo]
     /// Whether the note is deleted: its file has the file tag `@Trash`.
     internal let isTrashed: Bool
     /// The reader's text of the note, for search.
     internal let body: String
-
-    /// Items that are open or partially done.
-    internal var openTodos: Int {
-        return self.todos.filter { $0.state != .done }.count
-    }
-
-    internal var doneTodos: Int {
-        return self.todos.filter { $0.state == .done }.count
-    }
 }
