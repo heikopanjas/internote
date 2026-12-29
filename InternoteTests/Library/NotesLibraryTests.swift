@@ -11,7 +11,7 @@ import Testing
 
 @MainActor
 struct NotesLibraryTests {
-    static let withID = ":PROPERTIES:\n:ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10\n:END:\n#+TITLE: Einkauf\n\n- [ ] Milch\n"
+    nonisolated static let withID = ":PROPERTIES:\n:ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10\n:END:\n#+TITLE: Einkauf\n\n- [ ] Milch\n"
     static let withoutID = "#+TITLE: Notiz\n\nText\n"
 
     let notes: NoteFolder
@@ -202,9 +202,9 @@ struct NotesLibraryTests {
         let library = self.makeLibrary()
         await library.scan()
         let view = try await library.openView(on: url)
-        #expect(library.setKeyword(NoteSharing.keyword, to: nil, in: url).isEmpty == true)
+        #expect(library.editHeader(of: url) { NoteSharing.setting(nil, in: $0) }.isEmpty == true)
         #expect(self.text(of: url, in: library) == Self.withoutID)
-        #expect(library.setKeyword(NoteSharing.keyword, to: "private", in: url).count == 2)
+        #expect(library.editHeader(of: url) { NoteSharing.setting(.private, in: $0) }.count == 2)
         let text = try #require(self.text(of: url, in: library))
         #expect(text.wholeMatch(of: /:PROPERTIES:\n:ID: \S+\n:END:\n#\+TITLE: Notiz\n#\+INTERNOTE_SHARING: private\n\nText\n/) != nil)
         await library.closeView(view)
@@ -867,6 +867,54 @@ struct NotesLibraryTests {
         #expect(self.recorder.events.last == .saveFailed(url))
         #expect(try self.notes.read("a.org") == Self.withID + "mine")
         #expect(library.openNotes.isEmpty == true)
+    }
+
+    /// Another app writes the file twice while the app replaces it. After a restart both of its texts and the unsaved one are there.
+    @Test func aContestedSaveLosesNeitherSide() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        var configuration = LibraryConfiguration.testing(recovery: self.recovery.url)
+        configuration.moves = NoteReplacementTests.contested(["first\n", "second\n"])
+        let library = NotesLibrary(folder: self.notes.temporary.url, configuration: configuration)
+        library.onEvent = self.recorder.record
+        _ = try await self.edit(url, in: library, typing: "mine")
+        #expect(await library.save(url) == .conflict(.kept))
+        guard case .displaced(url, "Einkauf", let copy)? = self.recorder.events.first(where: { $0.url == url && $0 != .conflict(url) && $0 != .indexed(url) }) else {
+            Issue.record("expected to be told about the copy")
+            return
+        }
+        #expect(library.live.conflict(in: url)?.text == "first\n")
+        await library.shutDown()
+        let next = self.makeLibrary()
+        await next.start()
+        #expect(next.conflicts == [url])
+        #expect(self.text(of: url, in: next) == Self.withID + "mine")
+        #expect(try self.notes.read("a.org") == "first\n")
+        #expect(try String(contentsOf: copy, encoding: .utf8) == "second\n")
+        await next.shutDown()
+    }
+
+    @Test func aFileThatGoesBackToItsOldTextIsSavedOver() async throws {
+        let url = try self.notes.write("a.org", Self.withID)
+        var configuration = LibraryConfiguration.testing(recovery: self.recovery.url)
+        let counter = NoteReplacementTests.Counter()
+        // Another app writes, and takes that back once the app has put its version back.
+        configuration.moves.exchange = { first, second in
+            let index = counter.next()
+            if index == 0 {
+                try? Data("theirs".utf8).write(to: second, options: .atomic)
+            }
+            let code = FileMoves.live.exchange(first, second)
+            if index == 1 {
+                try? Data(Self.withID.utf8).write(to: second, options: .atomic)
+            }
+            return code
+        }
+        let library = NotesLibrary(folder: self.notes.temporary.url, configuration: configuration)
+        _ = try await self.edit(url, in: library, typing: "mine")
+        #expect(await library.save(url) == .saved)
+        #expect(try self.notes.read("a.org") == Self.withID + "mine")
+        #expect(library.live.isDirty(url) == false)
+        await library.shutDown()
     }
 
     @Test func textThatCannotBeKeptIsAtRisk() async throws {

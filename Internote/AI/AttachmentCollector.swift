@@ -8,11 +8,13 @@ internal struct AttachmentCollector {
     internal static let standardLimit = 200_000
 
     /// A note as it is now.
-    internal struct Found {
+    internal struct Found: Equatable {
         internal let note: AIAttachment
         internal let isDeleted: Bool
-        /// What the note itself says about its sharing; nil when the setting decides.
-        internal let ownSharing: NoteSharing?
+        /// Whether the note itself says that anyone may read it, not only the setting.
+        internal let isMarkedPublic: Bool
+        /// Whether its file has another text than the open note, so nobody knows yet which one counts. Such a note doesn't go along.
+        internal let isUnsettled: Bool
     }
 
     internal let library: NotesLibrary
@@ -24,33 +26,43 @@ internal struct AttachmentCollector {
 
     /// What the user picked by hand always goes along, whatever its size. Then come the notes of contexts and tags, the newest first, as
     /// long as there is room; one that is too long doesn't keep out the shorter ones after it. Deleted notes stay out, and private ones
-    /// in every case, a selection from one included.
+    /// in every case, a selection from one included. So do notes whose file has another text than the open note, and a selection from a text
+    /// that isn't there anymore.
     internal func attachments(for sources: [AISource]) async -> AIAttachments {
         var result = AIAttachments()
         var attached: Set<URL> = []
         for source in sources {
             switch source {
-                case .selection(let text, let url):
-                    let title = self.library.title(of: url)
-                    guard let found = await self.note(at: url, title: title, modified: nil) else {
-                        result.leftOut.append(title)
+                case .selection(let text, let shown, let url):
+                    guard let current = await self.library.current(url) else {
+                        result.leftOut.append(self.library.title(of: url))
                         break
                     }
-                    if found.note.sharing == .private {
-                        result.withheld.append(title)
-                        attached.insert(url.standardizedFileURL)
+                    let note = self.found(current, modified: nil).note
+                    if note.sharing == .private {
+                        result.withheld.append(note.title)
+                        attached.insert(current.url)
+                    }
+                    else if current.isUnsettled == true || current.source.utf8.suffix(shown.utf8.count).elementsEqual(shown.utf8) == false {
+                        result.leftOut.append(note.title)
                     }
                     else {
-                        result.notes.append(AIAttachment(title: title, text: text, isExcerpt: true, url: url, sharing: found.note.sharing))
+                        result.notes.append(AIAttachment(title: note.title, text: text, isExcerpt: true, url: url, sharing: note.sharing))
                     }
                 case .note(let url) where attached.insert(url.standardizedFileURL).inserted == true:
-                    await self.attach(url, title: self.library.title(of: url), modified: await NoteFiles.dates(of: url)?.modified, to: &result)
+                    await self.attach(url, to: &result)
                 case .note, .mention:
                     break
             }
         }
+        let mentions = sources.compactMap { source -> Mention? in
+            guard case .mention(let mention) = source else {
+                return nil
+            }
+            return mention
+        }
         var room = self.limit - result.characterCount
-        for note in await self.notes(of: sources) {
+        for note in await self.notes(with: mentions) {
             let url = self.library.folder.appending(path: note.path).standardizedFileURL
             guard attached.insert(url).inserted == true else {
                 continue
@@ -58,7 +70,7 @@ internal struct AttachmentCollector {
             // Hardly any note fits into the last bit, so the rest isn't even read.
             if room > self.limit / 100 {
                 let count = result.notes.count
-                await self.attach(url, title: note.title, modified: note.modified, within: room, to: &result)
+                await self.attach(url, foundBy: mentions, within: room, to: &result)
                 room -= result.notes[count...].reduce(0) { $0 + $1.text.count }
             }
             else {
@@ -69,34 +81,31 @@ internal struct AttachmentCollector {
     }
 
     /// The notes with any of the contexts and tags, the newest first.
-    private func notes(of sources: [AISource]) async -> [NoteSummary] {
-        let queries = sources.compactMap { source -> Query? in
-            guard case .mention(let mention) = source else {
-                return nil
-            }
-            return mention.kind == .context ? .context(mention.name) : .tag(mention.name)
-        }
-        guard queries.isEmpty == false else {
+    private func notes(with mentions: [Mention]) async -> [NoteSummary] {
+        guard mentions.isEmpty == false else {
             return []
         }
+        let queries = mentions.map { $0.kind == .context ? Query.context($0.name) : .tag($0.name) }
         return (try? await self.store?.notes(matching: .any(queries), limit: nil)) ?? []
     }
 
-    /// Adds one note. With `room` it comes from a context or a tag and has to fit.
-    private func attach(_ url: URL, title: String, modified: Date?, within room: Int? = nil, to result: inout AIAttachments) async -> Void {
-        guard let found = await self.note(at: url, title: title, modified: modified) else {
-            result.leftOut.append(title)
+    /// Adds one note. With `mentions` it comes from one of these contexts and tags and has to fit into `room`.
+    private func attach(_ url: URL, foundBy mentions: [Mention]? = nil, within room: Int = .max, to result: inout AIAttachments) async -> Void {
+        let modified = await Self.modified(url)
+        guard let current = await self.library.current(url) else {
+            result.leftOut.append(self.library.title(of: url))
             return
         }
-        // The index may not know yet that a note was deleted a moment ago.
-        if room != nil, found.isDeleted == true {
+        let found = self.found(current, modified: modified)
+        // The index may not know yet that a note was deleted, or lost the context or the tag, a moment ago.
+        if let mentions = mentions, found.isDeleted == true || current.hasAny(of: mentions) == false {
             return
         }
         if found.note.sharing == .private {
-            result.withheld.append(title)
+            result.withheld.append(found.note.title)
         }
-        else if let room = room, found.note.text.count > room {
-            result.leftOut.append(title)
+        else if found.isUnsettled == true || found.note.text.count > room {
+            result.leftOut.append(found.note.title)
         }
         else {
             result.notes.append(found.note)
@@ -104,18 +113,24 @@ internal struct AttachmentCollector {
     }
 
     /// A note as it is now, with edits that aren't saved yet; nil when it can't be read.
-    internal func note(at url: URL, title: String, modified: Date?) async -> Found? {
-        guard let source = await self.library.source(of: url) else {
-            return nil
-        }
-        let text = String(decoding: source.utf8.dropFirst(NoteHeader.end(of: source)), as: UTF8.self).trimmingCharacters(in: .newlines)
-        let mentions = NoteFileTags.mentions(in: source)
+    internal func note(at url: URL) async -> Found? {
+        let modified = await Self.modified(url)
+        return await self.library.current(url).map { self.found($0, modified: modified) }
+    }
+
+    private func found(_ current: CurrentNote, modified: Date?) -> Found {
+        let mentions = NoteFileTags.mentions(in: current.source)
         let kept = mentions.filter { NoteTrash.mention.isSame(as: $0) == false }
         let names = { (kind: Mention.Kind) in kept.filter { $0.kind == kind }.map { Mention.displayName($0.name) } }
-        let sharing = NoteSharing(source: source)
         let note = AIAttachment(
-            title: title, text: text, contexts: names(.context), tags: names(.tag), modified: modified, url: url,
-            sharing: sharing ?? self.standardSharing)
-        return Found(note: note, isDeleted: kept.count < mentions.count, ownSharing: sharing)
+            title: current.title, text: current.body.trimmingCharacters(in: .newlines), contexts: names(.context), tags: names(.tag), modified: modified, url: current.url,
+            sharing: current.sharing(standard: self.standardSharing))
+        return Found(
+            note: note, isDeleted: kept.count < mentions.count, isMarkedPublic: current.sharing(standard: .private) == .public, isUnsettled: current.isUnsettled)
+    }
+
+    /// The day the note changed last, which is all a model gets: saving the note once more makes no other attachment of it.
+    private static func modified(_ url: URL) async -> Date? {
+        return await NoteFiles.dates(of: url).map { Calendar.current.startOfDay(for: $0.modified) }
     }
 }

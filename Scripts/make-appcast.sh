@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Writes the signed Sparkle feed that offers a release, and checks it. The feed names the release's zip on GitHub, so publish that first.
+# Beside the feed it writes archive.sha256, the digest of the zip it signed, which release.py compares with the published file.
 # Usage: Scripts/make-appcast.sh <Internote-X.Y.Z.zip> <release notes .md> <appcast.xml to write>
 # Signs with the key in SPARKLE_ED_PRIVATE_KEY, or else with the one in the login keychain.
 set -euo pipefail
@@ -78,5 +79,7 @@ if problems:
     sys.exit("Error: " + "; ".join(problems))
 PY
 mkdir -p "$(dirname "$FEED")"
+# Of the copy that was signed, whatever happened to the archive since.
+shasum -a 256 "${WORK}/updates/${NAME}.zip" | cut -d " " -f 1 >"$(dirname "$FEED")/archive.sha256"
 mv "${WORK}/appcast.xml" "$FEED"
 echo "==> Feed for ${VERSION}: ${FEED}"

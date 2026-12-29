@@ -6,6 +6,20 @@
 
 The consolidated review has **54 open findings**. Local probes or builds reproduced 38 behaviors. Code inspection identified 16 further risks. The total includes contract gaps and product decisions. F01–F52 retain their original numbers. F53 and F54 appear in the phases where the fixes belong.
 
+## Progress
+
+| Fixed | In | Evidence |
+|---|---|---|
+| [F01](#f01) | Internote 0.48.1 | `NoteReplacementTests`, `NotesLibraryTests.aContestedSaveLosesNeitherSide`, and a run on APFS, HFS+, exFAT and FAT images. The rollback stops at the second foreign version, so the older one stays in place and the newer one is the reported copy. |
+| [F02](#f02), [F06](#f06) | Internote 0.48.1 | `AttachmentCollectorTests`, `LinkReaderTests` and `AppDelegateTests`, which inspect the request. The recommendation was adopted: a note in conflict is withheld from AI, and the stricter side decides about printing. |
+| [F03](#f03) | Internote 0.48.1 | `HeaderInverseTests` and `EditorSharingTests`, compared by bytes. |
+| [F04](#f04) | Internote 0.48.1 | `AIQueryControllerTests` and `LinkReaderTests`, with suspended collection and changes during the prompt. |
+| [F05](#f05) | Internote 0.48.1 | `SourceLinesTests`, also for mixed endings and a byte order mark. Intertext needed no change. |
+| [F13](#f13) | Intertext 0.21.1 | `SharedHistoryTests`, with the named example and 40 random sequences compared with full texts. |
+| [F49](#f49) | Internote 0.48.1 | `test_release.py`, and `make-appcast.sh` with a throwaway key. The workflows have not run on GitHub yet. |
+
+These are all P0 findings and the one that comes before publishing. The other 46 findings and the manual checks are open. The counts and descriptions below are those of the review.
+
 ## First actions
 
 | Order | Work | Evidence | Completion condition |

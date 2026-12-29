@@ -1286,6 +1286,67 @@ struct AppDelegateTests {
         self.close(delegate)
     }
 
+    /// Quitting waits until the user knows that another app's version is only a file of its own now.
+    @Test(arguments: [0, 1])
+    func aVersionThatLostItsPlaceIsShown(answer: Int) async throws {
+        self.test.libraryMoves = NoteReplacementTests.contested(["Erste\n", "Zweite\n"])
+        self.test.alerts.answer = answer
+        let (delegate, url) = try await self.launchWithNote()
+        try await self.edit(url, in: delegate)
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [true] })
+        #expect(self.test.alerts.messages == ["Another app changed “Einkauf” while Internote saved it."])
+        #expect(self.test.alerts.buttons == [["OK", "Show in Finder"]])
+        let path = try #require(self.test.alerts.details.first?.split(separator: "\n").last.map(String.init))
+        #expect(try String(contentsOfFile: path, encoding: .utf8) == "Zweite\n")
+        #expect(self.test.revealer.revealed.map { $0.path(percentEncoded: false) } == (answer == 1 ? [path] : []))
+        #expect(try String(contentsOf: url, encoding: .utf8) == "Erste\n")
+        self.close(delegate)
+    }
+
+    /// The file became private while the open note still has unsaved edits.
+    @Test func aConflictWithAPrivateFileAsksBeforePrinting() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.mainWindow.tabs.open(url).value
+        delegate.mainWindow.editor?.set(sharing: .public)
+        try Data("#+INTERNOTE_SHARING: private\nGeheim\n".utf8).write(to: url)
+        await delegate.library?.scan()
+        #expect(delegate.library?.conflicts == [url])
+        await delegate.printNote().value
+        await delegate.exportNote().value
+        #expect(self.test.alerts.messages == ["“Einkauf” is private.", "“Einkauf” is private."])
+        #expect(self.test.printer.printed.isEmpty == true)
+        #expect(self.test.savePanel.count == 0)
+        await self.finish(delegate)
+    }
+
+    /// The whole way to the request: nothing of what the note was before another app replaced it.
+    @Test func aRequestHasNothingOfAnOlderPrivateVersion() async throws {
+        self.test.keychain = KeychainDouble([.claude: "sk-ant-api03-key"])
+        self.test.http = HTTPClientStub(.response(AnswerStreams.claudeStart + AnswerStreams.claudeEnd("end_turn")))
+        let (delegate, url) = try await self.launchWithNote()
+        let popup = delegate.mainWindow.aiQuery
+        try Data("#+INTERNOTE_SHARING: private\n#+TITLE: Geheimtitel\n#+FILETAGS: :geheimtag:\n\nGeheimtext\n".utf8).write(to: url)
+        await delegate.library?.scan()
+        await delegate.mainWindow.tabs.open(url).value
+        try Data("#+INTERNOTE_SHARING: public\n#+TITLE: Offen\n\nNeu\n".utf8).write(to: url)
+        await delegate.library?.scan()
+        delegate.queryAI(nil)
+        await popup.collectTask?.value
+        popup.panel.editor.insertText("Was fehlt?", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(
+            await waitUntil {
+                popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+                return popup.answerTask != nil
+            } == true)
+        await popup.answerTask?.value
+        let body = String(decoding: try #require(self.test.http.requests.first?.httpBody), as: UTF8.self)
+        #expect(body.contains("Offen") == true)
+        #expect(body.contains("Geheim") == false)
+        #expect(body.contains("geheimtag") == false)
+        await self.finish(delegate)
+    }
+
     @Test func cancellingTheQuestionKeepsTheNotesFolder() async throws {
         let (delegate, url, folder) = try await self.launchWithUnsavableNote()
         let library = try #require(delegate.library)

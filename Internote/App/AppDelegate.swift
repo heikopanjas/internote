@@ -26,6 +26,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal private(set) var libraryTask: Task<Void, Never>?
     /// The latest link that was followed.
     internal private(set) var linkTask: Task<Void, Never>?
+    /// The latest message about a version of a note that was kept as a file.
+    internal private(set) var displacedTask: Task<Void, Never>?
     /// How many times a folder was opened, to tell the latest choice.
     private var folderChoices = 0
     /// Set until the first library restored the last session's tabs, and while a folder's tabs close or reopen, so the
@@ -201,6 +203,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 if mayQuit == true {
                     self.mainWindow.tabs.freeze()
                     await current.shutDown()
+                    // The user has to know about a version that was kept before the app is gone.
+                    await self.displacedTask?.value
                 }
             }
             self.environment.terminator.reply(toApplicationShouldTerminate: mayQuit)
@@ -291,6 +295,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 self?.mainWindow.tabs.handle(event)
                 self?.mainWindow.aiQuery.notesChanged()
                 self?.reopenUnsavedNote(after: event)
+                self?.reportDisplaced(event)
             }
             self.show(OpenLibrary(library: library, indexer: indexer))
             await library.start()
@@ -314,6 +319,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.folder = current?.library.folder
         self.mainWindow.store = current?.indexer?.store
         self.capture.link.store = current?.indexer?.store
+        self.mainWindow.aiQuery.notesChanged()
     }
 
     /// Waits until no library is being opened, also when another change of the folder starts meanwhile.
@@ -331,6 +337,24 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let tabs = self.mainWindow.tabs
         if case .saveFailed(let url) = event, self.isRestoringTabs == false, self.library?.saveFailures[url] != nil, tabs.openURLs.contains(url) == false {
             tabs.open(url, inNewTab: true)
+        }
+    }
+
+    /// Says where the version of another app is that lost its place while the note was saved. Several messages come one after the other.
+    private func reportDisplaced(_ event: LibraryEvent) -> Void {
+        guard case .displaced(_, let title, let copy) = event else {
+            return
+        }
+        let earlier = self.displacedTask
+        self.displacedTask = Task {
+            await earlier?.value
+            self.mainWindow.show()
+            let message = String(localized: "Another app changed “\(title)” while Internote saved it.")
+            let detail = String(localized: "One version isn't in the note now. Internote kept it as a file:\n\(copy.path(percentEncoded: false))")
+            let buttons = [String(localized: "OK"), String(localized: "Show in Finder")]
+            if await self.environment.alerts.show(message, detail: detail, buttons: buttons, in: self.mainWindow.window) == 1 {
+                self.environment.revealer.activateFileViewerSelecting([copy])
+            }
         }
     }
 
@@ -484,6 +508,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             popup.propertiesDisplay = display
             popup.reload()
         }
+        // The setting for unmarked notes also decides what may be sent.
+        self.mainWindow.aiQuery.notesChanged()
     }
 
     /// Finds the notes for AI queries, with the setting for unmarked notes as it is now; nil without a library.
@@ -523,10 +549,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             return await self?.attachmentCollector?.attachments(for: sources) ?? AIAttachments()
         }
         popup.answer = { [weak self] query, handlers async throws(AIError) in
-            guard let notes = self?.attachmentCollector else {
+            guard self?.attachmentCollector != nil else {
                 throw AIError.stopped
             }
-            let reader = LinkReader(query: query, notes: notes, pages: WebPageReader(web: environment.web))
+            let reader = LinkReader(query: query, notes: self?.attachmentCollector, pages: WebPageReader(web: environment.web))
             reader.allows = handlers.allows
             reader.trusted = { environment.preferences.allowedDomains }
             reader.onReading = handlers.onReading
@@ -782,19 +808,21 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     /// The active tab's note as it is now; nil without one, and when it is private and the user decides against it.
     private func noteForPaper(action: String) async -> PrintedNote? {
-        guard let editor = self.mainWindow.editor, editor.url != nil, let name = editor.noteTitle else {
+        let editor = self.mainWindow.editor
+        editor?.finishMentions()
+        guard let url = editor?.url, let note = await editor?.printedNote() else {
             return nil
         }
-        editor.finishMentions()
-        if editor.sharing ?? self.environment.preferences.standardSharing == .private {
+        // While the file has another text than the open note, the stricter one counts.
+        if await self.library?.current(url)?.sharing(standard: self.environment.preferences.standardSharing) == .private {
             let choice = await self.environment.alerts.show(
-                String(localized: "“\(name)” is private."), detail: String(localized: "On paper or as a PDF, others can read it."),
+                String(localized: "“\(note.name)” is private."), detail: String(localized: "On paper or as a PDF, others can read it."),
                 buttons: [String(localized: "Cancel"), action], in: self.mainWindow.window)
             guard choice == 1 else {
                 return nil
             }
         }
-        return await editor.printedNote()
+        return note
     }
 
     /// Remembers the open tabs for the next launch, by path in the notes folder; not while the tabs of a folder are being

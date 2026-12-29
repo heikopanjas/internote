@@ -1,3 +1,5 @@
+import IntertextText
+
 /// Whether a note may leave Internote, as its keyword `INTERNOTE_SHARING` says, from the least strict to the strictest. Everything that
 /// sends notes somewhere has to respect it; today only AI queries do.
 internal enum NoteSharing: String, CaseIterable, Comparable, Sendable {
@@ -18,6 +20,11 @@ internal enum NoteSharing: String, CaseIterable, Comparable, Sendable {
             return nil
         }
         self = strictest
+    }
+
+    /// The edits that give a note this sharing, or take its own away for nil.
+    internal static func setting(_ sharing: NoteSharing?, in source: String) -> [TextReplacement] {
+        return NoteKeywords.setting(Self.keyword, to: sharing?.rawValue, in: source)
     }
 
     internal static func < (left: NoteSharing, right: NoteSharing) -> Bool {

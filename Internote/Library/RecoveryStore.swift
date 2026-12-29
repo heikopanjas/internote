@@ -57,6 +57,11 @@ internal final class RecoveryStore: Sendable {
         return self.directory.appending(path: "Unreadable", directoryHint: .isDirectory)
     }
 
+    /// Where versions of notes go that another app wrote and that have no place anymore. Nothing deletes them but the user.
+    internal var displacedDirectory: URL {
+        return self.directory.appending(path: "Displaced", directoryHint: .isDirectory)
+    }
+
     /// Every record, after all earlier writes and removals. Files that can't be read as one are moved to ``unreadableDirectory``.
     internal func records() async -> [RecoveryRecord] {
         let directory = self.directory

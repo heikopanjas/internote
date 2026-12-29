@@ -65,7 +65,7 @@ internal final class NoteIndexer {
                 if let path = self.library?.live.fileKey(for: url)?.path {
                     self.work.yield(.remove(path: path))
                 }
-            case .conflict, .saveFailed:
+            case .conflict, .saveFailed, .displaced:
                 break
         }
     }

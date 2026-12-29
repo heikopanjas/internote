@@ -451,7 +451,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     /// What goes along with an AI query without a choice: the selected text, or else the whole note.
     internal var aiSource: AISource? {
         return self.url.map { url in
-            return self.textView.selectedSource.map { .selection($0, in: url) } ?? .note(url)
+            return self.textView.selectedSource.map { .selection($0, of: self.textView.string, in: url) } ?? .note(url)
         }
     }
 
@@ -594,19 +594,28 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
 
     /// Gives the note this sharing, or takes its own away for nil.
     internal func set(sharing: NoteSharing?) -> Void {
-        self.set(NoteSharing.keyword, to: sharing?.rawValue)
+        self.changeSharing { NoteSharing.setting(sharing, in: $0) }
     }
 
-    /// Changes a keyword of Internote's own in the note's header, which the text doesn't show, as a step of its own to undo.
-    private func set(_ keyword: String, to value: String?) -> Void {
-        guard self.canEditHeader == true, let source = self.source else {
+    /// Changes the lines for the sharing in the note's header, which the text doesn't show, as a step of its own to undo. Undoing brings back
+    /// every line as it was. When the header changed in between, it brings back what the lines meant together, so never less protection.
+    private func changeSharing(_ edits: @escaping (String) -> [TextReplacement]) -> Void {
+        guard self.canEditHeader == true else {
             return
         }
-        let earlier = NoteKeywords.values(of: keyword, in: source).last
+        let earlier = self.sharing
+        var inverse: HeaderInverse?
         self.textView.breakUndoCoalescing()
-        if self.editHeader({ $0.setKeyword(keyword, to: value, in: $1) }) == true {
+        let isChanged = self.editHeader { library, url in
+            return library.editHeader(of: url) { source in
+                let changes = edits(source)
+                inverse = HeaderInverse(of: changes, in: source)
+                return changes
+            }
+        }
+        if isChanged == true {
             self.noteUndoManager.registerUndo(withTarget: self) { editor in
-                editor.set(keyword, to: earlier)
+                editor.changeSharing { inverse?.edits(in: $0) ?? NoteSharing.setting(earlier, in: $0) }
             }
         }
     }

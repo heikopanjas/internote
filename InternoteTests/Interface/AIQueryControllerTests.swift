@@ -175,7 +175,7 @@ struct AIQueryControllerTests {
         await self.type("@h")
         await self.press(#selector(NSResponder.insertNewline(_:)))
         self.controller.close()
-        self.controller.currentSource = { .selection("Milch", in: Self.note) }
+        self.controller.currentSource = { .selection("Milch", of: "Milch", in: Self.note) }
         await self.open()
         #expect(self.chips == ["Selection in “Einkauf”", "Home Office"])
         self.controller.close()
@@ -314,6 +314,110 @@ struct AIQueryControllerTests {
         await self.press(#selector(NSResponder.insertNewline(_:)))
         await self.controller.answerTask?.value
         #expect(self.model.queries.map(\.attachments) == [[Self.mixed[0]]])
+    }
+
+    /// Neither Return nor a question that is already open sends anything between a change and the next look at the notes.
+    @Test(arguments: [true, false])
+    func aChangeStopsSendingAtOnce(isAsked: Bool) async {
+        self.controller.collect = { _ in AIAttachments(notes: isAsked == true ? Self.mixed : [Self.mixed[0]]) }
+        await self.open()
+        defer { self.controller.close() }
+        await self.type("Was fehlt?")
+        if isAsked == true {
+            await self.press(#selector(NSResponder.insertNewline(_:)))
+            #expect(self.view.question != nil)
+        }
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        self.controller.collect = { _ in
+            for await _ in gate {}
+            return AIAttachments(withheld: ["Offen", "Tagebuch"])
+        }
+        self.controller.notesChanged()
+        let send = {
+            self.controller.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            self.controller.allow(nil)
+            self.controller.refuse(nil)
+        }
+        send()
+        await self.controller.refreshTask?.value
+        send()
+        #expect(self.controller.answerTask == nil)
+        open.finish()
+        await self.controller.collectTask?.value
+        #expect(self.view.question == nil)
+        self.controller.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.map(\.attachments) == [[]])
+    }
+
+    /// What was found before a change is out of date, also when it arrives after it.
+    @Test func whatIsStillBeingGatheredDoesntCountAfterAChange() async {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        self.controller.collect = { _ in
+            for await _ in gate {}
+            return AIAttachments(notes: [Self.mixed[0]])
+        }
+        self.controller.show(over: self.window, under: self.button)
+        defer { self.controller.close() }
+        let first = self.controller.collectTask
+        await Task.yield()
+        self.controller.collect = { _ in AIAttachments(withheld: ["Offen"]) }
+        self.controller.notesChanged()
+        open.finish()
+        await first?.value
+        #expect(self.controller.attachments?.notes.isEmpty != false)
+        await self.controller.refreshTask?.value
+        await self.controller.collectTask?.value
+        #expect(self.controller.attachments == AIAttachments(withheld: ["Offen"]))
+    }
+
+    /// Nobody said that the note changed, but the last look before sending finds out, also after the user agreed.
+    @Test(arguments: [true, false])
+    func theNotesAreLookedAtOnceMoreBeforeSending(isAsked: Bool) async {
+        self.controller.collect = { _ in AIAttachments(notes: isAsked == true ? Self.mixed : [Self.mixed[0]]) }
+        await self.open()
+        defer { self.controller.close() }
+        await self.type("Was fehlt?")
+        self.controller.collect = { _ in AIAttachments(withheld: ["Offen", "Tagebuch"]) }
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        if isAsked == true {
+            self.controller.allow(nil)
+        }
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.isEmpty == true)
+        #expect(self.view.stateLabel.stringValue.contains("nothing was sent") == true)
+        await self.controller.refreshTask?.value
+        await self.controller.collectTask?.value
+        #expect(self.view.withheldLabel.stringValue == "Private, not sent: “Offen”, “Tagebuch”.")
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.map(\.attachments) == [[]])
+    }
+
+    /// A change during that last look has them looked at again, and stopping then sends nothing.
+    @Test func theLastLookIsTheLatest() async {
+        await self.open()
+        defer { self.controller.close() }
+        await self.type("Was fehlt?")
+        let expected = self.controller.attachments ?? AIAttachments()
+        var count = 0
+        self.controller.collect = { [controller = self.controller] _ in
+            count += 1
+            if count == 1 {
+                controller.notesChanged()
+            }
+            return count == 1 ? AIAttachments() : expected
+        }
+        self.controller.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.map(\.attachments) == [expected.notes])
+        await self.controller.refreshTask?.value
+        await self.controller.collectTask?.value
+        self.controller.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        self.controller.stop(nil)
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.count == 1)
+        #expect(self.view.stateLabel.stringValue.hasPrefix("Stopped.") == true)
     }
 
     /// Return can come before the notes are found: then the user hasn't seen what goes along.

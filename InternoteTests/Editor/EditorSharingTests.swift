@@ -83,6 +83,44 @@ struct EditorSharingTests {
         await self.editor.show(nil).value
     }
 
+    /// Several lines mean the strictest of them, so undo has to bring back all, wherever they were and however they were written.
+    @Test(
+        arguments: [
+            "#+INTERNOTE_SHARING: private\n#+TITLE: T\n#+INTERNOTE_SHARING: public\n", "#+INTERNOTE_SHARING: public\n#+internote_sharing:  Private \n#+TITLE: T\n",
+            "#+INTERNOTE_SHARING:\r\n#+INTERNOTE_SHARING: public\r\n", "#+INTERNOTE_SHARING: privat\n#+INTERNOTE_SHARING: protected\n"
+        ], [NoteSharing.protected, .public, nil])
+    func undoNeverWeakensTheSharing(lines: String, sharing: NoteSharing?) async throws {
+        let written = ":PROPERTIES:\n:ID:       x\n:END:\n\(lines)\nText\n"
+        let url = try await self.open(written)
+        #expect(self.editor.sharing == .private)
+        self.editor.set(sharing: sharing)
+        let changed = try #require(self.source(url))
+        #expect(self.editor.sharing == sharing)
+        self.editor.noteUndoManager.undo()
+        #expect(self.source(url)?.utf8.elementsEqual(written.utf8) == true)
+        #expect(self.editor.sharing == .private)
+        #expect(await AttachmentCollector(library: self.library, store: nil, standardSharing: .public).attachments(for: [.note(url)]).withheld.count == 1)
+        self.editor.noteUndoManager.redo()
+        #expect(self.source(url) == changed)
+        self.editor.noteUndoManager.undo()
+        #expect(self.source(url)?.utf8.elementsEqual(written.utf8) == true)
+        await self.editor.show(nil).value
+    }
+
+    @Test func undoAfterAnotherChangeOfTheHeaderIsNoLessStrict() async throws {
+        let url = try await self.open(":PROPERTIES:\n:ID:       x\n:END:\n#+INTERNOTE_SHARING: private\n#+INTERNOTE_SHARING: public\n\nText\n")
+        self.library.onEvent = { self.editor.handle($0) }
+        self.editor.set(sharing: .protected)
+        await self.library.save(url)
+        // Another app changes the title, which the undo history doesn't know.
+        try self.notes.write("a.org", ":PROPERTIES:\n:ID:       x\n:END:\n#+TITLE: Neu\n#+INTERNOTE_SHARING: protected\n\nText\n")
+        await self.library.scan()
+        self.editor.noteUndoManager.undo()
+        #expect(self.editor.sharing == .private)
+        #expect(self.source(url)?.contains("public") == false)
+        await self.editor.show(nil).value
+    }
+
     @Test func theFirstChangeBringsAnID() async throws {
         let url = try await self.open("Text\n")
         self.editor.set(sharing: .public)

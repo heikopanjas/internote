@@ -59,6 +59,9 @@ internal enum NoteKeywords {
         return Self.header(of: source).lines.filter { $0.name.uppercased() == name.uppercased() }
     }
 
+    /// What can stand before a keyword. Some editors put a byte order mark at the start of a file, which must not hide what the first lines say.
+    private static let ignored = CharacterSet.whitespaces.union(CharacterSet(charactersIn: "\u{FEFF}"))
+
     /// The keyword lines at the start of the source, and where the last one of them or the property drawer ends.
     ///
     /// This reads more than the header the editor hides, since a keyword can protect a note: also below comments, and below a drawer that
@@ -67,20 +70,15 @@ internal enum NoteKeywords {
         var lines: [Line] = []
         var headerEnd = 0
         var isInDrawer = false
-        var offset = 0
-        let bytes = source.utf8
-        var index = bytes.startIndex
-        while index < bytes.endIndex {
-            let newline = bytes[index...].firstIndex(of: UInt8(ascii: "\n"))
-            let ended = bytes[index ..< (newline ?? bytes.endIndex)]
-            let end = offset + ended.count + (newline == nil ? 0 : 1)
-            // The carriage return of a CRLF line ending is no part of the line.
-            let text = String(decoding: ended.last == UInt8(ascii: "\r") ? ended.dropLast() : ended, as: UTF8.self)
-            let markup = text.trimmingCharacters(in: .whitespaces)
-            if NoteHeader.isKeyword(markup) == true, let match = text.wholeMatch(of: /\s*#\+([^\s:]+):(\s*)(.*?)\s*/) {
-                let start = offset + text.utf8.distance(from: text.startIndex, to: match.3.startIndex)
+        for line in SourceLines(source) {
+            let text = line.text
+            let end = line.end
+            let markup = text.trimmingCharacters(in: Self.ignored)
+            // With `s` any character counts, also the separators of Unicode: a value that isn't known protects the note, a line that isn't read doesn't.
+            if NoteHeader.isKeyword(markup) == true, let match = text.wholeMatch(of: /(?s)[\s\u{FEFF}]*#\+([^\s:]+):(\s*)(.*?)\s*/) {
+                let start = line.start + text.utf8.distance(from: text.startIndex, to: match.3.startIndex)
                 let range = start ..< start + match.3.utf8.count
-                lines.append(Line(name: String(match.1), value: String(match.3), valueRange: range, isPadded: match.2.isEmpty == false, start: offset, end: end))
+                lines.append(Line(name: String(match.1), value: String(match.3), valueRange: range, isPadded: match.2.isEmpty == false, start: line.start, end: end))
                 headerEnd = end
                 isInDrawer = false
             }
@@ -96,8 +94,6 @@ internal enum NoteKeywords {
             else if markup.isEmpty == false, markup != "#", markup.hasPrefix("# ") == false {
                 break
             }
-            offset = end
-            index = newline.map { bytes.index(after: $0) } ?? bytes.endIndex
         }
         return (lines, headerEnd)
     }

@@ -6,6 +6,10 @@ import Testing
 
 struct NoteFilesTests {
     let notes: NoteFolder
+    /// Where versions go that lost their place.
+    var kept: URL {
+        return self.notes.temporary.url.appending(path: ".kept", directoryHint: .isDirectory)
+    }
 
     init() throws {
         self.notes = try NoteFolder()
@@ -115,14 +119,14 @@ struct NoteFilesTests {
 
     @Test func writeReplacesTheFileAtTheExpectedVersion() async throws {
         let url = try self.notes.write("a.org", "old")
-        let result = await NoteFiles.write("new", to: url, expecting: self.notes.version("a.org"))
+        let result = await NoteFiles.write("new", to: url, expecting: self.notes.version("a.org"), keepingIn: self.kept)
         #expect(result == .saved(NoteFiles.version(of: Data("new".utf8))))
         #expect(try self.notes.read("a.org") == "new")
     }
 
     @Test func writeCreatesAFileThatIsExpectedToBeMissing() async throws {
         let url = self.notes.url("new.org")
-        guard case .saved = await NoteFiles.write("new", to: url, expecting: nil) else {
+        guard case .saved = await NoteFiles.write("new", to: url, expecting: nil, keepingIn: self.kept) else {
             Issue.record("expected a save")
             return
         }
@@ -131,20 +135,20 @@ struct NoteFilesTests {
 
     @Test func writeLeavesAChangedFileAlone() async throws {
         let url = try self.notes.write("a.org", "theirs")
-        let result = await NoteFiles.write("mine", to: url, expecting: DiskVersion("old"))
+        let result = await NoteFiles.write("mine", to: url, expecting: DiskVersion("old"), keepingIn: self.kept)
         #expect(result == .changed(try #require(NoteFiles.read(url).content)))
         #expect(try self.notes.read("a.org") == "theirs")
     }
 
     @Test func writeReportsARemovedFile() async {
-        let result = await NoteFiles.write("mine", to: self.notes.url("gone.org"), expecting: DiskVersion("old"))
+        let result = await NoteFiles.write("mine", to: self.notes.url("gone.org"), expecting: DiskVersion("old"), keepingIn: self.kept)
         #expect(result == .removed)
     }
 
     @Test func unreadableFilesAreNeverWritten() async throws {
         let url = try self.notes.write("a.org", "")
         try Data([0xFF, 0x0A]).write(to: url)
-        guard case .failed = await NoteFiles.write("mine", to: url, expecting: DiskVersion("old")) else {
+        guard case .failed = await NoteFiles.write("mine", to: url, expecting: DiskVersion("old"), keepingIn: self.kept) else {
             Issue.record("expected a failure")
             return
         }
@@ -160,117 +164,17 @@ struct NoteFilesTests {
         #expect(version == self.notes.version("new.org"))
         #expect(await NoteFiles.create("second", at: url) == .exists)
         #expect(try self.notes.read("new.org") == "first")
-        #expect(self.leftovers().isEmpty == true)
-    }
-
-    /// The hidden files a write should have removed.
-    func leftovers() -> [String] {
-        return ((try? FileManager.default.contentsOfDirectory(atPath: self.notes.url.path(percentEncoded: false))) ?? []).filter { $0.hasPrefix(".") }
-    }
-
-    /// Replaces a note of the text `old` with `new` while other apps get in between.
-    func replaceOld(_ exchange: (URL, URL) -> Int32) throws -> NoteWriteResult {
-        let url = try self.notes.write("a.org", "old")
-        return NoteFiles.replace(url, with: "new", expecting: NoteFiles.version(of: Data("old".utf8)), exchange: exchange)
-    }
-
-    @Test func aVersionWrittenRightBeforeTheExchangeGoesBack() throws {
-        var isFirst = true
-        let result = try self.replaceOld { first, second in
-            if isFirst == true {
-                try? Data("theirs".utf8).write(to: second)
-                isFirst = false
-            }
-            return NoteFiles.exchange(first, second)
-        }
-        #expect(result == .changed(try #require(NoteFiles.read(self.notes.url("a.org")).content)))
-        #expect(try self.notes.read("a.org") == "theirs")
-        #expect(self.leftovers().isEmpty == true)
-    }
-
-    @Test func theLatestOfSeveralForeignVersionsStays() throws {
-        var foreign = ["first", "second"]
-        _ = try self.replaceOld { first, second in
-            if foreign.isEmpty == false {
-                try? Data(foreign.removeFirst().utf8).write(to: second)
-            }
-            return NoteFiles.exchange(first, second)
-        }
-        #expect(try self.notes.read("a.org") == "second")
-        #expect(self.leftovers().isEmpty == true)
-    }
-
-    @Test func aFileThatCannotBeCheckedIsKept() throws {
-        // What comes out after the exchange back can't be read, so nobody knows whose text it is.
-        var count = 0
-        _ = try self.replaceOld { first, second in
-            count += 1
-            if count == 1 {
-                try? Data("theirs".utf8).write(to: second)
-            }
-            let code = NoteFiles.exchange(first, second)
-            if count == 2 {
-                chmod(first.path(percentEncoded: false), 0)
-            }
-            return code
-        }
-        #expect(count == 2)
-        #expect(try self.notes.read("a.org") == "theirs")
-        #expect(self.leftovers().count == 1)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: self.notes.url.path(percentEncoded: false)) == ["new.org"])
     }
 
     @Test func somethingElseAtThePlaceOfANewFileFailsTheWrite() async throws {
         let url = self.notes.url("a.org")
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
-        guard case .failed(let reason) = await NoteFiles.write("mine", to: url, expecting: nil) else {
+        guard case .failed(let reason) = await NoteFiles.write("mine", to: url, expecting: nil, keepingIn: self.kept) else {
             Issue.record("expected a failure")
             return
         }
         #expect(reason == "Something else is in the place of its file.")
-    }
-
-    @Test func aForeignVersionThatCannotGoBackIsKept() throws {
-        var isFirst = true
-        let result = try self.replaceOld { first, second in
-            guard isFirst == true else {
-                return EPERM
-            }
-            isFirst = false
-            try? Data("theirs".utf8).write(to: second)
-            return NoteFiles.exchange(first, second)
-        }
-        #expect(result == .failed(String(cString: strerror(EPERM)) + "."))
-        let kept = try #require(self.leftovers().first)
-        #expect(try self.notes.read(kept) == "theirs")
-    }
-
-    @Test(arguments: [ENOTSUP, EINVAL])
-    func volumesWithoutExchangeRenameAfterAnotherCheck(code: Int32) throws {
-        #expect(try self.replaceOld { _, _ in code } == .saved(NoteFiles.version(of: Data("new".utf8))))
-        #expect(try self.notes.read("a.org") == "new")
-        let result = try self.replaceOld { _, second in
-            try? Data("theirs".utf8).write(to: second)
-            return code
-        }
-        #expect(result == .changed(try #require(NoteFiles.read(self.notes.url("a.org")).content)))
-        #expect(try self.notes.read("a.org") == "theirs")
-        #expect(self.leftovers().isEmpty == true)
-    }
-
-    @Test func aFileRemovedRightBeforeTheExchangeIsNotWritten() throws {
-        let result = try self.replaceOld { first, second in
-            try? FileManager.default.removeItem(at: second)
-            return NoteFiles.exchange(first, second)
-        }
-        #expect(result == .removed)
-        #expect(self.leftovers().isEmpty == true)
-        #expect(FileManager.default.fileExists(atPath: self.notes.url("a.org").path(percentEncoded: false)) == false)
-    }
-
-    @Test func aFailedExchangeChangesNothing() throws {
-        #expect(try self.replaceOld { _, _ in EPERM } == .failed(String(cString: strerror(EPERM)) + "."))
-        #expect(try self.notes.read("a.org") == "old")
-        #expect(self.leftovers().isEmpty == true)
     }
 
     @Test func aWrittenNoteKeepsItsAttributes() async throws {
@@ -279,7 +183,7 @@ struct NoteFilesTests {
         let created = Date(timeIntervalSince1970: 1_000_000)
         try FileManager.default.setAttributes([.posixPermissions: 0o640, .creationDate: created], ofItemAtPath: path)
         #expect(setxattr(path, "com.panjas.test", "x", 1, 0, 0) == 0)
-        #expect(await NoteFiles.write("new", to: url, expecting: self.notes.version("a.org")) == .saved(NoteFiles.version(of: Data("new".utf8))))
+        #expect(await NoteFiles.write("new", to: url, expecting: self.notes.version("a.org"), keepingIn: self.kept) == .saved(NoteFiles.version(of: Data("new".utf8))))
         let attributes = try FileManager.default.attributesOfItem(atPath: path)
         #expect(attributes[.posixPermissions] as? Int == 0o640)
         #expect(attributes[.creationDate] as? Date == created)
@@ -291,7 +195,7 @@ struct NoteFilesTests {
         let note = try self.notes.write("note.txt", "old")
         let link = self.notes.url("a.org")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: note)
-        #expect(await NoteFiles.write("new", to: link, expecting: self.notes.version("a.org")) == .saved(NoteFiles.version(of: Data("new".utf8))))
+        #expect(await NoteFiles.write("new", to: link, expecting: self.notes.version("a.org"), keepingIn: self.kept) == .saved(NoteFiles.version(of: Data("new".utf8))))
         #expect(try self.notes.read("note.txt") == "new")
         #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path(percentEncoded: false)).hasSuffix("note.txt") == true)
     }
@@ -306,7 +210,7 @@ struct NoteFilesTests {
         let url = try self.notes.write("a.org", "old")
         let version = self.notes.version("a.org")
         try self.notes.setPermissions(0o555)
-        let result = await NoteFiles.write("new", to: url, expecting: version)
+        let result = await NoteFiles.write("new", to: url, expecting: version, keepingIn: self.kept)
         try self.notes.setPermissions(0o755)
         guard case .failed(let reason) = result else {
             Issue.record("expected a failure")
@@ -330,7 +234,7 @@ struct NoteFilesTests {
 
     @Test func writeReportsFailures() async throws {
         let url = self.notes.url("missing-folder/a.org")
-        guard case .failed(let reason) = await NoteFiles.write("mine", to: url, expecting: nil) else {
+        guard case .failed(let reason) = await NoteFiles.write("mine", to: url, expecting: nil, keepingIn: self.kept) else {
             Issue.record("expected a failure")
             return
         }
