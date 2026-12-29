@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.48.1, release and manual checks 23:56)
+
+- 0.48.1 is released. the new check of the sparkle feed passed in its first run on github, and the online feed fits the published zip
+- the maintainer ran the four manual checks left from december 24: voiceover, a read-only folder, a pending conflict after a relaunch, and a volume without atomic exchange. all succeeded
+- the review plan has both, so only its 46 other findings are open
+
 ### 2026-12-29 (v0.48.1, release blocking findings 23:20)
 
 - fixed the findings that hold a release: f01 to f06 and f49 here, f13 in intertext 0.21.1

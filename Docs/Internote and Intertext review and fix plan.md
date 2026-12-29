@@ -16,9 +16,9 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F04](#f04) | Internote 0.48.1 | `AIQueryControllerTests` and `LinkReaderTests`, with suspended collection and changes during the prompt. |
 | [F05](#f05) | Internote 0.48.1 | `SourceLinesTests`, also for mixed endings and a byte order mark. Intertext needed no change. |
 | [F13](#f13) | Intertext 0.21.1 | `SharedHistoryTests`, with the named example and 40 random sequences compared with full texts. |
-| [F49](#f49) | Internote 0.48.1 | `test_release.py`, and `make-appcast.sh` with a throwaway key. The workflows have not run on GitHub yet. |
+| [F49](#f49) | Internote 0.48.1 | `test_release.py`, `make-appcast.sh` with a throwaway key, and the release of 0.48.1, whose online feed has the address and length of the published zip. |
 
-These are all P0 findings and the one that comes before publishing. The other 46 findings and the manual checks are open. The counts and descriptions below are those of the review.
+These are all P0 findings and the one that comes before publishing. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. The other 46 findings are open. The counts and descriptions below are those of the review.
 
 ## First actions
 
@@ -806,12 +806,12 @@ The Swift 6.2.4 coverage build reported two redundant `#require` warnings around
 
 ### Manual checks carried forward from December 24
 
-Use a signed Debug build and disposable notes. These checks remain open.
+The maintainer ran them on 2026-12-29 with 0.48.1 and disposable notes. All succeeded.
 
-- [ ] Use VoiceOver to identify the active tab, select another tab and close it.
-- [ ] Make the notes folder read-only after opening a note. Edit it and try Quit and Change Folder. Verify Cancel and the explicit proceed action in separate runs, including a failed recovery write.
-- [ ] Relaunch with a pending conflict. Verify the tab opens with its banner and both texts remain available.
-- [ ] Save and reopen on a network share or exFAT volume without atomic exchange support. Verify the fallback and retain both versions after a competing edit.
+- [x] Use VoiceOver to identify the active tab, select another tab and close it.
+- [x] Make the notes folder read-only after opening a note. Edit it and try Quit and Change Folder. Verify Cancel and the explicit proceed action in separate runs, including a failed recovery write.
+- [x] Relaunch with a pending conflict. Verify the tab opens with its banner and both texts remain available.
+- [x] Save and reopen on a network share or exFAT volume without atomic exchange support. Verify the fallback and retain both versions after a competing edit.
 
 ### Cross-repository completion checklist
 
