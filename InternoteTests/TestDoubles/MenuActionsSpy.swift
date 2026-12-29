@@ -15,6 +15,11 @@ final class MenuActionsSpy: NSObject, AppMenuActions {
     private(set) var showAboutCount = 0
     private(set) var closeTabCount = 0
     private(set) var checkForUpdatesCount = 0
+    private(set) var showManualCount = 0
+
+    func showManual(_ sender: Any?) {
+        self.showManualCount += 1
+    }
 
     func newNote(_ sender: Any?) {
         self.newNoteCount += 1

@@ -852,6 +852,33 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    /// The manual needs no notes folder, and leaves the one there is alone.
+    @Test func theManualOpensBeforeAFolderIsChosen() async throws {
+        let delegate = self.launch()
+        defer {
+            delegate.help.window.orderOut(nil)
+            self.close(delegate)
+        }
+        let items = [#selector(AppDelegate.showManual(_:)), #selector(AppDelegate.find(_:)), #selector(AppDelegate.closeTab(_:)), #selector(AppDelegate.newNote(_:))]
+            .map { NSMenuItem(title: "", action: $0, keyEquivalent: "") }
+        delegate.help.isInFront = { false }
+        #expect(items.map(delegate.validateMenuItem) == [true, false, false, false])
+        delegate.showManual(nil)
+        #expect(delegate.help.window.isVisible == true)
+        #expect(delegate.help.page?.id == Manual.contents)
+        delegate.help.isInFront = { true }
+        #expect(items.map(delegate.validateMenuItem) == [true, true, true, false])
+        delegate.find(nil)
+        #expect(delegate.help.textView.enclosingScrollView?.isFindBarVisible == true)
+        delegate.help.onOpenLink(try #require(URL(string: "https://orgmode.org")))
+        #expect(self.test.urlOpener.opened == [URL(string: "https://orgmode.org")])
+        delegate.help.window.setFrame(NSRect(x: 80, y: 80, width: 700, height: 500), display: false)
+        #expect(self.test.preferences.helpWindowFrame == delegate.help.window.frameDescriptor)
+        let next = self.launch()
+        #expect(next.help.window.frame == delegate.help.window.frame)
+        self.close(next)
+    }
+
     @Test func linksNeedALibrary() {
         let delegate = self.launch()
         defer { self.close(delegate) }

@@ -7,4 +7,5 @@ import AppKit
 final class MenuHostSpy: MainMenuHosting {
     var mainMenu: NSMenu?
     var windowsMenu: NSMenu?
+    var helpMenu: NSMenu?
 }

@@ -1,0 +1,44 @@
+#+TITLE: AI queries
+#+LANGUAGE: en
+
+You can ask Claude or OpenAI about your notes. This is off until you save an API key, and Internote sends nothing before you ask a question.
+
+* Set it up
+
+1. Get an API key from Anthropic or OpenAI. They charge you for each question, not Internote.
+2. Open *Settings › AI* and save the key there.
+3. Choose a provider and a model.
+
+Internote keeps the key in your keychain. If you use iCloud Keychain, your other Macs get it too.
+
+* Ask
+
+Press =⇧⌘I=, type your question, and press Return. The open note goes along with it, or only the text you selected.
+
+To add more notes, type =@= or =#= and choose a context or a tag. The line below the question says how many notes and characters go along, and to whom.
+
+- *Private* notes never go along. The popup names the ones it holds back.
+- For *protected* notes Internote asks each time. =⌘↩= sends them, =⌘D= leaves them out.
+- Contexts and tags add up to 200,000 characters, the newest notes first. The popup names the notes that didn't fit.
+
+Escape stops an answer.
+
+* Use the answer
+
+| Button | Shortcut | What it does |
+|--------+----------+--------------|
+| Copy | =⇧⌘C= | Copies the answer |
+| Insert | =⌘↩= | Puts it into the open note at the caret |
+| New Note | =⇧⌘N= | Saves it as a note of its own |
+
+* Links
+
+A model can ask to read a note or a web page that your notes link to. Internote shows you the whole address first:
+
+- =⌘↩= allows it
+- =⇧⌘↩= always allows this website
+- =⌘D= refuses
+
+It doesn't ask for notes you marked as public, or for websites you always allow. On those websites the model may open any page, not only linked ones. You can take a website off the list in *Settings › AI*.
+
+A model can't read pages that need a password or that build their text with scripts, and it can't read PDF files.

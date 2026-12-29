@@ -1,0 +1,28 @@
+#+TITLE: Properties and sharing
+#+LANGUAGE: en
+
+* See a note's properties
+
+Press =⇧⌘P=, or click the button to the right of the one for the sidebar. The popup shows when you created and changed the note, how long it is, and its file. *Show in Finder* takes you to the file.
+
+You can also have properties above the text, below the title. *Settings › Properties* has a menu for each one, with the popup, the note header, or both.
+
+* Decide what may be shared
+
+Each note can say whether it may leave Internote. Choose that in the popup, in *File › Sharing*, or with a right-click on the note in the sidebar.
+
+| Sharing | What it means |
+|---------+---------------|
+| Public | Internote may send the note without asking |
+| Protected | Internote asks you first |
+| Private | Internote never sends the note |
+
+Today only [[file:ai-queries.org][AI queries]] send notes anywhere, so that is where this counts. Internote also asks before you [[file:printing.org][print]] a private note or export it as a PDF.
+
+A note without a choice of its own counts as protected. You can change that for all of them at once in *Settings › AI* under Unmarked Notes.
+
+If you want to see your choices at a glance, turn on the locks for the sidebar in *Settings › Properties*.
+
+* What it can't do
+
+The choice is a line in the file, =#+INTERNOTE_SHARING:=, and it counts for Internote only. Another program that can open your folder can still read a private note.

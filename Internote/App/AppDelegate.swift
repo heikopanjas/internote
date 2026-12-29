@@ -16,6 +16,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     /// The AI models to choose from.
     internal let models: ModelCatalog
     internal let capture: CaptureController
+    internal let help: HelpWindowController
     /// True once a notes folder is available and the app is running normally.
     internal private(set) var isStarted = false
     /// What the window shows and every action works on; nil while the notes folder changes.
@@ -55,7 +56,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let ai = AISettingsViewController(preferences: environment.preferences, catalog: self.models, keychain: environment.keychain)
         self.settingsWindow = SettingsWindowController(panes: [general, typography, paper, source, properties, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
+        self.help = HelpWindowController(manual: environment.manual, application: environment.application, settings: settings)
         super.init()
+        self.connectHelp()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
         self.capture.suggestions = { [unowned self] in
             return await self.mentionSuggestions()
@@ -222,7 +225,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         if menuItem.action == #selector(self.checkForUpdates(_:)) {
             return self.environment.updater.canCheckForUpdates
         }
-        return self.isStarted
+        // The manual needs no notes folder.
+        let isForHelp = [#selector(self.find(_:)), #selector(self.closeTab(_:))].contains(menuItem.action) == true && self.help.isInFront() == true
+        return self.isStarted == true || isForHelp == true || menuItem.action == #selector(self.showManual(_:))
     }
 
     /// Checks for an update now. Sparkle shows the result and installs the update; quitting for it saves the notes like any other.
@@ -365,7 +370,29 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     /// Opens the main window with the focus in the search field.
     @objc internal func find(_ sender: Any?) -> Void {
-        self.mainWindow.focusSearch()
+        if self.help.isInFront() == true {
+            self.help.find()
+        }
+        else {
+            self.mainWindow.focusSearch()
+        }
+    }
+
+    private func connectHelp() -> Void {
+        if let frame = self.environment.preferences.helpWindowFrame {
+            self.help.restoreFrame(frame)
+        }
+        self.help.onFrameChange = { [unowned self] frame in
+            self.environment.preferences.helpWindowFrame = frame
+        }
+        self.help.onOpenLink = { [unowned self] url in
+            self.environment.urlOpener.open(url)
+        }
+    }
+
+    /// Opens the manual.
+    @objc internal func showManual(_ sender: Any?) -> Void {
+        self.help.show()
     }
 
     /// Opens or closes the popup for structured queries over the main window.
@@ -521,6 +548,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let paper = self.environment.preferences.paperSettings
         self.mainWindow.paper = paper
         self.capture.apply(paper)
+        self.help.apply(paper)
     }
 
     /// Gives the editor and the capture panel the Source settings.
@@ -536,6 +564,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.tabs.apply(settings)
         self.capture.apply(settings)
         self.mainWindow.aiQuery.apply(settings)
+        self.help.apply(settings)
         self.mainWindow.scheduleReload()
     }
 

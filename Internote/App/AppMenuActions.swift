@@ -12,6 +12,7 @@ import Foundation
     func showSettings(_ sender: Any?)
     func showAbout(_ sender: Any?)
     func checkForUpdates(_ sender: Any?)
+    func showManual(_ sender: Any?)
     /// ⌘W in windows without tabs: the main window handles Close Tab itself, earlier in the responder chain.
     func closeTab(_ sender: Any?)
 }

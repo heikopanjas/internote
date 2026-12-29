@@ -1,0 +1,39 @@
+#+TITLE: The look of your notes
+#+LANGUAGE: en
+
+Nothing on this page changes your files. It is only how Internote shows them. This manual follows the same settings, so keep it open beside the settings and watch it change.
+
+* Start with a preset
+
+*Settings › Typography* has four complete looks at the top.
+
+| Preset | Font | Good for |
+|--------+------+----------|
+| Standard | New York | Most notes |
+| Book | Iowan Old Style | Long texts, with narrow and even lines |
+| Modern | SF Pro | A plain look with more space |
+| Compact | Charter | Much text on a small screen |
+
+Change anything you like after that. The menu then says Custom. *Restore Defaults* brings the standard look back.
+
+* Font, size, and spacing
+
+The menus for the font, the text size, and the spacings end with a custom entry, where you can enter your own values.
+
+Line Length keeps the text in a column in the middle of the window. About 75 to 90 characters are easy to read. Choose Full Width if you want to use the whole window.
+
+* Bullets and checkboxes
+
+List Bullets and Checkboxes change what Internote draws. The file always has the same signs. As Typed shows them as they are.
+
+* Paper
+
+*Settings › Paper* colors the background in white, eggshell, ivory, sepia, blue, or gray. Use one color for the whole window, or choose Single Areas to set the page, the title bar, and the sidebar one by one.
+
+Text Contrast makes the text softer or stronger.
+
+Internote always has a light look, also when macOS is dark. Printed pages are always white.
+
+* Source
+
+*Settings › Source* has the font and the spacing for the source view, which =⌘.= opens.

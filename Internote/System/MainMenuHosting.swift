@@ -5,4 +5,6 @@ import AppKit
 internal protocol MainMenuHosting: AnyObject {
     var mainMenu: NSMenu? { get set }
     var windowsMenu: NSMenu? { get set }
+    /// macOS adds a field to it that searches all menu items.
+    var helpMenu: NSMenu? { get set }
 }

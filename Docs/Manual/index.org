@@ -1,0 +1,34 @@
+#+TITLE: Internote
+#+LANGUAGE: en
+
+Internote keeps each note as a plain org file in a folder you choose. This manual is made of org files too, so what you see here is how your notes can look.
+
+Click a link to open a page. The arrows at the top take you back and forward, and the list button brings you here again. Press =⌘F= to search the page you are on.
+
+* Start here
+
+- [[file:first-steps.org][First steps]], from choosing a folder to your first note
+- [[file:new-notes.org][New notes]], written from any app with one shortcut
+
+* Write
+
+- [[file:writing.org][Writing]], with headings, bold and italic text, and folding
+- [[file:checklists-and-tables.org][Checklists and tables]]
+- [[file:links-and-tabs.org][Links and tabs]], and how to get back from a link
+
+* Find
+
+- [[file:contexts-and-tags.org][Contexts and tags]], and what happens to deleted notes
+- [[file:search.org][Search]], by words or with a query such as =@Home and #shopping=
+
+* Share
+
+- [[file:properties-and-sharing.org][Properties and sharing]], where you decide which notes may leave Internote
+- [[file:ai-queries.org][AI queries]], if you want to ask Claude or OpenAI about your notes
+- [[file:printing.org][Printing and PDF]]
+
+* Set up
+
+- [[file:look.org][The look of your notes]], with fonts, spacing, and paper colors
+- [[file:files.org][Your files]], and how Internote works with Emacs and other apps
+- [[file:shortcuts.org][All shortcuts]]

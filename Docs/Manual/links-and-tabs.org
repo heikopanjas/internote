@@ -1,0 +1,38 @@
+#+TITLE: Links and tabs
+#+LANGUAGE: en
+
+* Follow a link
+
+Click a link to follow it. A link to another note opens it in the same tab, a web address opens your browser. Hold =⌘= while you click to open the note in a new tab.
+
+Rest the pointer on a link to see where it leads.
+
+* Go back
+
+Press =⌘[= or click the left arrow at the top. The note comes back where you left it, with the same headings folded. =⌘]= and the right arrow go forward again.
+
+On some keyboards, such as the German one, macOS uses other keys for this. The *View* menu shows which.
+
+Each tab remembers the notes it showed, whether you came to them by a link, from the sidebar, or from a search. It forgets them when you close the tab.
+
+* Write a link
+
+A link has the address first and then the text to show:
+
+#+BEGIN_SRC org
+[[https://orgmode.org][The org website]]
+[[file:20261220T152700-weekend-shopping.org][Weekend shopping]]
+[[id:3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10][Weekend shopping]]
+#+END_SRC
+
+A link with =file:= needs the name of the other note's file. Open that note's [[file:properties-and-sharing.org][properties]] to see it. Changing a note's title doesn't rename its file, so the link keeps working.
+
+A link with =id:= also works after you rename the file. You find a note's ID at the top of its source, which =⌘.= shows.
+
+* Tabs
+
+A click in the sidebar opens a note in the current tab. =⌘=-click or double-click opens it in a new one.
+
+=⌘T= adds an empty tab and =⌘W= closes the current one. =⌃⇥= and =⌃⇧⇥= go through them. A note is open in one tab at most, so opening it a second time takes you to that tab.
+
+Internote opens the same tabs again the next time you start it.

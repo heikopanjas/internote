@@ -47,21 +47,13 @@ internal struct PrintedNote: Equatable, Sendable {
             }
         }
         text.removeAttribute(.link, range: whole)
-        var removed = Self.unprinted(in: text.string as NSString)
-        text.enumerateAttribute(NoteStyler.hiddenMarkerAttribute, in: whole) { value, range, _ in
-            if value != nil {
-                removed.insert(integersIn: range.location ..< range.upperBound)
-            }
-        }
-        for range in removed.rangeView.reversed() {
-            text.deleteCharacters(in: NSRange(location: range.lowerBound, length: range.count))
-        }
+        text.remove(Self.unprinted(in: text.string as NSString).union(text.hiddenMarkup))
         return text
     }
 
     /// The lines org doesn't export either: comments, keywords, the borders of blocks, and property drawers. A blank line goes along where
     /// two would be left. What is in a block is text, also when it looks like one of these.
-    private static func unprinted(in text: NSString) -> IndexSet {
+    internal static func unprinted(in text: NSString) -> IndexSet {
         var removed = IndexSet()
         var isInBlock = false
         var isInDrawer = false

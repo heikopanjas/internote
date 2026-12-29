@@ -1,0 +1,33 @@
+#+TITLE: First steps
+#+LANGUAGE: en
+
+* Choose a folder
+
+Internote asks for a notes folder when you open it for the first time. Take an empty folder or one that already has org files in it. Internote lists every file that ends in =.org=, also in subfolders, and changes a file only when you edit the note.
+
+You can choose another folder later in *Settings › General*. Your notes stay where they are. Internote never copies or moves them between folders.
+
+* Write your first note
+
+1. Press =⌃⌥N=. This works in any app, even when Internote has no window open.
+2. Type a title and press Return.
+3. Type your text.
+4. Press =⌘↩= to save.
+
+The note is now a file in your folder. [[file:new-notes.org][New notes]] has the details.
+
+* Find your way around
+
+The sidebar on the left lists your notes. *All Notes* has every one of them, and *Inbox* has those without a context. Below are your [[file:contexts-and-tags.org][contexts and tags]].
+
+Click the triangle beside an entry to see its notes, and click a note to open it. The search field above narrows every entry while you type.
+
+The buttons at the top of the window, from left to right:
+
+- show or hide the sidebar
+- the note's [[file:properties-and-sharing.org][properties]]
+- [[file:search.org][structured queries]]
+- [[file:ai-queries.org][AI queries]]
+- back and forward
+
+You don't have to save. Internote writes a note to disk one second after your last change.

@@ -28,6 +28,7 @@ internal final class Preferences {
         case openNotes
         case activeNote
         case mainWindowFrame
+        case helpWindowFrame
         case sourceFontFamily
         case sourceTextSize
         case sourceLineSpacing
@@ -274,6 +275,16 @@ internal final class Preferences {
         }
         set {
             self.store.set(newValue, forKey: Key.mainWindowFrame.rawValue)
+        }
+    }
+
+    /// The Help window's frame, in the same form.
+    internal var helpWindowFrame: String? {
+        get {
+            return self.store.object(forKey: Key.helpWindowFrame.rawValue) as? String
+        }
+        set {
+            self.store.set(newValue, forKey: Key.helpWindowFrame.rawValue)
         }
     }
 }

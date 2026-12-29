@@ -4,6 +4,22 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.43.1, margin of the title in the manual 17:18)
+
+- the title of a page had no margin when the lines are longer than the help window is wide, as the maintainer saw. it follows the margin of the text, but was told only about changes, and the first one came too early
+- version bump: 0.43.0 to 0.43.1 (patch - bug fix)
+
+### 2026-12-29 (v0.43.0, manual in the app 17:11)
+
+- help > internote help, command ?, opens a manual of 14 short pages with links between them. the pages are org files in docs/manual, which the app ships, so they work offline, fit the installed version, and can be read on github too
+- decision by the maintainer: a window of its own, only to read. the pages never get into the notes folder, where they would show up in searches, counts, and ai queries and get out of date
+- the window has the title bar of the other windows with contents, back, and forward, follows the settings for typography and paper, and opens before a notes folder is chosen. command f searches the page
+- its text has no hidden markup, like a printed note, so a search doesn't find what doesn't show
+- tests follow every link and compare the page with the shortcuts with the menus, so neither can fall behind
+- found on the way: intertext doesn't know example blocks and reads their text as org, also in notes. the manual uses source blocks for its examples
+- fortieth and forty-first step of the features implementation plan
+- version bump: 0.42.1 to 0.43.0 (minor - new feature)
+
 ### 2026-12-29 (v0.42.1, title bar of the new note panel 16:45)
 
 - wish of the maintainer: the new note panel has the same title bar as the main window, in height, color, hairline, and the places of its buttons, instead of the lower one of the system

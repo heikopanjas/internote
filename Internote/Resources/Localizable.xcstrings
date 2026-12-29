@@ -240,6 +240,9 @@
     "Compact" : {
 
     },
+    "Contents" : {
+
+    },
     "Contexts" : {
 
     },
@@ -355,6 +358,9 @@
     "Gray" : {
 
     },
+    "Help" : {
+
+    },
     "Hide" : {
 
     },
@@ -395,6 +401,9 @@
 
     },
     "Internote" : {
+
+    },
+    "Internote Help" : {
 
     },
     "Internote asks you before a link is read, except for public notes and the websites you always allow." : {
@@ -632,6 +641,9 @@
 
     },
     "Open in New Tab" : {
+
+    },
+    "Page of the manual" : {
 
     },
     "Page:" : {

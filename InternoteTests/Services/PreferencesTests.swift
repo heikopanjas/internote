@@ -37,6 +37,7 @@ struct PreferencesTests {
         #expect(preferences.openNotes.isEmpty == true)
         #expect(preferences.activeNote == nil)
         #expect(preferences.mainWindowFrame == nil)
+        #expect(preferences.helpWindowFrame == nil)
         #expect(preferences.sourceSettings == SourceSettings.standard())
         let source = SourceSettings(fontFamily: "Menlo", textSize: .large, lineSpacing: .loose, paragraphSpacing: .compact, characterSpacing: .tight)
         preferences.sourceSettings = source
@@ -71,6 +72,7 @@ struct PreferencesTests {
         preferences.openNotes = ["a.org", "sub/b.org"]
         preferences.activeNote = "a.org"
         preferences.mainWindowFrame = "100 100 800 600 0 0 1440 900 "
+        preferences.helpWindowFrame = "120 120 700 500 0 0 1440 900 "
         #expect(preferences.openNotes == ["a.org", "sub/b.org"])
         #expect(preferences.activeNote == "a.org")
         // Earlier versions stored the index.
@@ -79,6 +81,7 @@ struct PreferencesTests {
         store.set(2, forKey: "activeNote")
         #expect(preferences.activeNote == nil)
         #expect(preferences.mainWindowFrame == "100 100 800 600 0 0 1440 900 ")
+        #expect(preferences.helpWindowFrame == "120 120 700 500 0 0 1440 900 ")
         #expect(preferences.typographySettings == TypographySettingsViewControllerTests.changed)
         #expect(preferences.notesFolderBookmark == Data([1, 2, 3]))
         #expect(Set(store.writtenKeys) == Set(Preferences.Key.allCases.map(\.rawValue)))

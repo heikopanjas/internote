@@ -1,7 +1,7 @@
 import AppKit
 
 /// A title bar drawn by the app to Rex's measurements, since a toolbar can't match them: a standard toolbar is 38 points high and dims its
-/// content in inactive windows. The main window and the New Note panel have one each.
+/// content in inactive windows. The main window, the New Note panel, and the Help window have one each.
 ///
 /// The bar is 38.5 points of #F8F8F8 with a 0.5-point #E7E7E7 hairline below, or another paper tone (`PaperTone`). The first button is where
 /// Rex has its stacked-window symbol, centered 101 points from the window's left edge, and the others follow to its right. The bar lies in the
@@ -19,6 +19,8 @@ internal class WindowTitleBarView: NSView {
     /// The center of the symbols, from the window's top edge.
     private static let symbolMiddle: CGFloat = 20.5
 
+    /// The window's name, where the main window has its tabs, in their font; empty there.
+    internal let titleLabel: NSTextField
     private let separator = TitleBarSeparatorView()
     internal var tone = PaperTone.white {
         didSet {
@@ -31,11 +33,14 @@ internal class WindowTitleBarView: NSView {
         event.window?.performDrag(with: event)
     }
 
-    internal init(buttons: [TitleBarButton]) {
+    internal init(buttons: [TitleBarButton], title: String = "") {
+        self.titleLabel = NSTextField(labelWithString: title)
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: Self.height + Self.separatorHeight))
         self.wantsLayer = true
+        self.titleLabel.font = NSFont.systemFont(ofSize: 13)
+        self.titleLabel.textColor = NoteTabBarView.dimmedTextColor
         let separator = self.separator
-        for view in buttons + [separator] {
+        for view in buttons + [self.titleLabel, separator] {
             view.translatesAutoresizingMaskIntoConstraints = false
             self.addSubview(view)
         }
@@ -49,6 +54,8 @@ internal class WindowTitleBarView: NSView {
         }
         NSLayoutConstraint.activate([
             self.heightAnchor.constraint(equalToConstant: Self.height + Self.separatorHeight),
+            self.titleLabel.centerXAnchor.constraint(equalTo: self.centerXAnchor),
+            self.titleLabel.centerYAnchor.constraint(equalTo: self.topAnchor, constant: Self.windowButtonCenter),
             separator.leadingAnchor.constraint(equalTo: self.leadingAnchor),
             separator.trailingAnchor.constraint(equalTo: self.trailingAnchor),
             separator.bottomAnchor.constraint(equalTo: self.bottomAnchor),

@@ -58,8 +58,8 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 38 | Print and export as PDF | §7.4 | Done, 0.41.0; to be tried by the maintainer |
 | **M** | **Finding the way** | | |
 | 39 | Back and forward | | Done, 0.42.0; to be tried by the maintainer |
-| 40 | Help window | | |
-| 41 | The pages of the manual | | |
+| 40 | Help window | | Done, 0.43.0; to be tried by the maintainer |
+| 41 | The pages of the manual | | Done, 0.43.0; to be read by the maintainer |
 | 42 | Practice note | | |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
@@ -483,13 +483,13 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 ### Step 40: Help window
 
-- [ ] `Docs/Manual/` in the app, and a Help menu with Internote Help (⌘?)
-- [ ] A window only to read, with back, forward, contents, and a search in the page
+- [x] `Docs/Manual/` in the app, and a Help menu with Internote Help (⌘?)
+- [x] A window only to read, with back, forward, contents, and a search in the page
 
 ### Step 41: The pages of the manual
 
-- [ ] A main page with links to a short page for each task
-- [ ] Tests that every link leads somewhere, and that every shortcut of the menus is in the manual
+- [x] A main page with links to a short page for each task
+- [x] Tests that every link leads somewhere, and that every shortcut of the menus is in the manual
 
 **Done when** the manual explains every feature, and works without a notes folder and without a network.
 
@@ -512,4 +512,5 @@ Not scheduled yet. These are the other parts of §7; the first two would add the
 
 Found on the way:
 
+- **Example blocks**: Intertext doesn't know `#+BEGIN_EXAMPLE` and reads the text in it as org, so tables are drawn and links hidden there. That needs a change in Intertext
 - **Typing in one very long list is slow**, 0.12 s for a keystroke in an unbroken list of 100 KiB (debug build, 2026-12-27). Intertext replaces a list as a whole. Lists up to about 10 KiB, and notes with many lists, are fine

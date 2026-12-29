@@ -1,0 +1,43 @@
+#+TITLE: Your files
+#+LANGUAGE: en
+
+* What is in a file
+
+#+BEGIN_SRC org
+:PROPERTIES:
+:ID:       3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10
+:CREATED:  [2026-12-20 Sun 15:27]
+:END:
+#+TITLE: Weekend shopping
+#+FILETAGS: :@Home:shopping:
+
+- [ ] Milk
+- [X] Bread
+#+END_SRC
+
+In the note you see the title and the text after the empty line. Contexts and tags show as names below the title. Press =⌘.= to see and edit everything.
+
+A new file gets its name from the date, the time, and the title, such as =20261220T152700-weekend-shopping.org=. Internote never renames a file.
+
+Opening a note doesn't change its file. The first edit of a file without an ID adds one, so that links can find the note.
+
+* Emacs and other apps
+
+Change a note in Emacs or any other editor, and Internote shows the new text right away. Git and backups can use the folder too.
+
+If a file changes while you have unsaved edits in the same note, a bar above the text asks what to do:
+
+- *Keep My Edits* writes your version over the one on disk.
+- *Use the File* drops your edits and shows the version on disk.
+
+Internote saves nothing in that note until you decide.
+
+* If something goes wrong
+
+While you type, Internote also keeps your unsaved text in a second place. After a crash it puts the text back into the note. If the file changed in the meantime, it asks you as above.
+
+If Internote can't save a note, a bar says why. *Try Again* saves it once the reason is gone, such as a full disk.
+
+* The index
+
+For searching, Internote keeps an index of your notes in your Library folder. It has nothing that isn't in the files, and Internote can build it again at any time.
