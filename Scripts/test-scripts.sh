@@ -46,6 +46,13 @@ expect_coverage 2 "a line count that is no number" ',"coveredLines":"10","execut
 printf '{"targets":[]}' >"${WORK}/report.json"
 expect 2 "coverage gate without the app target" env PATH="${WORK}/bin:${PATH}" "${ROOT}/Scripts/coverage-gate.sh" "${WORK}/Results.xcresult"
 
+# Only the lines about stale files go, each with its blank line; other warnings, errors, and blank lines stay.
+printf '%s\n' "warning: Stale file '/a/b.o' is located outside of the allowed root paths." "" "note: Removed stale file '/a/c'" "" "/a/d.swift:1:2: warning: Stale file" "" \
+    "error: x" "warning: Stale file '/a/e' is located outside of the allowed root paths." "last" >"${WORK}/build.log"
+printf '%s\n' "/a/d.swift:1:2: warning: Stale file" "" "error: x" "last" >"${WORK}/expected.log"
+"${ROOT}/Scripts/hide-stale-files.sh" <"${WORK}/build.log" >"${WORK}/shown.log"
+expect 0 "hide-stale-files.sh" diff "${WORK}/expected.log" "${WORK}/shown.log"
+
 expect 2 "make-appcast.sh without arguments" "${ROOT}/Scripts/make-appcast.sh"
 expect 0 "the tests of the release publisher" python3 -B "${ROOT}/.github/scripts/test_release.py"
 

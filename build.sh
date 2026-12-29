@@ -136,8 +136,10 @@ require_profile() {
     exit 1
 }
 
+# With pipefail the exit status is still that of xcodebuild.
 xcodebuild_common() {
-    xcodebuild -project "$PROJECT" -scheme "$SCHEME" -derivedDataPath "$BUILD_DIR" -clonedSourcePackagesDirPath "$PACKAGES_DIR" "$@"
+    xcodebuild -project "$PROJECT" -scheme "$SCHEME" -derivedDataPath "$BUILD_DIR" -clonedSourcePackagesDirPath "$PACKAGES_DIR" "$@" 2>&1 |
+        "${ROOT}/Scripts/hide-stale-files.sh"
 }
 
 clean_debug() {

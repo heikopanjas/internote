@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.44.0, no lines about stale files 17:29)
+
+- build.sh leaves out what xcode says about stale files: tests and debug builds go to different folders, and each build named every file of the other one, more than a hundred lines that hid real warnings
+- everything else xcode says stays, and a build that fails still fails, which was tried with a stand-in for xcodebuild
+- no version bump: the app is the same
+
 ### 2026-12-29 (v0.44.0, practice note 17:22)
 
 - help > create practice note makes a note with a checklist, headings to fold, formats, a table, a tag to type, and a link, and says what to try with each
