@@ -4,6 +4,12 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.48.0, consolidated code review 22:28)
+
+- merged the six remaining december 24 issues into the internote and intertext review and removed the superseded plans and verification report
+- four issues had entries already. the stale trash action and slow query pickers bring the total to 54 open findings
+- one report now keeps the evidence, repair steps and outstanding manual checks together
+
 ### 2026-12-29 (v0.48.0, link field 19:13)
 
 - wish of the maintainer: command l opens a field, like the one for structured queries, that finds notes while typing and makes a link at the caret. also from the format menu, and in the new note panel
