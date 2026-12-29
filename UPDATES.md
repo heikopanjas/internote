@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.44.0, practice note 17:22)
+
+- help > create practice note makes a note with a checklist, headings to fold, formats, a table, a tag to type, and a link, and says what to try with each
+- decision by the maintainer: only on request, never at the first start, so nobody finds a note they didn't ask for
+- it is an ordinary note, made like any new one. choosing the item again makes another one and leaves the first alone
+- its text is practice.org beside the pages of the manual, whose first steps mention it
+- forty-second step of the features implementation plan, which finishes its part m
+- version bump: 0.43.1 to 0.44.0 (minor - new feature)
+
 ### 2026-12-29 (v0.43.1, margin of the title in the manual 17:18)
 
 - the title of a page had no margin when the lines are longer than the help window is wide, as the maintainer saw. it follows the margin of the text, but was told only about changes, and the first one came too early

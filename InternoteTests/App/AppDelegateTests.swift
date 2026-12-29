@@ -879,6 +879,45 @@ struct AppDelegateTests {
         self.close(next)
     }
 
+    /// Everything in it works, and another one never touches the first.
+    @Test func thePracticeNoteIsAnOrdinaryNote() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        delegate.createPracticeNote(nil)
+        #expect(await waitUntil { delegate.mainWindow.tabs.openURLs.count == 1 && delegate.mainWindow.editor?.url != nil })
+        let editor = try #require(delegate.mainWindow.editor)
+        let first = try #require(editor.url)
+        #expect(first.deletingLastPathComponent() == url.deletingLastPathComponent())
+        #expect(first.lastPathComponent.hasSuffix("-practice-note.org") == true)
+        #expect(editor.titleView.title == "Practice note")
+        let source = try String(contentsOf: first, encoding: .utf8)
+        #expect(source.contains(":ID:") == true)
+        #expect(source.contains("LANGUAGE") == false)
+        let text = editor.textView.string as NSString
+        #expect(editor.textView.drawnTable(at: text.range(of: "| Fruit").location) != nil)
+        // The first box counts in the heading.
+        #expect(editor.textView(editor.textView, clickedOnLink: NoteStyler.checkboxLink, at: text.range(of: "[ ]").location) == true)
+        #expect(await waitUntil { editor.textView.string.contains("* Checklist [1/3]\n\n- [X] ") == true })
+        await delegate.library?.saveAll()
+        let changed = try String(contentsOf: first, encoding: .utf8)
+        await delegate.createPracticeNote()
+        let second = try #require(delegate.mainWindow.editor?.url)
+        #expect(second != first)
+        #expect(delegate.mainWindow.tabs.openURLs == [first, second])
+        #expect(try String(contentsOf: first, encoding: .utf8) == changed)
+        #expect(try String(contentsOf: url, encoding: .utf8) == Self.note)
+        #expect(self.test.alerts.messages.isEmpty == true)
+        await self.finish(delegate)
+    }
+
+    @Test func aPracticeNoteThatCantBeCreatedSaysSo() async {
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        let item = NSMenuItem(title: "", action: #selector(AppDelegate.createPracticeNote(_:)), keyEquivalent: "")
+        #expect(delegate.validateMenuItem(item) == false)
+        await delegate.createPracticeNote()
+        #expect(self.test.alerts.messages == ["Internote couldn't create the practice note."])
+    }
+
     @Test func linksNeedALibrary() {
         let delegate = self.launch()
         defer { self.close(delegate) }

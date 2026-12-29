@@ -395,6 +395,24 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.help.show()
     }
 
+    @objc internal func createPracticeNote(_ sender: Any?) -> Void {
+        Task {
+            await self.createPracticeNote()
+        }
+    }
+
+    /// Makes a note to try things out in, one more each time, and opens it in a new tab.
+    internal func createPracticeNote() async -> Void {
+        self.mainWindow.show()
+        if let page = self.environment.manual.page(Manual.practice), let url = await self.createNote(from: CaptureDraft(title: page.title, text: page.body)) {
+            await self.mainWindow.tabs.open(url, inNewTab: true).value
+        }
+        else {
+            let message = String(localized: "Internote couldn't create the practice note.")
+            _ = await self.environment.alerts.show(message, detail: "", buttons: [String(localized: "OK")], in: self.mainWindow.window)
+        }
+    }
+
     /// Opens or closes the popup for structured queries over the main window.
     @objc internal func queryNotes(_ sender: Any?) -> Void {
         self.mainWindow.toggleQuery()

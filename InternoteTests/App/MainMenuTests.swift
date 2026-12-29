@@ -101,13 +101,16 @@ struct MainMenuTests {
     }
 
     @Test func appActionsTargetTheDelegate() throws {
-        for title in ["About Internote", "Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Structured Query…", "AI Query…", "Notes", "Internote Help"] {
+        for title in [
+            "About Internote", "Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Structured Query…", "AI Query…", "Notes", "Internote Help", "Create Practice Note"
+        ] {
             let item = try #require(self.item(title))
             #expect(item.target === self.actions)
             _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
         }
         #expect(self.actions.checkForUpdatesCount == 1)
         #expect(self.actions.showManualCount == 1)
+        #expect(self.actions.createPracticeNoteCount == 1)
         #expect(self.actions.showSettingsCount == 1)
         #expect(self.actions.showAboutCount == 1)
         #expect(self.actions.newNoteCount == 1)

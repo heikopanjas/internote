@@ -144,6 +144,7 @@ internal enum MainMenu {
     private static func helpMenu(actions: any AppMenuActions) -> NSMenu {
         let menu = NSMenu(title: String(localized: "Help"))
         menu.addItem(Self.item(String(localized: "Internote Help"), action: #selector(AppMenuActions.showManual(_:)), key: "?", target: actions))
+        menu.addItem(Self.item(String(localized: "Create Practice Note"), action: #selector(AppMenuActions.createPracticeNote(_:)), key: "", target: actions))
         return menu
     }
 

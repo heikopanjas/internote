@@ -7,7 +7,7 @@ import Testing
 @MainActor
 struct ManualTests {
     nonisolated static let ids = ((try? FileManager.default.contentsOfDirectory(at: Manual.live.folder, includingPropertiesForKeys: nil)) ?? [])
-        .filter { $0.pathExtension == "org" }.map { $0.deletingPathExtension().lastPathComponent }.sorted()
+        .filter { $0.pathExtension == "org" }.map { $0.deletingPathExtension().lastPathComponent }.filter { $0 != Manual.practice }.sorted()
 
     /// The destinations of the links on a page, as the window gets them.
     func links(on page: ManualPage) -> [String] {

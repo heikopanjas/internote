@@ -60,7 +60,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 39 | Back and forward | | Done, 0.42.0; to be tried by the maintainer |
 | 40 | Help window | | Done, 0.43.0; to be tried by the maintainer |
 | 41 | The pages of the manual | | Done, 0.43.0; to be read by the maintainer |
-| 42 | Practice note | | |
+| 42 | Practice note | | Done, 0.44.0; to be tried by the maintainer |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -495,7 +495,9 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 ### Step 42: Practice note
 
-- [ ] Help › Create Practice Note, an ordinary note made on request
+- [x] Help › Create Practice Note, an ordinary note made on request
+
+**Done when** everything the note tells people to try works in it.
 
 ---
 

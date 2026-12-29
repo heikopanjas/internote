@@ -16,6 +16,10 @@ You can choose another folder later in *Settings › General*. Your notes stay w
 
 The note is now a file in your folder. [[file:new-notes.org][New notes]] has the details.
 
+* Try things out
+
+Choose *Help › Create Practice Note* to get a note with a checklist, a table, and other things to play with. It is an ordinary note in your folder, so you can change it and delete it. Choose the menu item again for a fresh one.
+
 * Find your way around
 
 The sidebar on the left lists your notes. *All Notes* has every one of them, and *Inbox* has those without a context. Below are your [[file:contexts-and-tags.org][contexts and tags]].

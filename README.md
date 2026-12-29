@@ -24,7 +24,7 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 - **Paper.** Read on white, eggshell, ivory, sepia, blue, or gray paper, for the whole window or only parts of it, with softer or stronger text. Internote always has a light look.
 - **Print and PDF.** Notes look as good on paper as on the screen, with page breaks that keep headings with their text. Choose **Export as PDF…** in the File menu to save a note as a PDF.
 - **Deleting is safe.** A deleted note moves to Trash in the sidebar, and **Put Back** restores it. Its file stays in your folder with the tag `@Trash`, so other apps still see it. Delete it again in Trash, and the file moves to the Trash of your Mac.
-- **A manual in the app.** Press ⌘? for a page about each feature. It works offline and always fits your version. You can also [read it here](Docs/Manual/index.org).
+- **A manual in the app.** Press ⌘? for a page about each feature. It works offline and always fits your version. **Help > Create Practice Note** gives you a note to try things out in. You can also [read it here](Docs/Manual/index.org).
 - **Safe with other editors.** If another app changes a note while you edit it, Internote asks which version to keep. Text you hadn't saved comes back after a crash.
 
 ## Install

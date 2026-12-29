@@ -1,9 +1,12 @@
 import Foundation
 
-/// The app's manual: org files in the app itself, one for each page. They never get into the notes folder.
+/// The app's manual: org files in the app itself, one for each page. They never get into the notes folder, except the practice note when someone
+/// asks for it.
 internal struct Manual: Sendable {
     /// The page with the links to all others.
     internal static let contents = "index"
+    /// Not a page, but the text of the practice note.
+    internal static let practice = "practice"
     /// `Docs/Manual` in the repository.
     internal static let live = Manual(folder: Bundle.main.bundleURL.appending(path: "Contents/Resources/Manual"))
 

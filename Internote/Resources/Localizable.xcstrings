@@ -258,6 +258,9 @@
     "Couldn't be read: %@." : {
 
     },
+    "Create Practice Note" : {
+
+    },
     "Create “%@%@”" : {
       "localizations" : {
         "en" : {
@@ -419,6 +422,9 @@
 
     },
     "Internote couldn't change “%@”." : {
+
+    },
+    "Internote couldn't create the practice note." : {
 
     },
     "Internote couldn't open “%@”. %@" : {
