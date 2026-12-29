@@ -15,7 +15,22 @@ On some keyboards, such as the German one, macOS uses other keys for this. The *
 
 Each tab remembers the notes it showed, whether you came to them by a link, from the sidebar, or from a search. It forgets them when you close the tab.
 
-* Write a link
+* Make a link
+
+Press =⌘L= in the text. A field opens at the caret:
+
+- Type a few words to find a note, and press Return to link to it. Choose another one with the arrow keys.
+- Press Tab to see the headings of the selected note, and link to one of those instead. =⇧Tab= goes back to the notes.
+- Type or paste a web address, such as =orgmode.org=, and press Return.
+- Escape closes the field and changes nothing.
+
+Before you type, the open note is at the top, so you can link to one of its own headings.
+
+If you select some text first, it becomes the text of the link. Otherwise the link shows the title of the note or heading. With the caret in a link, =⌘L= gives that link another target and keeps its text.
+
+A heading you link to gets an ID in its note, so the link still works after you rename the heading.
+
+* What a link looks like in the file
 
 A link has the address first and then the text to show:
 
@@ -29,9 +44,9 @@ A link with =file:= needs the name of the other note's file. Open that note's [[
 
 A link with =id:= also works after you rename the file. You find a note's ID at the top of its source, which =⌘.= shows.
 
-* Link to a heading
+* Links to headings from other apps
 
-Add =::*= and the heading's text to lead to a heading of a note. Within the same note, the star and the text are enough:
+In files from Emacs a link can also name a heading by its text, with =::*= in front of it. Within the same note, the star and the text are enough:
 
 #+BEGIN_SRC org
 [[file:20261220T152700-weekend-shopping.org::*Bakery][What to get at the bakery]]

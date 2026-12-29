@@ -34,6 +34,11 @@ struct CapturePanelTests {
         self.panel.onToggleSource = { sources += 1 }
         #expect(self.panel.performKeyEquivalent(with: try self.key("\r")) == true)
         #expect(self.panel.performKeyEquivalent(with: try self.key("\u{3}")) == true)
+        var links = 0
+        self.panel.onInsertLink()
+        self.panel.onInsertLink = { links += 1 }
+        #expect(self.panel.performKeyEquivalent(with: try self.key("l")) == true)
+        #expect(links == 1)
         // With Shift the character is a capital letter.
         #expect(self.panel.performKeyEquivalent(with: try self.key("L", modifiers: [.command, .shift])) == true)
         #expect(self.panel.performKeyEquivalent(with: try self.key("l", modifiers: [.command, .option])) == true)

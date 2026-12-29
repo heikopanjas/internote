@@ -903,6 +903,127 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    /// From ⌘L to the finished link, and along it.
+    @Test func linksAreMadeAndLeadToTheirTarget() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let folder = url.deletingLastPathComponent()
+        let plain = "* Eins\nText\n* Zwei\nMehr\n"
+        try Data(plain.utf8).write(to: folder.appending(path: "plain.org"))
+        try Data(":PROPERTIES:\n:ID: note-b\n:END:\n#+TITLE: Mit ID\n".utf8).write(to: folder.appending(path: "b.org"))
+        await delegate.library?.scan()
+        await delegate.indexer?.flush()
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        let popup = delegate.mainWindow.link
+        popup.list.announce = { _ in }
+        func make(_ title: String, heading: String? = nil) async throws -> String {
+            editor.textView.setSelectedRange(NSRange(location: (editor.textView.string as NSString).length, length: 0))
+            let before = editor.textView.string
+            editor.textView.insertLink(nil)
+            #expect(popup.isShown == true)
+            await popup.loadTask?.value
+            let row = try #require(popup.choices.firstIndex { $0.title == title })
+            popup.list.moveSelection(by: row)
+            if let heading = heading {
+                popup.panel.editor.doCommand(by: #selector(NSResponder.insertTab(_:)))
+                await popup.chooseTask?.value
+                popup.list.moveSelection(by: try #require(popup.choices.firstIndex { $0.title == heading }))
+            }
+            popup.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            await popup.chooseTask?.value
+            await delegate.linkTask?.value
+            #expect(popup.isShown == false)
+            return String(editor.textView.string.dropFirst(before.count))
+        }
+        #expect(try await make("Mit ID") == "[[id:note-b][Mit ID]]")
+        // Without an ID the other note stays as it is.
+        #expect(try await make("Eins") == "[[file:plain.org][Eins]]")
+        #expect(try String(contentsOf: folder.appending(path: "plain.org"), encoding: .utf8) == plain)
+        // A heading gets one, once.
+        let link = try await make("Eins", heading: "Zwei")
+        let id = try #require(link.firstMatch(of: /\[\[id:([^\]]+)\]\[Zwei\]\]/)?.output.1)
+        let changed = try String(contentsOf: folder.appending(path: "plain.org"), encoding: .utf8)
+        #expect(changed.hasSuffix("* Eins\nText\n* Zwei\n:PROPERTIES:\n:ID: \(id)\n:END:\nMehr\n") == true)
+        #expect(try await make("Eins", heading: "Zwei") == link)
+        #expect(try String(contentsOf: folder.appending(path: "plain.org"), encoding: .utf8) == changed)
+        delegate.openLink("id:\(id)", from: url)
+        await delegate.linkTask?.value
+        #expect(delegate.mainWindow.editor?.url?.lastPathComponent == "plain.org")
+        let text = try #require(delegate.mainWindow.editor?.textView)
+        #expect((text.string as NSString).substring(from: text.selectedRange().location).hasPrefix("Zwei") == true)
+        await self.finish(delegate)
+    }
+
+    /// The heading's note is the one the link goes into: the ID comes first, and the link into the text as it is then.
+    @Test func aLinkWithinANoteFindsItsPlace() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try Data("* Eins\nHier: \n* Zwei\nMehr\n".utf8).write(to: url)
+        await delegate.library?.scan()
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        let end = (editor.textView.string as NSString).range(of: "Hier: ").upperBound
+        editor.textView.setSelectedRange(NSRange(location: end, length: 0))
+        let heading = try #require(delegate.library?.headings(of: url).first)
+        let note = NoteSummary(path: "a.org", title: "A", contexts: [], tags: [], modified: .now, sharing: nil, excerpt: "")
+        delegate.mainWindow.link.onChoose(.heading(heading, in: note))
+        await delegate.linkTask?.value
+        let id = try #require(delegate.library?.headings(of: url).first?.id)
+        #expect(editor.textView.string == "* Eins\n:PROPERTIES:\n:ID: \(id)\n:END:\nHier: [[id:\(id)][Eins]]\n* Zwei\nMehr\n")
+        // In a table there is no place for one.
+        editor.textView.string = "| a |"
+        delegate.mainWindow.link.onChoose(.address("https://orgmode.org"))
+        await delegate.linkTask?.value
+        #expect(editor.textView.string == "| a |")
+        await self.finish(delegate)
+    }
+
+    @Test func aHeadingThatIsGoneMakesNoLink() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.mainWindow.tabs.open(url).value
+        let before = delegate.mainWindow.editor?.textView.string
+        let note = NoteSummary(path: "a.org", title: "A", contexts: [], tags: [], modified: .now, sharing: nil, excerpt: "")
+        delegate.mainWindow.link.onChoose(.heading(NoteHeading(title: "Fort", level: 1, place: 0, id: nil, customID: nil), in: note))
+        await delegate.linkTask?.value
+        #expect(self.test.alerts.messages == ["Internote couldn't make this link."])
+        #expect(self.test.alerts.details == ["The note has changed. Try again."])
+        delegate.mainWindow.link.onChoose(.note(NoteSummary(path: "fort.org", title: "F", contexts: [], tags: [], modified: .now, sharing: nil, excerpt: "")))
+        await delegate.linkTask?.value
+        #expect(self.test.alerts.messages.count == 2)
+        #expect(delegate.mainWindow.editor?.textView.string == before)
+        await delegate.mainWindow.tabs.closeAll()
+        delegate.mainWindow.link.onChoose(.address("x"))
+        await self.finish(delegate)
+    }
+
+    @Test func linksCanBeMadeInTheNewNotePanel() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.indexer?.flush()
+        let capture = delegate.capture
+        capture.link.list.announce = { _ in }
+        capture.show()
+        capture.titleView.show("Neu")
+        // From the title it goes to the text.
+        capture.panel.onInsertLink()
+        #expect(capture.link.isShown == true)
+        await capture.link.loadTask?.value
+        capture.link.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await capture.link.chooseTask?.value
+        await delegate.linkTask?.value
+        #expect(capture.textView.string.hasPrefix("[[") == true)
+        #expect(capture.textView.string.contains("][Einkauf]]") == true)
+        #expect(delegate.library?.headings(of: url) == [])
+        capture.cancel()
+        await self.finish(delegate)
+    }
+
+    @Test func linksNeedANotesFolderToo() async {
+        let delegate = self.launch()
+        defer { self.close(delegate) }
+        delegate.capture.link.onChoose(.address("https://orgmode.org"))
+        #expect(delegate.linkTask == nil)
+        #expect(delegate.capture.link.headings("a.org").isEmpty == true)
+    }
+
     /// Everything in it works, and another one never touches the first.
     @Test func thePracticeNoteIsAnOrdinaryNote() async throws {
         let (delegate, url) = try await self.launchWithNote()

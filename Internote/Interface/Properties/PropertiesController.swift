@@ -3,7 +3,7 @@ import AppKit
 /// The popup for a note's properties: its sharing and its contexts and tags, which can be changed here, its dates, its file, and
 /// its size. The New Note panel has one for its draft, which has neither a file nor dates.
 @MainActor
-internal final class PropertiesController: NSObject, WindowPopup {
+internal final class PropertiesController: NSObject, ButtonPopup {
     internal static let width: CGFloat = 480
     private static let margin: CGFloat = 28
     private static let rowSpacing: CGFloat = 16

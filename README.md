@@ -16,7 +16,7 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 - **Checklists.** Org checkboxes can be ticked in the note, and counters such as `[1/3]` follow.
 - **Full-text search.** Results appear while you type.
 - **Structured queries.** Combine contexts, tags, words, and phrases, such as `@Home and (#shopping or milk) not "oat milk"`.
-- **Tabs, with a way back.** Each note keeps its own caret, scroll position, and undo history. Links lead to notes and to their headings. After following one, go back to where you were, as in a browser. Hold ⌘ to open a link in a new tab.
+- **Tabs, with a way back.** Each note keeps its own caret, scroll position, and undo history. Press ⌘L to link to a note, one of its headings, or a website. After following a link, go back to where you were, as in a browser. Hold ⌘ to open a link in a new tab.
 - **Properties.** One click shows a note's dates, file, and length, and whether it may be shared. For each of them, and for contexts and tags, you choose in Settings > Properties whether it shows there, around the note's title, or in both places.
 - **AI queries, if you want them.** Ask Claude or OpenAI about a selection, a note, or all notes with a context or tag, with your own API key. The answer can become a note. It can also read linked notes and web pages, and asks you before each one, except for public notes and websites you always allow. Nothing leaves your Mac until you ask, and the popup shows first what goes along.
 - **You decide which notes may be shared.** Mark a note as public, protected, or private in its properties, or with a right-click in the sidebar. If you like, the sidebar shows a lock beside marked notes. For now this counts for AI queries, the only thing that sends notes anywhere. Protected notes are sent only after you agree, private ones never. Private notes also ask before you print them or export them as a PDF. Notes without a mark count as protected, which you can change in Settings > AI.
@@ -58,6 +58,7 @@ The prereleases on the [releases page](https://github.com/heikopanjas/internote/
 | ⌘B, ⌘I, ⌘U | Bold, italic, underline |
 | ⇧⌘X, ⇧⌘C | Strikethrough, code |
 | ⌥⌘L, ⇧⌘L | Turn lines into list items or checklist items, and back |
+| ⌘L | Insert a link to a note, a heading, or a website |
 | ⌥↑, ⌥↓ | Move the heading or list item at the caret, with everything below it |
 | ⌥←, ⌥→ | Move it out or in by a level |
 | Tab, ⇧Tab | On a heading: open or fold its next level, or everything below it |

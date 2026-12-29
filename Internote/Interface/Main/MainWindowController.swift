@@ -20,6 +20,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal let query = QueryController()
     internal let aiQuery = AIQueryController()
     internal let properties = PropertiesController()
+    internal let link = LinkController()
     internal let popups: PopupSwitcher
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
@@ -40,6 +41,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
                 self.sidebar.show(SidebarContent())
             }
             self.query.store = self.store
+            self.link.store = self.store
             self.scheduleReload()
         }
     }
@@ -65,7 +67,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.reloadDelay = reloadDelay
         self.tabs = NoteTabsController(settings: settings)
         self.titleBar = TitleBarView(tabBar: self.tabs.tabBar)
-        self.popups = PopupSwitcher(popups: [self.properties, self.query, self.aiQuery])
+        self.popups = PopupSwitcher(popups: [self.properties, self.query, self.aiQuery, self.link])
         let content = NSViewController()
         content.view = NSView()
         self.window = NSWindow(contentViewController: content)
@@ -118,6 +120,18 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
             if let editor = self?.editor, editor.canEditHeader == true {
                 editor.set(mention, isOn: false)
             }
+        }
+        self.tabs.onInsertLink = { [weak self] editor in
+            if let self = self {
+                self.popups.toggle(self.link) {
+                    self.link.show(over: self.window) { [weak editor] in
+                        return editor?.textView.caretOnScreen
+                    }
+                }
+            }
+        }
+        self.link.openNote = { [weak self] in
+            return self?.editor?.url.flatMap { self?.path(of: $0) }
         }
         self.query.onOpen = { [weak self] path, inNewTab in
             self?.onOpenNote(path, inNewTab)
@@ -261,7 +275,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.toggle(self.properties, under: self.titleBar.propertiesButton)
     }
 
-    private func toggle(_ popup: any WindowPopup, under button: NSButton) -> Void {
+    private func toggle(_ popup: any ButtonPopup, under button: NSButton) -> Void {
         self.popups.toggle(popup) {
             self.show()
             popup.show(over: self.window, under: button)

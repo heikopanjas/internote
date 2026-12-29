@@ -93,6 +93,51 @@ struct PopupPanelTests {
         #expect(self.panel.isVisible == false)
     }
 
+    /// At a place in the text, on the side with enough room.
+    @Test func itStandsAboveAPlaceWithoutRoomBelow() throws {
+        let screen = NSRect(x: 0, y: 0, width: 1_400, height: 1_000)
+        let window = NSRect(x: 200, y: 100, width: 1_000, height: 800)
+        let caret = NSRect(x: 500, y: 200, width: 0, height: 20)
+        let above = PopupPanel.frame(width: 840, headHeight: 40, contentHeight: 100, under: caret, over: window, in: screen, isAbove: true)
+        #expect(above == NSRect(x: 212, y: 220, width: 840, height: 152))
+        #expect(PopupPanel.frame(width: 840, headHeight: 40, contentHeight: 2_000, under: caret, over: window, in: screen, isAbove: true).maxY == 1_000)
+        // The triangle is at the bottom then.
+        let mask = try #require(PopupPanel.mask(size: NSSize(width: 840, height: 200), arrowAt: 119, isAbove: true).tiffRepresentation.flatMap(NSBitmapImageRep.init(data:)))
+        let scale = CGFloat(mask.pixelsWide) / 840
+        #expect((mask.colorAt(x: Int(119 * scale), y: Int(198 * scale))?.alphaComponent ?? 0) > 0.5)
+        #expect((mask.colorAt(x: Int(600 * scale), y: Int(196 * scale))?.alphaComponent ?? 1) < 0.5)
+        let parent = NSWindow(contentRect: NSScreen.testFrame, styleMask: [.titled], backing: .buffered, defer: false)
+        parent.isReleasedWhenClosed = false
+        parent.orderFront(nil)
+        defer { parent.close() }
+        let visible = try #require(parent.screen?.visibleFrame)
+        self.panel.show(over: parent, at: { NSRect(x: visible.midX, y: visible.maxY - 60, width: 0, height: 20) }, needing: 300)
+        #expect(self.panel.isAbove == false)
+        #expect(self.panel.firstResponder === self.panel.editor)
+        self.panel.dismiss()
+        self.panel.show(over: parent, at: { NSRect(x: visible.midX, y: visible.minY + 40, width: 0, height: 20) }, needing: 300)
+        #expect(self.panel.isAbove == true)
+        #expect(self.panel.frame.minY == visible.minY + 60)
+        self.panel.layoutIfNeeded()
+        #expect(self.panel.content.frame.minY == PopupPanel.arrowSize.height)
+        // The field on top stays where it is when there is less to show.
+        self.panel.contentHeight = 120
+        let top = self.panel.frame.maxY
+        self.panel.contentHeight = 60
+        #expect(self.panel.frame.maxY == top)
+        self.panel.dismiss()
+        // Under a button it is below again.
+        let button = NSView(frame: NSRect(x: 100, y: 100, width: 28, height: 28))
+        parent.contentView?.addSubview(button)
+        self.panel.show(over: parent, under: button)
+        #expect(self.panel.isAbove == false)
+        self.panel.dismiss()
+        // Without a place it stays where it is.
+        self.panel.show(over: parent, at: { nil }, needing: 300)
+        #expect(self.panel.isAbove == false)
+        self.panel.dismiss()
+    }
+
     @Test func commandReturnAndTheCommandsThatCloseIt() throws {
         var returns = 0
         var closes = 0
@@ -117,6 +162,9 @@ struct PopupPanelTests {
         let list = NSMenuItem(title: "List Item", action: #selector(MarkupTextView.toggleList(_:)), keyEquivalent: "l")
         #expect(self.panel.validateMenuItem(list) == false)
         self.panel.toggleList(list)
+        let link = NSMenuItem(title: "Link…", action: #selector(MarkupTextView.insertLink(_:)), keyEquivalent: "l")
+        #expect(self.panel.validateMenuItem(link) == false)
+        self.panel.insertLink(link)
         #expect(self.panel.validateMenuItem(NSMenuItem(title: "Close Tab", action: #selector(PopupPanel.closeTab(_:)), keyEquivalent: "w")) == true)
     }
 }

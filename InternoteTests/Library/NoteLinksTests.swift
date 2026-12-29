@@ -84,6 +84,37 @@ struct NoteLinksTests {
         #expect(await links.target(of: "id:heading-b", from: nil) == self.links.target(of: "id:heading-b", from: nil))
     }
 
+    /// Links to notes, and whether they lead back.
+    @Test func notesAreNamedByIDOrByFile() async throws {
+        #expect(self.library.linkTarget(to: self.first, from: self.nested) == "id:note-a")
+        #expect(self.library.linkTarget(to: self.nested, from: self.first) == "file:sub/b.org")
+        #expect(self.library.linkTarget(to: self.nested, from: self.nested) == "file:b.org")
+        #expect(self.library.linkTarget(to: self.nested, from: nil) == "file:sub/b.org")
+        #expect(self.library.linkTarget(to: URL(filePath: "/tmp/x.org"), from: nil) == nil)
+        // Two notes with the same ID can't be told apart by it.
+        let copy = try self.notes.write("sub/copy.org", ":PROPERTIES:\n:ID: note-a\n:END:\n")
+        await self.library.scan()
+        let target = try #require(self.library.linkTarget(to: self.first, from: copy))
+        #expect(target == "file:../a.org")
+        #expect(await self.links.target(of: target, from: copy) == .note(self.first, place: nil))
+    }
+
+    /// Also the second of two headings with the same text, in a note that changed since the headings were listed.
+    @Test func headingsGetAnID() async throws {
+        let url = try self.notes.write("c.org", "* Gleich\na\n* Gleich\nSCHEDULED: <2026-12-29>\nb\n")
+        await self.library.scan()
+        let headings = self.library.headings(of: url)
+        #expect(headings.map(\.title) == ["Gleich", "Gleich"])
+        try self.notes.write("c.org", "Neu\n* Gleich\na\n* Gleich\nSCHEDULED: <2026-12-29>\nb\n")
+        let id = try await self.library.makeID(for: headings[1], in: url)
+        #expect(try self.notes.read("c.org").hasSuffix("* Gleich\na\n* Gleich\nSCHEDULED: <2026-12-29>\n:PROPERTIES:\n:ID: \(id)\n:END:\nb\n") == true)
+        #expect(try await self.library.makeID(for: self.library.headings(of: url)[1], in: url) == id)
+        await #expect(throws: LibraryError.noteChanged(url)) {
+            _ = try await self.library.makeID(for: NoteHeading(title: "Fort", level: 1, place: 0, id: nil, customID: nil), in: url)
+        }
+        #expect(self.library.headings(of: URL(filePath: "/tmp/x.org")).isEmpty == true)
+    }
+
     /// Before the change is saved.
     @Test func editsCountAtOnce() async throws {
         let view = try await self.library.openView(on: self.nested)

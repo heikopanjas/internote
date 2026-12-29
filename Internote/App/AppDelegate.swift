@@ -64,6 +64,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         super.init()
         self.connectHelp()
         self.connectDraft()
+        self.connectLinks()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
         self.capture.suggestions = { [unowned self] in
             return await self.mentionSuggestions()
@@ -312,6 +313,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.tabs.library = current?.library
         self.mainWindow.folder = current?.library.folder
         self.mainWindow.store = current?.indexer?.store
+        self.capture.link.store = current?.indexer?.store
     }
 
     /// Waits until no library is being opened, also when another change of the folder starts meanwhile.
@@ -590,6 +592,61 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 case .external(let url):
                     self.environment.urlOpener.open(url)
             }
+        }
+    }
+
+    /// Lets ⌘L in notes and in the New Note panel find headings, and writes the links that are chosen.
+    private func connectLinks() -> Void {
+        for popup in [self.mainWindow.link, self.capture.link] {
+            popup.headings = { [unowned self] path in
+                return self.library.map { $0.headings(of: $0.folder.appending(path: path)) } ?? []
+            }
+        }
+        self.mainWindow.link.onChoose = { [unowned self] choice in
+            if let editor = self.mainWindow.editor {
+                self.insertLink(to: choice, into: editor.textView, from: editor.url, in: self.mainWindow.window)
+            }
+        }
+        self.capture.link.onChoose = { [unowned self] choice in
+            self.insertLink(to: choice, into: self.capture.textView, from: nil, in: self.capture.panel)
+        }
+    }
+
+    /// Writes a link into a text. A heading gets its ID first, so there is never a link that leads nowhere.
+    private func insertLink(to choice: LinkChoice, into textView: MarkupTextView, from note: URL?, in window: NSWindow) -> Void {
+        guard let library = self.library else {
+            return
+        }
+        self.linkTask = Task {
+            do {
+                let target = try await self.target(of: choice, from: note, in: library)
+                if textView.insert(linkTo: target, title: choice.title) == false {
+                    NSSound.beep()
+                }
+            }
+            catch {
+                let detail = (error as? LibraryError)?.reason ?? String(localized: "The note has changed. Try again.")
+                _ = await self.environment.alerts.show(String(localized: "Internote couldn't make this link."), detail: detail, buttons: [String(localized: "OK")], in: window)
+            }
+        }
+    }
+
+    private func target(of choice: LinkChoice, from note: URL?, in library: NotesLibrary) async throws -> String {
+        switch choice {
+            case .address(let address):
+                return address
+            case .note(let found):
+                let url = library.folder.appending(path: found.path)
+                guard let target = library.linkTarget(to: url, from: note) else {
+                    throw LibraryError.unknownNote(url)
+                }
+                return target
+            case .heading(let heading, let found):
+                let url = library.folder.appending(path: found.path).standardizedFileURL
+                let id = try await library.makeID(for: heading, in: url)
+                // A note that is open shows the source without the ID until now, and a link in the same note is only written into the latest.
+                self.mainWindow.tabs.editor(of: url)?.followSource()
+                return NoteLinks.idPrefix + id
         }
     }
 

@@ -46,10 +46,12 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     }
     /// The draft's properties. They hang from a floating panel, so the app the user is in stays active.
     internal let properties = PropertiesController(isFloating: true)
+    /// Links from the draft, whose paths start at the notes folder, where the note will be.
+    internal let link = LinkController(isFloating: true)
     internal let popups: PopupSwitcher
     internal let statusLabel = NSTextField(labelWithString: "")
     /// The keyboard shortcuts, above or below the text, or not shown.
-    internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⇧⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
+    internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⇧⌘L Checklist   ⌘L Link   ⌘. Source   @ Context   # Tag   Esc Close"))
     /// Writes the draft; returns whether the note is on disk.
     internal var onSave: (CaptureDraft) async -> Bool = { _ in false }
     /// Opens a link's destination.
@@ -82,7 +84,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.styler = NoteStyler(settings: settings)
         self.mentionPicker = MentionPicker(textView: self.textView)
         self.header = NoteHeaderView(inset: 0, body: self.textView)
-        self.popups = PopupSwitcher(popups: [self.properties])
+        self.popups = PopupSwitcher(popups: [self.properties, self.link])
         super.init()
         self.configure()
         self.restyle()
@@ -117,6 +119,13 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         }
         self.panel.onToggleList = { [weak self] kind in
             self?.toggleList(kind)
+        }
+        self.panel.onInsertLink = { [weak self] in
+            self?.panel.makeFirstResponder(self?.textView)
+            self?.textView.insertLink(nil)
+        }
+        self.textView.onInsertLink = { [weak self] in
+            self?.toggleLink()
         }
         self.panel.onToggleSource = { [weak self] in
             self?.toggleSource()
@@ -157,6 +166,14 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     private func toggleProperties() -> Void {
         self.popups.toggle(self.properties) {
             self.properties.show(over: self.panel, under: self.panel.titleBar.propertiesButton)
+        }
+    }
+
+    private func toggleLink() -> Void {
+        self.popups.toggle(self.link) {
+            self.link.show(over: self.panel) { [weak self] in
+                return self?.textView.caretOnScreen
+            }
         }
     }
 

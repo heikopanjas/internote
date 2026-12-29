@@ -3,7 +3,7 @@ import AppKit
 /// The floating capture panel. It never activates the app, so the app the user was in keeps focus and gets it back when the
 /// panel closes; it joins every space, full-screen ones included.
 ///
-/// ⌘↩ saves, ⇧⌘L turns lines into a checklist and ⌥⌘L into a list, also from the title, ⌘. switches between the note and its source, and Escape or the close button cancel.
+/// ⌘↩ saves, ⇧⌘L turns lines into a checklist and ⌥⌘L into a list, and ⌘L opens the link field, all also from the title, ⌘. switches between the note and its source, and Escape or the close button cancel.
 @MainActor
 internal final class CapturePanel: NSPanel {
     internal static let size = NSSize(width: 1120, height: 640)
@@ -11,6 +11,7 @@ internal final class CapturePanel: NSPanel {
     internal var onSave: () -> Void = {}
     internal var onCancel: () -> Void = {}
     internal var onToggleList: (ListItemEdit.Kind) -> Void = { _ in }
+    internal var onInsertLink: () -> Void = {}
     internal var onToggleSource: () -> Void = {}
     internal var onSetSharing: (NoteSharing?) -> Void = { _ in }
     internal var onToggleProperties: () -> Void = {}
@@ -64,6 +65,9 @@ internal final class CapturePanel: NSPanel {
         switch event.charactersIgnoringModifiers {
             case "\r", "\u{3}":
                 self.onSave()
+                return true
+            case "l":
+                self.onInsertLink()
                 return true
             case ".":
                 self.onToggleSource()

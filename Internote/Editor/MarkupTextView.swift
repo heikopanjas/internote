@@ -53,6 +53,8 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// The folded headings. `show(_:keeping:)` and `foldsFollow(_:changeInLength:)` change them.
     internal private(set) var folds = Folds()
+    /// Called for ⌘L, to choose what to link to.
+    internal var onInsertLink: () -> Void = {}
     /// Whether the drawers below headings are left out of view, as in a note, or show, as in its source. Set it before the text.
     internal var hidesDrawers = false
     /// The drawers that are left out of view.
@@ -287,6 +289,42 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         }
     }
 
+    /// Asks the owner for a link to insert, if one can go here.
+    @objc internal func insertLink(_ sender: Any?) -> Void {
+        guard self.isEditable == true, self.takesFormats == true, self.hasMarkedText() == false else {
+            return
+        }
+        guard self.linkPlace != nil else {
+            NSSound.beep()
+            return
+        }
+        self.scrollRangeToVisible(self.selectedRange())
+        self.onInsertLink()
+    }
+
+    private var linkPlace: LinkEdit.Place? {
+        return LinkEdit(text: self.hiddenText.text.mutableString).place(for: self.selectedRange())
+    }
+
+    /// Writes a link at the caret, around the selection, or in place of the link that is there. Returns whether it could.
+    internal func insert(linkTo target: String, title: String?) -> Bool {
+        guard self.isEditable == true, let place = self.linkPlace, let link = LinkEdit.link(to: target, title: title, at: place) else {
+            return false
+        }
+        self.apply(HiddenText.Edit(range: place.range, replacement: link, caret: place.range.location + (link as NSString).length))
+        return true
+    }
+
+    /// Where the caret is on the screen, or the start of the selection; the top of the text when it doesn't show.
+    internal var caretOnScreen: NSRect? {
+        let caret = self.firstRect(forCharacterRange: NSRange(location: self.selectedRange().location, length: 0), actualRange: nil)
+        guard caret.height == 0, let window = self.window else {
+            return caret
+        }
+        let visible = self.visibleRect
+        return window.convertToScreen(self.convert(NSRect(x: visible.minX + self.textContainerOrigin.x, y: visible.minY, width: 0, height: 20), to: nil))
+    }
+
     /// Turns the selected lines into list items or checkboxes, or back into text. The menu item says which.
     @objc internal func toggleList(_ sender: Any?) -> Void {
         if let kind = (sender as? NSMenuItem)?.representedObject as? ListItemEdit.Kind {
@@ -355,6 +393,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// Checks a format in the menu while the selection, or what is typed next, has it, and a kind of list while all selected lines are of it.
     override internal func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(self.insertLink(_:)) {
+            return self.isEditable == true && self.takesFormats == true
+        }
         if item.action == #selector(self.toggleList(_:)), let menuItem = item as? NSMenuItem, let kind = menuItem.representedObject as? ListItemEdit.Kind {
             let canChange = self.isEditable == true && self.takesFormats == true
             menuItem.state = canChange == true && ListItemEdit(text: self.hiddenText.text.mutableString).isOn(kind, in: self.selectedRange()) == true ? .on : .off

@@ -65,7 +65,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 43 | List items and checkboxes from the keyboard | | Done, 0.45.0; to be tried by the maintainer |
 | 44 | Following links to headings | | Done, 0.46.0; to be tried by the maintainer |
 | 45 | Drawers below headings | | Done, 0.47.0; to be tried by the maintainer |
-| 46 | Link field, ⌘L | | |
+| 46 | Link field, ⌘L | | Done, 0.48.0; to be tried by the maintainer |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -527,8 +527,8 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 ### Step 46: Link field
 
-- [ ] ⌘L opens it at the caret; it finds notes, their headings, and takes web addresses
-- [ ] A heading gets an ID with the first link to it
+- [x] ⌘L opens it at the caret; it finds notes, their headings, and takes web addresses
+- [x] A heading gets an ID with the first link to it
 
 **Done when** nobody has to type a link's brackets, ID, or file name.
 

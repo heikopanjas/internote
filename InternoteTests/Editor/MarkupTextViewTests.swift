@@ -207,6 +207,29 @@ struct MarkupTextViewTests {
         #expect(self.textView.string == "Ein Wort\n")
     }
 
+    @Test func aLinkIsAskedForAndWritten() throws {
+        try self.show("Ein |Wort| hier\n")
+        let item = NSMenuItem(title: "", action: #selector(MarkupTextView.insertLink(_:)), keyEquivalent: "l")
+        #expect(self.textView.validateUserInterfaceItem(item) == true)
+        self.textView.insertLink(nil)
+        var asked = 0
+        self.textView.onInsertLink = { asked += 1 }
+        self.textView.insertLink(nil)
+        #expect(asked == 1)
+        #expect(self.textView.insert(linkTo: "id:x", title: "T") == true)
+        #expect(self.textView.string == "Ein [[id:x][Wort]] hier\n")
+        #expect(self.textView.insert(linkTo: "a[1]", title: "T") == false)
+        // Where none can go nothing is asked.
+        try self.show("# Ein| Wort\n")
+        self.textView.insertLink(nil)
+        #expect(asked == 1)
+        try self.show("Ein| Wort\n")
+        self.textView.takesFormats = false
+        self.textView.insertLink(nil)
+        #expect(asked == 1)
+        #expect(self.textView.validateUserInterfaceItem(item) == false)
+    }
+
     /// The menu item of a format.
     func item(_ format: TextFormat) -> NSMenuItem {
         let item = NSMenuItem(title: format.displayName, action: #selector(MarkupTextView.toggleFormat(_:)), keyEquivalent: "")

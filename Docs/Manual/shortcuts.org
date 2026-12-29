@@ -42,6 +42,7 @@ macOS uses other keys for some of these on keyboards where they can't be typed. 
 | =⌘B=, =⌘I=, =⌘U= | Bold, italic, underline |
 | =⇧⌘X=, =⇧⌘C= | Strikethrough, code |
 | =⌥⌘L=, =⇧⌘L= | List item, checklist item |
+| =⌘L= | Insert a link |
 | =⌥↑=, =⌥↓= | Move a heading or list item up or down |
 | =⌥←=, =⌥→= | Move it one level out or in |
 | =Tab=, =⇧Tab= | On a heading, fold it or everything below it |

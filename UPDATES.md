@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.48.0, link field 19:13)
+
+- wish of the maintainer: command l opens a field, like the one for structured queries, that finds notes while typing and makes a link at the caret. also from the format menu, and in the new note panel
+- return links to the selected note and tab shows its headings. a web address, also without https, comes first in the list. a selection becomes the text of the link, and a link that is there gets another target
+- decisions by the maintainer: the field opens at the caret, and links name notes by id. a note without one is linked by its file name and stays as it is; a heading gets an id with the first link to it
+- the popup opens above the line when there is no room below it, and keeps its height there, so the field doesn't move while typing
+- links made this way were followed with org 9.8.7 in emacs
+- the list of the structured query is a view of its own now, which both popups share
+- forty-sixth step of the features implementation plan, which finishes its part n
+- version bump: 0.47.1 to 0.48.0 (minor - new feature)
+
 ### 2026-12-29 (v0.47.1, undo after a look at the source 18:59)
 
 - fixed: a look at the source emptied the undo history of the note, as the maintainer found while checking a pasted heading there. the note and its source now each keep their own, and it comes back as long as nothing changed in between

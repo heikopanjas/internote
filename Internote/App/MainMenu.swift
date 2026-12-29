@@ -102,6 +102,8 @@ internal enum MainMenu {
             item.representedObject = kind
             menu.addItem(item)
         }
+        menu.addItem(.separator())
+        menu.addItem(Self.item(String(localized: "Link…"), action: #selector(MarkupTextView.insertLink(_:)), key: "l"))
         return menu
     }
 

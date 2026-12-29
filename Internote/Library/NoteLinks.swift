@@ -78,18 +78,12 @@ internal struct NoteLinks {
     /// Finds what org does: `*Heading` by its text, `#name` by its `CUSTOM_ID`, and anything else by a `#+NAME:`, a target such as `<<name>>`, or the
     /// text of a heading.
     private func place(of part: String, in note: URL) -> Int? {
-        self.library.indexEdits()
+        let headings = self.library.headings(of: note)
         guard let key = self.library.live.fileKey(for: note), let file = self.library.live.workspace.files[key] else {
             return nil
         }
-        let headings = file.document.blocks.compactMap { block -> Heading? in
-            guard case .heading(let heading) = block else {
-                return nil
-            }
-            return heading
-        }
         if part.hasPrefix("#") == true {
-            return headings.first { $0.customID == String(part.dropFirst()) }?.span?.start.utf8Offset
+            return headings.first { $0.customID == String(part.dropFirst()) }?.place
         }
         if part.hasPrefix("*") == false {
             if let span = self.library.live.workspace.index.resolve(.anchor(.name(part)), from: key).span {
@@ -101,7 +95,7 @@ internal struct NoteLinks {
             }
         }
         let words = Self.words(part)
-        return headings.first { Self.words($0.title.plainText) == words }?.span?.start.utf8Offset
+        return headings.first { Self.words($0.title) == words }?.place
     }
 
     /// The words of a heading as org compares them: without counters and priorities, and whatever the case. Emacs writes the markup of a heading into a

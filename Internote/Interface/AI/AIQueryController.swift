@@ -5,7 +5,7 @@ import AppKit
 /// Nothing is sent before the popup showed what: Return sends exactly the notes it lists. The answer stays when the popup closes, also while
 /// it is still arriving, until the next question.
 @MainActor
-internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextViewDelegate, WindowPopup {
+internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextViewDelegate, ButtonPopup {
     private enum State: Equatable {
         case idle
         /// Protected notes are among these, and the user is asked before they are sent.

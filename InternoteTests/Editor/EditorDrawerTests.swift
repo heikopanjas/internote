@@ -199,6 +199,20 @@ struct EditorDrawerTests {
         #expect(editor.noteUndoManager.canUndo == false)
     }
 
+    /// The link field opens at the caret, also on the empty last line.
+    @Test func theCaretHasAPlaceOnTheScreen() async throws {
+        defer { self.base.close() }
+        try await self.open("A\n§^")
+        // In a window too small for any text there is no caret to find.
+        #expect(try #require(self.textView.caretOnScreen).height == 20)
+        self.base.base.window.setContentSize(NSSize(width: 600, height: 400))
+        self.base.base.window.layoutIfNeeded()
+        let caret = try #require(self.textView.caretOnScreen)
+        #expect(caret.height > 10)
+        #expect(caret.height < 20)
+        #expect(self.base.base.window.frame.contains(caret.origin) == true)
+    }
+
     /// The space above and below a heading is the same with a drawer and without.
     @Test func aDrawerTakesNoSpace() async throws {
         defer { self.base.close() }

@@ -21,6 +21,8 @@ internal final class NoteTabsController: NSViewController {
     }
     /// Opens a link's destination from any tab, with the note the link is in, and with `true` in a new tab.
     internal var onOpenLink: (String, URL?, Bool) -> Void = { _, _, _ in }
+    /// Called for ⌘L in the text of a tab.
+    internal var onInsertLink: (NoteEditorController) -> Void = { _ in }
     /// Whether the current event is a click with ⌘ held, which opens a link in a new tab.
     internal var isCommandClick: () -> Bool = {
         return SidebarViewController.isCommandClick(NSApp.currentEvent)
@@ -111,6 +113,11 @@ internal final class NoteTabsController: NSViewController {
         editor.apply(self.tone)
         editor.onOpenLink = { [weak self, weak editor] destination in
             self?.onOpenLink(destination, editor?.url, self?.isCommandClick() == true)
+        }
+        editor.textView.onInsertLink = { [weak self, weak editor] in
+            if let editor = editor {
+                self?.onInsertLink(editor)
+            }
         }
         editor.suggestions = self.mentionSuggestions
         editor.onTitleChange = { [weak self] in
@@ -302,6 +309,11 @@ internal final class NoteTabsController: NSViewController {
         self.tabBar.show(self.editors.map { $0.noteTitle ?? String(localized: "New Tab") }, active: self.activeIndex)
         self.showHistory()
         self.onChange()
+    }
+
+    /// The editor of the tab with this note.
+    internal func editor(of url: URL) -> NoteEditorController? {
+        return self.editors.first { $0.url == url }
     }
 
     /// Finishes the names that are being typed, as before the user saves.

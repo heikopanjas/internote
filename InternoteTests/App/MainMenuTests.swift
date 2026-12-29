@@ -87,6 +87,15 @@ struct MainMenuTests {
         #expect(item.action == #selector(MarkupTextView.toggleList(_:)))
     }
 
+    @Test func linksAreInTheFormatMenu() throws {
+        let item = try #require(self.item("Link…"))
+        #expect(item.menu?.title == "Format")
+        #expect(item.keyEquivalent == "l")
+        #expect(item.keyEquivalentModifierMask == [.command])
+        #expect(item.target == nil)
+        #expect(item.action == #selector(MarkupTextView.insertLink(_:)))
+    }
+
     @Test func propertiesAreInTheFileMenu() throws {
         let item = try #require(self.item("Properties…"))
         #expect(item.keyEquivalent == "p")
