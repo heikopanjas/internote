@@ -9,6 +9,8 @@ This is an ordinary note in your folder. Change anything you like, and delete it
 - [ ] Press Return at the end of this line and write an item of your own
 - [ ] Put the caret in this line and press =⌥↑= to move it up
 
+Put the caret in this line and press =⇧⌘L= to add it to the list. Press it again to get the text back.
+
 * Fold this heading
 
 Put the caret in the heading above and press Tab. This text folds away. Press Tab again to get it back.

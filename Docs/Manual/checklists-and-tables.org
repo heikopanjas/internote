@@ -3,11 +3,13 @@
 
 * Lists
 
-Start a line with a hyphen and a space, or with =1.= and a space. Return adds the next item. Return in an empty item ends the list.
+Press =⌥⌘L= to turn a line into a list item, and again to turn it back into text. With several lines selected, all of them change together.
+
+You can also start a line with a hyphen and a space, or with =1.= and a space. Return adds the next item. Return in an empty item ends the list.
 
 * Checklists
 
-A checklist item starts with =- [ ]= and a space. It looks like this, with one item done:
+Press =⇧⌘L= to turn a line into a checklist item, or type =- [ ]= and a space. It looks like this, with one item done:
 
 - [X] Bread
 - [ ] Milk

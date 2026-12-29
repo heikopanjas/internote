@@ -96,6 +96,12 @@ internal enum MainMenu {
             item.representedObject = format
             menu.addItem(item)
         }
+        menu.addItem(.separator())
+        for kind in ListItemEdit.Kind.allCases {
+            let item = Self.item(kind.displayName, action: #selector(MarkupTextView.toggleList(_:)), key: "l", modifiers: kind == .item ? [.command, .option] : [.command, .shift])
+            item.representedObject = kind
+            menu.addItem(item)
+        }
         return menu
     }
 

@@ -277,6 +277,25 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         }
     }
 
+    /// Turns the selected lines into list items or checkboxes, or back into text. The menu item says which.
+    @objc internal func toggleList(_ sender: Any?) -> Void {
+        if let kind = (sender as? NSMenuItem)?.representedObject as? ListItemEdit.Kind {
+            self.makeLines(kind)
+        }
+    }
+
+    internal func makeLines(_ kind: ListItemEdit.Kind) -> Void {
+        guard self.isEditable == true, self.takesFormats == true, self.hasMarkedText() == false else {
+            return
+        }
+        guard let change = ListItemEdit(text: self.hiddenText.text.mutableString).toggle(kind, in: self.selectedRange()) else {
+            NSSound.beep()
+            return
+        }
+        self.apply(HiddenText.Edit(range: change.range, replacement: change.replacement, caret: change.selection.location))
+        self.setSelectedRange(change.selection)
+    }
+
     /// Between words, and only where org takes a marker.
     private func startTyping(_ format: TextFormat) -> Void {
         let caret = self.selectedRange().location
@@ -324,8 +343,13 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         self.formattedTyping = changed
     }
 
-    /// Checks a format in the menu while the selection, or what is typed next, has it.
+    /// Checks a format in the menu while the selection, or what is typed next, has it, and a kind of list while all selected lines are of it.
     override internal func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(self.toggleList(_:)), let menuItem = item as? NSMenuItem, let kind = menuItem.representedObject as? ListItemEdit.Kind {
+            let canChange = self.isEditable == true && self.takesFormats == true
+            menuItem.state = canChange == true && ListItemEdit(text: self.hiddenText.text.mutableString).isOn(kind, in: self.selectedRange()) == true ? .on : .off
+            return canChange
+        }
         guard item.action == #selector(self.toggleFormat(_:)), let menuItem = item as? NSMenuItem, let format = menuItem.representedObject as? TextFormat else {
             return super.validateUserInterfaceItem(item)
         }

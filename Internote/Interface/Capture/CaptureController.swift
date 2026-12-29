@@ -7,8 +7,6 @@ import AppKit
 /// settings. Escape hides the panel and keeps the draft for the next open; a save clears it.
 @MainActor
 internal final class CaptureController: NSObject, NSTextViewDelegate {
-    internal static let checklistPrefix = "- [ ] "
-    private static let checklistPrefixes = ["- [ ] ", "- [X] ", "- [x] "]
     private static let margin: CGFloat = 12
     /// The space above and below a row of text around the draft.
     private static let rowPadding: CGFloat = 10
@@ -51,7 +49,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal let popups: PopupSwitcher
     internal let statusLabel = NSTextField(labelWithString: "")
     /// The keyboard shortcuts, above or below the text, or not shown.
-    internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
+    internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⇧⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
     /// Writes the draft; returns whether the note is on disk.
     internal var onSave: (CaptureDraft) async -> Bool = { _ in false }
     /// Opens a link's destination.
@@ -117,8 +115,8 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.panel.onCancel = { [weak self] in
             self?.cancel()
         }
-        self.panel.onToggleChecklist = { [weak self] in
-            self?.toggleChecklist()
+        self.panel.onToggleList = { [weak self] kind in
+            self?.toggleList(kind)
         }
         self.panel.onToggleSource = { [weak self] in
             self?.toggleSource()
@@ -277,19 +275,10 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.titleView.mentionPicker.finish()
     }
 
-    /// Turns the line with the caret into a checklist item, or a checklist item back into plain text.
-    internal func toggleChecklist() -> Void {
+    /// Turns the selected lines of the text into list items or checkboxes, or back into text, also while the title has the focus.
+    internal func toggleList(_ kind: ListItemEdit.Kind) -> Void {
         self.panel.makeFirstResponder(self.textView)
-        let text = self.textView.string as NSString
-        let selection = self.textView.selectedRange()
-        let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
-        let lineText = text.substring(with: line)
-        let existing = Self.checklistPrefixes.first { lineText.hasPrefix($0) }
-        let range = NSRange(location: line.location, length: existing.map { ($0 as NSString).length } ?? 0)
-        let replacement = existing == nil ? Self.checklistPrefix : ""
-        self.replace(range, with: replacement)
-        let shift = (replacement as NSString).length - range.length
-        self.textView.setSelectedRange(NSRange(location: max(line.location, selection.location + shift), length: selection.length))
+        self.textView.makeLines(kind)
     }
 
     /// Switches between the text as a note and as its source. A draft has no header yet, so only the look changes; the text,

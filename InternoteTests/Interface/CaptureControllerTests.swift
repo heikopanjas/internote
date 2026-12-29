@@ -62,7 +62,7 @@ struct CaptureControllerTests {
         controller.textView.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
         #expect(controller.panel.firstResponder === title)
         // The checklist is the text's.
-        controller.toggleChecklist()
+        controller.toggleList(.checkbox)
         #expect(controller.panel.firstResponder === controller.textView)
         #expect(controller.textView.string == "- [ ] Milch")
         #expect(controller.titleView.title == "Einkauf")
@@ -392,7 +392,7 @@ struct CaptureControllerTests {
         let atCaret = NSRange(location: NSNotFound, length: 0)
         controller.textView.insertText("!", replacementRange: atCaret)
         controller.titleView.textView.insertText("!", replacementRange: atCaret)
-        controller.toggleChecklist()
+        controller.toggleList(.checkbox)
         controller.mentionBar.onRemove(Mention(kind: .tag, name: "kauf"))
         controller.cancel()
         #expect(controller.panel.isVisible == false)
@@ -605,10 +605,10 @@ struct CaptureControllerTests {
         let controller = self.make()
         controller.textView.string = "Milch\nBrot"
         controller.textView.setSelectedRange(NSRange(location: 8, length: 0))
-        controller.panel.onToggleChecklist()
+        controller.panel.onToggleList(.checkbox)
         #expect(controller.textView.string == "Milch\n- [ ] Brot")
         #expect(controller.textView.selectedRange() == NSRange(location: 14, length: 0))
-        controller.toggleChecklist()
+        controller.toggleList(.checkbox)
         #expect(controller.textView.string == "Milch\nBrot")
         #expect(controller.textView.selectedRange() == NSRange(location: 8, length: 0))
     }
@@ -617,8 +617,10 @@ struct CaptureControllerTests {
         let controller = self.make()
         controller.textView.string = "- [X] done"
         controller.textView.setSelectedRange(NSRange(location: 2, length: 0))
-        controller.toggleChecklist()
+        controller.toggleList(.checkbox)
         #expect(controller.textView.string == "done")
         #expect(controller.textView.selectedRange() == NSRange(location: 0, length: 0))
+        controller.toggleList(.item)
+        #expect(controller.textView.string == "- done")
     }
 }

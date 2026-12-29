@@ -76,6 +76,17 @@ struct MainMenuTests {
         #expect(item.action == action)
     }
 
+    @Test(arguments: [("List Item", ListItemEdit.Kind.item, NSEvent.ModifierFlags.option), ("Checkbox", .checkbox, .shift)])
+    func listsAreInTheFormatMenu(title: String, kind: ListItemEdit.Kind, modifier: NSEvent.ModifierFlags) throws {
+        let item = try #require(self.item(title))
+        #expect(item.menu?.title == "Format")
+        #expect(item.keyEquivalent == "l")
+        #expect(item.keyEquivalentModifierMask == [.command, modifier])
+        #expect(item.representedObject as? ListItemEdit.Kind == kind)
+        #expect(item.target == nil)
+        #expect(item.action == #selector(MarkupTextView.toggleList(_:)))
+    }
+
     @Test func propertiesAreInTheFileMenu() throws {
         let item = try #require(self.item("Properties…"))
         #expect(item.keyEquivalent == "p")

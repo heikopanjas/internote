@@ -45,7 +45,6 @@ The prereleases on the [releases page](https://github.com/heikopanjas/internote/
 | --- | --- |
 | ⌃⌥N | New note, from any app |
 | ⌘↩ | Save the new note |
-| ⌘L | Turn a line of the new note into a checklist item, and back |
 | ⌘F | Search |
 | ⌘P | Print the note |
 | ⇧⌘P | Open or close the popup with the note's properties |
@@ -58,6 +57,7 @@ The prereleases on the [releases page](https://github.com/heikopanjas/internote/
 | ⇧⌘B | Show or hide the sidebar |
 | ⌘B, ⌘I, ⌘U | Bold, italic, underline |
 | ⇧⌘X, ⇧⌘C | Strikethrough, code |
+| ⌥⌘L, ⇧⌘L | Turn lines into list items or checklist items, and back |
 | ⌥↑, ⌥↓ | Move the heading or list item at the caret, with everything below it |
 | ⌥←, ⌥→ | Move it out or in by a level |
 | Tab, ⇧Tab | On a heading: open or fold its next level, or everything below it |

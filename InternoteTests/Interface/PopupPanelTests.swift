@@ -114,6 +114,9 @@ struct PopupPanelTests {
         #expect(self.panel.responds(to: format.action) == true)
         #expect(self.panel.validateMenuItem(format) == false)
         self.panel.toggleFormat(format)
+        let list = NSMenuItem(title: "List Item", action: #selector(MarkupTextView.toggleList(_:)), keyEquivalent: "l")
+        #expect(self.panel.validateMenuItem(list) == false)
+        self.panel.toggleList(list)
         #expect(self.panel.validateMenuItem(NSMenuItem(title: "Close Tab", action: #selector(PopupPanel.closeTab(_:)), keyEquivalent: "w")) == true)
     }
 }

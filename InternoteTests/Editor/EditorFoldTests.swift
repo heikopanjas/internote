@@ -57,6 +57,20 @@ struct EditorFoldTests {
         self.textView.doCommand(by: command)
     }
 
+    /// The library gets the change like a typed one, and it is one step to undo.
+    @Test func aLineBecomesAnItemInTheFile() async throws {
+        defer { self.close() }
+        let url = try await self.open("Milch\nBrot\n")
+        try self.place("Milch^")
+        self.textView.makeLines(.checkbox)
+        #expect(self.textView.string == "- [ ] Milch\nBrot\n")
+        self.base.editor.noteUndoManager.undo()
+        #expect(self.textView.string == "Milch\nBrot\n")
+        self.textView.makeLines(.item)
+        await self.base.library.saveAll()
+        #expect(try String(contentsOf: url, encoding: .utf8).hasSuffix("#+TITLE: Notiz\n\n- Milch\nBrot\n") == true)
+    }
+
     /// The text around the caret.
     var state: String {
         let text = NSMutableString(string: self.textView.string)

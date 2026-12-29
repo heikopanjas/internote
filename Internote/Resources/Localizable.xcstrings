@@ -210,6 +210,9 @@
     "Check for Updates…" : {
 
     },
+    "Checkbox" : {
+
+    },
     "Checkbox Size:" : {
 
     },
@@ -542,6 +545,9 @@
 
     },
     "List Bullets:" : {
+
+    },
+    "List Item" : {
 
     },
     "Loading the models…" : {
@@ -1140,7 +1146,7 @@
     "↩ Open   ⌘↩ Open in New Tab" : {
 
     },
-    "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close" : {
+    "⌘↩ Save   ⇧⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close" : {
 
     },
     "▪ Square" : {

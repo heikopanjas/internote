@@ -186,8 +186,9 @@ internal class PopupPanel: NSPanel {
 
     /// The formats of the Format menu would go to the note behind the panel, so they stop here, where they are never enabled.
     @objc internal func toggleFormat(_ sender: Any?) -> Void {}
+    @objc internal func toggleList(_ sender: Any?) -> Void {}
 
     override internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        return menuItem.action == #selector(self.toggleFormat(_:)) ? false : super.validateMenuItem(menuItem)
+        return [#selector(self.toggleFormat(_:)), #selector(self.toggleList(_:))].contains(menuItem.action) == true ? false : super.validateMenuItem(menuItem)
     }
 }

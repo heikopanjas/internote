@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.45.0, shortcuts for lists 18:10)
+
+- wish of the maintainer: shortcuts for list items and checkboxes. option command l turns lines into list items and shift command l into checkboxes, also from the format menu, in notes, their source, and the new note panel
+- decision by the maintainer: a line with text turns into an item, and the same key turns it back. several selected lines change together
+- decision by the maintainer: command i stays italic and shift command i the ai query, so the lists got other keys. shift command l is the checklist in apple notes too
+- in the new note panel command l made a checklist item until now; it is free for links, which come next
+- headings, tables, keywords, and the text of blocks stay as they are, and so does an item that org would read as something else without its bullet
+- forty-third step of the features implementation plan, in its new part n
+- version bump: 0.44.1 to 0.45.0 (minor - new feature)
+
 ### 2026-12-29 (v0.44.1, drafts survive quitting 17:47)
 
 - the draft in the new note panel was lost when internote quit, without a warning. it is now kept in a file with its title, text, contexts, tags, and sharing, at most a second behind the typing, so it also survives a crash
