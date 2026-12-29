@@ -9,7 +9,7 @@ Rest the pointer on a link to see where it leads.
 
 * Go back
 
-Press =⌘[= or click the left arrow at the top. The note comes back where you left it, with the same headings folded. =⌘]= and the right arrow go forward again.
+Press =⌘[= or click the left arrow at the top. The note comes back where you left it, with the same headings folded. This also works for links within a note. =⌘]= and the right arrow go forward again.
 
 On some keyboards, such as the German one, macOS uses other keys for this. The *View* menu shows which.
 
@@ -28,6 +28,19 @@ A link has the address first and then the text to show:
 A link with =file:= needs the name of the other note's file. Open that note's [[file:properties-and-sharing.org][properties]] to see it. Changing a note's title doesn't rename its file, so the link keeps working.
 
 A link with =id:= also works after you rename the file. You find a note's ID at the top of its source, which =⌘.= shows.
+
+* Link to a heading
+
+Add =::*= and the heading's text to lead to a heading of a note. Within the same note, the star and the text are enough:
+
+#+BEGIN_SRC org
+[[file:20261220T152700-weekend-shopping.org::*Bakery][What to get at the bakery]]
+[[*Bakery][Further up]]
+#+END_SRC
+
+Internote opens the note with that heading at the top. Capital letters and counters such as =[1/3]= make no difference. Org's other ways to do this work too: a =CUSTOM_ID= after =::#=, a =#+NAME:=, and a heading's own ID.
+
+If the heading isn't there anymore, the note opens at its start and a short message says so.
 
 * Tabs
 

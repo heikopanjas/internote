@@ -475,7 +475,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
             let height = manager.usageBoundsForTextContainer.maxY + 2 * self.textContainerInset.height
             self.setFrameSize(NSSize(width: self.frame.width, height: max(height, self.visibleRect.height)))
             let frame = self.frame(ofLineAt: place.line)
-            self.scroll(NSPoint(x: self.visibleRect.minX, y: frame.minY + place.part * frame.height + self.textContainerOrigin.y))
+            let top = frame.minY + place.part * frame.height + self.textContainerOrigin.y
+            // The view scrolls by whole pixels, and a line's start must not leave a bit of the one above.
+            self.scroll(NSPoint(x: self.visibleRect.minX, y: place.part == 0 ? top.rounded(.up) : top))
             // Or the view would go back to its height from before, for a moment, when its scroll view changes its size next.
             manager.textViewportLayoutController.layoutViewport()
         }

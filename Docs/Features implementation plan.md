@@ -63,7 +63,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 42 | Practice note | | Done, 0.44.0; to be tried by the maintainer |
 | **N** | **Lists and links** | | |
 | 43 | List items and checkboxes from the keyboard | | Done, 0.45.0; to be tried by the maintainer |
-| 44 | Following links to headings | | |
+| 44 | Following links to headings | | Done, 0.46.0; to be tried by the maintainer |
 | 45 | Drawers below headings | | |
 | 46 | Link field, ⌘L | | |
 
@@ -517,8 +517,8 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 ### Step 44: Following links to headings
 
-- [ ] `::*Heading`, `::#custom-id`, `::name`, a heading's own ID, and links within a note
-- [ ] Back and forward within a note, and a message for a target that is gone
+- [x] `::*Heading`, `::#custom-id`, `::name`, a heading's own ID, and links within a note
+- [x] Back and forward within a note, and a message for a target that is gone
 
 ### Step 45: Drawers below headings
 

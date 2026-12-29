@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.46.0, links to headings 18:30)
+
+- links to a heading open the note there, with the heading at the top and nothing folded over it. until now they opened the note at its start or did nothing, though existing org files have them
+- it finds what org finds: the text of a heading, a custom id, a name, a target in angle brackets, a heading's own id, and all of these after the id of a note, which emacs writes since org 9.7. as in org, capital letters, counters, and priorities make no difference
+- links within a note work too, and back and forward go through the places in it
+- decision by the maintainer: when the target is gone, a short message over the text says so, and the note opens at its start as far as the link names one
+- a file link to a note that doesn't exist now gets the message too, instead of an empty tab
+- for ai models a link to a heading counts as one to its note, so a private note stays closed
+- forty-fourth step of the features implementation plan
+- version bump: 0.45.0 to 0.46.0 (minor - new feature)
+
 ### 2026-12-29 (v0.45.0, shortcuts for lists 18:10)
 
 - wish of the maintainer: shortcuts for list items and checkboxes. option command l turns lines into list items and shift command l into checkboxes, also from the format menu, in notes, their source, and the new note panel

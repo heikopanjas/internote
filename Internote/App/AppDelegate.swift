@@ -24,6 +24,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal private(set) var current: OpenLibrary?
     /// The latest library switch: shutting down the old library, then starting the new one.
     internal private(set) var libraryTask: Task<Void, Never>?
+    /// The latest link that was followed.
+    internal private(set) var linkTask: Task<Void, Never>?
     /// How many times a folder was opened, to tell the latest choice.
     private var folderChoices = 0
     /// Set until the first library restored the last session's tabs, and while a folder's tabs close or reopen, so the
@@ -568,29 +570,36 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
-    /// Opens a link: `id:` and `file:` links to notes in the editor, anything else in its default app. A path is relative to `note`, the
-    /// one the link is in; without one, as in the capture panel, to the notes folder, where the note will be.
+    /// Opens a link: links to notes, headings, and other parts of notes in the editor, anything else in its default app. A path is relative to `note`,
+    /// the one the link is in; without one, as in the capture panel, to the notes folder, where the note will be. What isn't there gets a message.
     internal func openLink(_ destination: String, from note: URL?, inNewTab: Bool = false) -> Void {
         guard let library = self.library else {
             return
         }
         let links = NoteLinks(library: library, store: self.indexer?.store)
-        if destination.hasPrefix(NoteLinks.idPrefix) == true {
-            Task {
-                if let url = await links.note(withIDIn: destination) {
-                    self.mainWindow.tabs.open(url, inNewTab: inNewTab, isLink: true)
-                }
+        self.linkTask = Task {
+            let tabs = self.mainWindow.tabs
+            switch await links.target(of: destination, from: note) {
+                case .note(let url, let place):
+                    await tabs.open(url, inNewTab: inNewTab, isLink: true, target: place).value
+                case .partMissing(let url, let name):
+                    await tabs.open(url, inNewTab: inNewTab, isLink: true).value
+                    self.notice(String(localized: "“\(name)” isn't in this note."))
+                case .missing:
+                    self.notice(String(localized: "The target of this link isn't in your notes."))
+                case .external(let url):
+                    self.environment.urlOpener.open(url)
             }
         }
-        else if destination.hasPrefix(NoteLinks.filePrefix) == true {
-            // Another file would only empty the tab.
-            if let url = links.note(atFile: destination, from: note) {
-                self.mainWindow.tabs.open(url, inNewTab: inNewTab, isLink: true)
-            }
+    }
+
+    /// Shows a message over the active note; without one there is only the sound.
+    private func notice(_ message: String) -> Void {
+        guard let editor = self.mainWindow.editor else {
+            NSSound.beep()
+            return
         }
-        else if let url = URL(string: destination), url.scheme != nil {
-            self.environment.urlOpener.open(url)
-        }
+        editor.notice.show(message)
     }
 
     private func applyPaper() -> Void {

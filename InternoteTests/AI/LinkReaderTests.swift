@@ -180,9 +180,11 @@ struct LinkReaderTests {
     }
 
     /// Neither the text nor the title gets to the model, and the user isn't asked.
-    @Test(arguments: ["id:secret", "file:secret.org"])
+    /// Links to their headings neither.
+    @Test(arguments: ["id:secret", "file:secret.org", "id:secret::*Kopf", "file:secret.org::*Kopf", "id:secret-heading"])
     func privateNotesAreNeverRead(link: String) async throws {
-        let url = try self.base.notes.write("secret.org", ":PROPERTIES:\n:ID: secret\n:END:\n#+TITLE: Tagebuch\n#+INTERNOTE_SHARING: private\n\nGeheim [[id:3b6f]]\n")
+        let url = try self.base.notes.write(
+            "secret.org", ":PROPERTIES:\n:ID: secret\n:END:\n#+TITLE: Tagebuch\n#+INTERNOTE_SHARING: private\n\nGeheim [[id:3b6f]]\n* Kopf\n:PROPERTIES:\n:ID: secret-heading\n:END:\n")
         await self.library.scan()
         await self.indexer.flush()
         let reader = self.reader("[[\(link)]]")

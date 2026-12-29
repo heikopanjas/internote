@@ -297,6 +297,11 @@ internal final class NotesLibrary {
         return nil
     }
 
+    /// Indexes the edits that aren't indexed yet, so headings and IDs are found where they are now.
+    internal func indexEdits() -> Void {
+        self.live.updateIndex()
+    }
+
     // MARK: - Ticking
 
     /// Ticks the checkbox at `offset` of an open note, with its parents and counters, as one undoable edit, and saves at once.

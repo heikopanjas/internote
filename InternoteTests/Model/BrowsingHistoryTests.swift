@@ -40,11 +40,17 @@ struct BrowsingHistoryTests {
         #expect(history.canGo(.forward) == false)
     }
 
-    @Test func theSamePageTwiceIsOneStepAtTheLaterPlace() {
+    @Test func placesInTheSamePageAreSteps() {
         var history = BrowsingHistory<Page>()
         history.leave(Page(id: "a", line: 1))
         history.leave(Page(id: "a", line: 5))
-        #expect(history.take(.back) == Page(id: "a", line: 5))
+        // The same place twice is one.
+        history.leave(Page(id: "a", line: 5))
+        #expect(self.steps(.back, of: history) == ["a", "a"])
+        // From another tab only the latest place counts.
+        history.leave(Page(id: "a", line: 9), isOnlyStep: true)
+        #expect(history.take(.back) == Page(id: "a", line: 9))
+        #expect(history.take(.back) == Page(id: "a", line: 1))
         #expect(history.canGo(.back) == false)
     }
 
@@ -71,5 +77,10 @@ struct BrowsingHistoryTests {
         #expect(self.steps(.forward, of: history) == ["c"])
         history.forget("c", current: nil)
         #expect(history.canGo(.forward) == false)
+        // Steps within a page have nothing to do with another one that is gone.
+        history.leave(Page(id: "p", line: 1))
+        history.leave(Page(id: "p", line: 2))
+        history.forget("x", current: "p")
+        #expect(self.steps(.back, of: history) == ["p", "p", "a"])
     }
 }

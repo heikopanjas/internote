@@ -975,6 +975,9 @@
     "The properties show in the note header." : {
 
     },
+    "The target of this link isn't in your notes." : {
+
+    },
     "The unsaved text can't be kept elsewhere either and will be lost." : {
 
     },
@@ -1132,6 +1135,9 @@
 
     },
     "“%@” is private." : {
+
+    },
+    "“%@” isn't in this note." : {
 
     },
     "• Bullet" : {

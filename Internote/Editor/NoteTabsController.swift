@@ -125,11 +125,13 @@ internal final class NoteTabsController: NSViewController {
     /// tabs, the note gets the first one. A new tab for the note the active tab got a moment ago, as from a double-click,
     /// gives the active tab its previous note back.
     ///
-    /// The note it replaces becomes a step in the tab's history. A link can also lead to another tab, where that note then is the last step.
+    /// The note it replaces becomes a step in the tab's history. A link can also lead to another tab, where that note then is the last step, or to
+    /// another part of the same note, `target`, a UTF-8 offset in its source.
     @discardableResult
-    internal func open(_ url: URL, inNewTab: Bool = false, isLink: Bool = false) -> Task<Void, Never> {
+    internal func open(_ url: URL, inNewTab: Bool = false, isLink: Bool = false, target: Int? = nil) -> Task<Void, Never> {
         _ = self.view
         let url = url.standardizedFileURL
+        let place = target.map { NotePlace(id: url, target: $0) }
         let replacement = self.lastReplacement
         self.lastReplacement = nil
         if inNewTab == true, let replacement = replacement, replacement.editor === self.activeEditor, replacement.editor.requestedURL == url,
@@ -141,15 +143,15 @@ internal final class NoteTabsController: NSViewController {
             }
             else {
                 // The tab was empty: the note stays in it, which is a new tab already.
-                return self.refreshing(after: replacement.editor.show(url))
+                return self.refreshing(after: replacement.editor.show(url, at: place))
             }
         }
         if let index = self.editors.firstIndex(where: { $0.requestedURL == url }) {
-            if isLink == true, index != self.activeIndex, let origin = self.activeEditor?.place {
-                self.editors[index].history.leave(origin)
+            if isLink == true, index != self.activeIndex || target != nil, let origin = self.activeEditor?.place {
+                self.editors[index].history.leave(origin, isOnlyStep: index != self.activeIndex)
             }
             self.activate(index)
-            return self.refreshing(after: self.editors[index].show(url))
+            return self.refreshing(after: self.editors[index].show(url, at: place))
         }
         if let editor = self.activeEditor, inNewTab == false {
             let previous = editor.place
@@ -157,11 +159,11 @@ internal final class NoteTabsController: NSViewController {
             if let previous = previous {
                 editor.history.leave(previous)
             }
-            return self.replacingNote(of: editor, with: url)
+            return self.replacingNote(of: editor, with: url, at: place)
         }
         self.editors.append(self.makeEditor())
         self.activate(self.editors.count - 1)
-        return self.refreshing(after: self.editors[self.editors.count - 1].show(url))
+        return self.refreshing(after: self.editors[self.editors.count - 1].show(url, at: place))
     }
 
     /// Shows another note in the active tab, and tells the owner, whose sidebar follows.
@@ -188,7 +190,8 @@ internal final class NoteTabsController: NSViewController {
         }
         if let index = index {
             self.activate(index)
-            return self.refreshing(after: self.editors[index].show(place.id))
+            // In another tab the user finds the note as it is there.
+            return self.refreshing(after: self.editors[index].show(place.id, at: self.editors[index] === editor ? place : nil))
         }
         return self.replacingNote(of: editor, with: place.id, at: place)
     }

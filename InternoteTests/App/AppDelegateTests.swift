@@ -240,6 +240,7 @@ struct AppDelegateTests {
         #expect(delegate.mainWindow.editor?.textView.string.contains(AnswerStreams.text) == true)
         #expect(delegate.mainWindow.editor?.url != url)
         popup.onOpenLink("https://example.com")
+        await delegate.linkTask?.value
         #expect(self.test.urlOpener.opened.map(\.absoluteString) == ["https://example.com"])
         await self.finish(delegate)
     }
@@ -750,7 +751,7 @@ struct AppDelegateTests {
             else {
                 delegate.mainWindow.editor?.onOpenLink(destination)
             }
-            await delegate.mainWindow.editor?.switchTask?.value
+            await delegate.linkTask?.value
             return delegate.mainWindow.editor?.url.flatMap { $0 == nested ? nil : delegate.mainWindow.path(of: $0) }
         }
         #expect(await opened("file:a.org") == "sub/a.org")
@@ -807,25 +808,30 @@ struct AppDelegateTests {
         await delegate.library?.scan()
         await delegate.indexer?.flush()
         delegate.openLink("file:b.org", from: nil)
-        await delegate.mainWindow.editor?.switchTask?.value
+        await delegate.linkTask?.value
         #expect(delegate.mainWindow.editor?.url == folder.appending(path: "b.org"))
         delegate.openLink("id:3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10", from: nil)
         #expect(await waitUntil { delegate.mainWindow.editor?.url == url })
         delegate.openLink("file:b.org::*Heading", from: nil)
-        await delegate.mainWindow.editor?.switchTask?.value
+        await delegate.linkTask?.value
         #expect(delegate.mainWindow.editor?.url == folder.appending(path: "b.org"))
+        #expect(delegate.mainWindow.editor?.notice.label.stringValue == "“Heading” isn't in this note.")
         // Back from a link, and a ⌘-click on one.
         await delegate.mainWindow.tabs.go(.back)?.value
         #expect(delegate.mainWindow.editor?.url == url)
         delegate.openLink("file:b.org", from: url, inNewTab: true)
-        await delegate.mainWindow.editor?.switchTask?.value
+        await delegate.linkTask?.value
         #expect(delegate.mainWindow.tabs.openURLs == [url, folder.appending(path: "b.org")])
         delegate.openLink("https://example.com/a", from: nil)
+        await delegate.linkTask?.value
         delegate.openLink("not a link", from: nil)
+        await delegate.linkTask?.value
         #expect(self.test.urlOpener.opened == [URL(string: "https://example.com/a")])
         delegate.mainWindow.tabs.onOpenLink("id:unknown", nil, false)
+        await delegate.linkTask?.value
+        #expect(delegate.mainWindow.editor?.notice.label.stringValue == "The target of this link isn't in your notes.")
         delegate.capture.onOpenLink("https://example.com/b")
-        #expect(self.test.urlOpener.opened.last == URL(string: "https://example.com/b"))
+        #expect(await waitUntil { self.test.urlOpener.opened.last == URL(string: "https://example.com/b") })
         await self.finish(delegate)
     }
 
@@ -877,6 +883,24 @@ struct AppDelegateTests {
         let next = self.launch()
         #expect(next.help.window.frame == delegate.help.window.frame)
         self.close(next)
+    }
+
+    @Test func linksLeadToHeadings() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try Data("Anfang\n* Kopf\nText\n".utf8).write(to: url.deletingLastPathComponent().appending(path: "b.org"))
+        await delegate.library?.scan()
+        delegate.openLink("file:b.org::*kopf", from: url)
+        await delegate.linkTask?.value
+        let editor = try #require(delegate.mainWindow.editor)
+        #expect(editor.url?.lastPathComponent == "b.org")
+        #expect(editor.textView.selectedRange().location >= 7)
+        #expect(editor.notice.isHidden == true)
+        // Without a note to show it over, a message is only a sound.
+        await delegate.mainWindow.tabs.closeAll()
+        delegate.openLink("file:missing.org", from: url)
+        await delegate.linkTask?.value
+        #expect(delegate.mainWindow.editor == nil)
+        await self.finish(delegate)
     }
 
     /// Everything in it works, and another one never touches the first.

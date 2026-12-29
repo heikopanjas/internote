@@ -203,6 +203,71 @@ struct NoteHistoryTests {
         await self.tabs.closeAll()
     }
 
+    /// A link to a heading of the same note, there and back.
+    @Test func partsOfANoteAreSteps() async throws {
+        let source = Self.long + (1 ... 60).map { "Danach \($0)\n\n" }.joined()
+        let first = try await self.write("a.org", source)
+        let second = try await self.write("b.org", "Zwei\n")
+        await self.open(first)
+        self.window.layoutIfNeeded()
+        let editor = try #require(self.tabs.activeEditor)
+        let textView = editor.textView
+        let place = (source as NSString).range(of: "* Zwei").location
+        // Folded with the heading before it, and itself.
+        textView.setSelectedRange(NSRange(location: 1, length: 0))
+        #expect(textView.toggleFold(wholeSection: false) == true)
+        await self.tabs.open(first, isLink: true, target: place).value
+        let body = textView.string as NSString
+        #expect(body.substring(from: textView.selectedRange().location).hasPrefix("Zwei") || body.substring(from: textView.selectedRange().location).hasPrefix("* Zwei"))
+        #expect(textView.scrollPlace?.line == body.range(of: "* Zwei").location)
+        await self.tabs.go(.back)?.value
+        #expect(editor.url == first)
+        #expect(textView.selectedRange().location < 10)
+        #expect(textView.scrollPlace == nil)
+        await self.tabs.go(.forward)?.value
+        #expect(textView.scrollPlace?.line == body.range(of: "* Zwei").location)
+        // Into a note that opens for it, and into its source.
+        await self.open(second)
+        await self.tabs.open(first, isLink: true, target: place).value
+        #expect(textView.scrollPlace?.line == body.range(of: "* Zwei").location)
+        editor.toggleSource()
+        await self.tabs.open(first, isLink: true, target: place).value
+        #expect(textView.selectedRange().location == place)
+        await self.tabs.closeAll()
+    }
+
+    @Test func aFoldedHeadingOpensForALink() async throws {
+        let first = try await self.write("a.org", "* Eins\na\n** Teil\nb\n* Zwei\nc\n")
+        await self.open(first)
+        self.window.layoutIfNeeded()
+        let textView = try #require(self.tabs.activeEditor?.textView)
+        textView.setSelectedRange(NSRange(location: 2, length: 0))
+        #expect(textView.toggleFold(wholeSection: true) == true)
+        #expect(textView.folds.shown.count == 1)
+        await self.tabs.open(first, isLink: true, target: 9).value
+        #expect(textView.folds.isEmpty == true)
+        // Its own text shows too.
+        textView.setSelectedRange(NSRange(location: 12, length: 0))
+        #expect(textView.toggleFold(wholeSection: false) == true)
+        await self.tabs.open(first, isLink: true, target: 9).value
+        #expect(textView.folds.isEmpty == true)
+        await self.tabs.closeAll()
+    }
+
+    /// The other note is chosen before the first one is there.
+    @Test func aPlaceInANoteThatIsLeftAgainIsForgotten() async throws {
+        let first = try await self.write("a.org", "* Eins\n* Zwei\n")
+        let second = try await self.write("b.org", "* Drei\n* Vier\n")
+        let opening = self.tabs.open(first)
+        let going = self.tabs.open(first, isLink: true, target: 7)
+        await self.tabs.open(second).value
+        await opening.value
+        await going.value
+        #expect(self.tabs.activeEditor?.url == second)
+        #expect((self.tabs.activeEditor?.textView.selectedRange().location ?? 9) <= 2)
+        await self.tabs.closeAll()
+    }
+
     @Test func aDoubleClickLeavesNoStep() async throws {
         let first = try await self.write("a.org", "Eins\n")
         let second = try await self.write("b.org", "Zwei\n")

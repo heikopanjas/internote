@@ -18,6 +18,8 @@ import IntertextText
 internal final class NoteEditorController: NSViewController, NSTextViewDelegate, @preconcurrency NSTextStorageDelegate {
     internal let textView = NoteTextView(frame: .zero)
     internal let banner = NoteBannerView()
+    /// Says that what a link leads to isn't there.
+    internal let notice = NoteNoticeView()
     /// Offers contexts and tags after `@` and `#`; off while the source shows.
     internal let mentionPicker: MentionPicker
     /// The note's title, contexts, and tags above the text; hidden while the source shows, which has them itself.
@@ -164,9 +166,11 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
         self.failureLabel.translatesAutoresizingMaskIntoConstraints = false
+        self.notice.translatesAutoresizingMaskIntoConstraints = false
         let view = NSView()
         view.addSubview(stack)
         view.addSubview(self.failureLabel)
+        view.addSubview(self.notice)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: view.topAnchor),
             stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -175,6 +179,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor),
             self.banner.widthAnchor.constraint(equalTo: stack.widthAnchor),
             self.header.widthAnchor.constraint(equalTo: stack.widthAnchor),
+            self.notice.topAnchor.constraint(equalTo: scrollView.topAnchor, constant: 10),
+            self.notice.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            self.notice.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48),
             self.failureLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             self.failureLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             self.failureLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48)
@@ -186,12 +193,21 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     // MARK: - Notes
 
     /// Shows the note at `url`, or nothing; the note shown before is closed, which saves it. Asking again for the note that is
-    /// shown, or about to be, changes nothing, so its caret, composition, and undo history stay. A note opens at its start, or at `place`.
+    /// shown, or about to be, changes nothing, so its caret, composition, and undo history stay; with a `place` it only goes there. A note opens at its
+    /// start, or at `place`.
     @discardableResult
     internal func show(_ url: URL?, at place: NotePlace? = nil) -> Task<Void, Never> {
         let url = url?.standardizedFileURL
         if let current = self.switchTask, url == self.requestedURL {
-            return current
+            guard let place = place else {
+                return current
+            }
+            return Task {
+                await current.value
+                if self.url == url {
+                    self.go(to: place)
+                }
+            }
         }
         self.requestedURL = url
         self.requestedPlace = place
@@ -223,8 +239,12 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         return NotePlace(id: url, caret: caret, scroll: ScrollPlace(line: caret), folds: self.foldsBehindSource)
     }
 
-    /// Goes to a place in the note that just opened, as far as its text still has it.
+    /// Goes to a place in the open note, as far as its text still has it.
     private func go(to place: NotePlace) -> Void {
+        if let target = place.target, let source = self.source {
+            self.go(to: Self.location(ofSource: target, in: source, from: self.bodyStart))
+            return
+        }
         let text = self.textView.string as NSString
         let caret = min(place.caret, text.length)
         self.textView.show(place.folds.restored(in: Outline(text)).revealing(caret))
@@ -235,6 +255,16 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         else {
             self.textView.scroll(.zero)
         }
+    }
+
+    /// Puts the caret into a line and the line to the top of the screen, with nothing folded in it.
+    private func go(to location: Int) -> Void {
+        let text = self.textView.string as NSString
+        let line = text.paragraphRange(for: NSRange(location: min(location, text.length), length: 0))
+        // The line below is hidden by a fold of the line itself, which opens too.
+        self.textView.show(self.textView.folds.revealing(line.location).revealing(line.upperBound))
+        self.textView.setSelectedRange(NSRange(location: line.location, length: 0))
+        self.textView.scroll(to: ScrollPlace(line: line.location))
     }
 
     /// Where the caret is in the source, as a UTF-8 offset.
@@ -302,6 +332,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         _ = self.view
         self.mentionPicker.close()
         self.titleView.mentionPicker.close()
+        self.notice.hide()
         self.url = nil
         self.sessionView = nil
         self.snapshot = nil
