@@ -51,6 +51,40 @@ struct TypographySettingsViewControllerTests {
         #expect(heading?.familyName == "Charter")
     }
 
+    @Test func aPresetSetsTheWholeLookAtOnce() throws {
+        self.preferences.typographySettings = Self.changed
+        let controller = self.makeController()
+        let menu = controller.presetPopUp
+        #expect(menu.itemTitles == ["Standard", "Book", "Modern", "Compact", "Custom"])
+        // Custom says that it is none of them, and can't be picked.
+        #expect(menu.titleOfSelectedItem == "Custom")
+        #expect(menu.lastItem?.isEnabled == false)
+        #expect(menu.lastItem?.isHidden == false)
+        var changes = 0
+        controller.onChange = { changes += 1 }
+        controller.presetChosen(menu)
+        #expect(changes == 0)
+        controller.readingFontPopUp.select(controller.readingFontPopUp.lastItem)
+        controller.settingChanged(controller.readingFontPopUp)
+        #expect(self.fontChooser.shown != nil)
+        menu.selectItem(withTitle: "Book")
+        NSApplication.shared.sendAction(try #require(menu.action), to: menu.target, from: menu)
+        #expect(changes == 1)
+        #expect(self.fontChooser.shown == nil)
+        let saved = self.preferences.typographySettings
+        #expect(saved == TypographyPreset.book.applied(to: Self.changed))
+        #expect(menu.titleOfSelectedItem == "Book")
+        #expect(menu.lastItem?.isHidden == true)
+        #expect(controller.readingFontPopUp.titleOfSelectedItem == "Iowan Old Style")
+        #expect(controller.bulletsPopUp.titleOfSelectedItem == Self.changed.bullets.displayName)
+        // One other value makes it a look of the user's own.
+        controller.lineSpacingPopUp.selectItem(withTitle: "Loose")
+        controller.settingChanged(controller.lineSpacingPopUp)
+        #expect(menu.titleOfSelectedItem == "Custom")
+        controller.restoreDefaults(nil)
+        #expect(menu.titleOfSelectedItem == "Standard")
+    }
+
     @Test func restoreDefaultsAndMenusWithoutSelection() {
         self.preferences.typographySettings = Self.changed
         let controller = self.makeController()

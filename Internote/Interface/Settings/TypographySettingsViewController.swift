@@ -9,6 +9,7 @@ internal protocol TypographyChoice: CaseIterable, Equatable where AllCases == [S
     var displayName: String { get }
 }
 
+extension TypographyPreset: TypographyChoice {}
 extension ReadingFont: TypographyChoice {}
 extension TextSize: TypographyChoice {}
 extension FigureStyle: TypographyChoice {}
@@ -21,7 +22,7 @@ extension BulletStyle: TypographyChoice {}
 extension CheckboxStyle: TypographyChoice {}
 extension CheckboxSize: TypographyChoice {}
 
-/// The Typography tab: every font and spacing choice of notes, with a live preview of a sample note. Every change is saved right
+/// The Typography tab: complete looks to pick from, and every font and spacing choice of notes, with a live preview of a sample note. Every change is saved right
 /// away and restyles the open notes.
 @MainActor
 internal final class TypographySettingsViewController: NSViewController, SettingsPane {
@@ -47,6 +48,8 @@ internal final class TypographySettingsViewController: NSViewController, Setting
 
         """
 
+    /// Its last item, Custom, only shows while the settings are none of the presets.
+    internal let presetPopUp = NSPopUpButton()
     internal let readingFontPopUp = NSPopUpButton()
     internal let textSizePopUp = NSPopUpButton()
     internal let figuresPopUp = NSPopUpButton()
@@ -91,6 +94,13 @@ internal final class TypographySettingsViewController: NSViewController, Setting
     }
 
     override internal func loadView() {
+        Self.fill(self.presetPopUp, with: TypographyPreset.self)
+        self.presetPopUp.addItem(withTitle: String(localized: "Custom"))
+        self.presetPopUp.autoenablesItems = false
+        self.presetPopUp.lastItem?.isEnabled = false
+        self.presetPopUp.target = self
+        self.presetPopUp.action = #selector(self.presetChosen(_:))
+        self.presetPopUp.widthAnchor.constraint(equalToConstant: Self.popUpWidth).isActive = true
         Self.fill(self.readingFontPopUp, with: ReadingFont.self)
         Self.fill(self.textSizePopUp, with: TextSize.self)
         Self.fill(self.figuresPopUp, with: FigureStyle.self)
@@ -139,6 +149,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         self.restoreDefaultsButton.action = #selector(self.restoreDefaults(_:))
 
         let grid = SettingsLayout.grid([
+            [SettingsLayout.label(String(localized: "Preset:")), self.presetPopUp],
             [SettingsLayout.label(String(localized: "Reading Font:")), self.readingFontPopUp],
             [SettingsLayout.label(String(localized: "Text Size:")), self.textSizePopUp],
             [SettingsLayout.label(String(localized: "Figures:")), self.figuresPopUp],
@@ -162,7 +173,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         for row in 0 ..< grid.numberOfRows {
             grid.cell(atColumnIndex: 0, rowIndex: row).contentView?.setContentCompressionResistancePriority(.required, for: .horizontal)
         }
-        for groupStart in [3, 6, 9, 12, 14] {
+        for groupStart in [1, 4, 7, 10, 13, 15] {
             SettingsLayout.startGroup(at: groupStart, in: grid)
         }
 
@@ -194,7 +205,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         self.fontChooser.close()
     }
 
-    /// The menus in the order of the grid.
+    /// The menus of single choices, in the order of the grid.
     internal var popUps: [NSPopUpButton] {
         return [
             self.readingFontPopUp, self.textSizePopUp, self.figuresPopUp, self.lineSpacingPopUp,
@@ -208,6 +219,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
             return
         }
         let settings = self.preferences.typographySettings
+        self.showPreset(TypographyPreset.matching(settings))
         Self.select(settings.readingFont, in: self.readingFontPopUp)
         Self.select(settings.textSize, in: self.textSizePopUp)
         Self.select(settings.figures, in: self.figuresPopUp)
@@ -276,6 +288,25 @@ internal final class TypographySettingsViewController: NSViewController, Setting
             self.fontChooser.close()
         }
         self.save(settings)
+    }
+
+    /// Takes a preset's whole look. The Fonts window would still show the font before.
+    @objc internal func presetChosen(_ sender: Any?) -> Void {
+        let saved = self.preferences.typographySettings
+        for (index, preset) in TypographyPreset.allCases.enumerated() where index == self.presetPopUp.indexOfSelectedItem {
+            self.fontChooser.close()
+            self.save(preset.applied(to: saved))
+        }
+    }
+
+    private func showPreset(_ preset: TypographyPreset?) -> Void {
+        self.presetPopUp.lastItem?.isHidden = preset != nil
+        if let preset = preset {
+            Self.select(preset, in: self.presetPopUp)
+        }
+        else {
+            self.presetPopUp.select(self.presetPopUp.lastItem)
+        }
     }
 
     @objc internal func lineLengthChanged(_ sender: Any?) -> Void {

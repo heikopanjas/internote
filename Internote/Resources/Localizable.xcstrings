@@ -159,6 +159,9 @@
     "Bold" : {
 
     },
+    "Book" : {
+
+    },
     "Bottom" : {
 
     },
@@ -535,6 +538,9 @@
     "Model’s Default" : {
 
     },
+    "Modern" : {
+
+    },
     "Modified %@" : {
 
     },
@@ -611,6 +617,9 @@
 
     },
     "Paste and Match Style" : {
+
+    },
+    "Preset:" : {
 
     },
     "Preview" : {
@@ -808,6 +817,9 @@
 
     },
     "Square" : {
+
+    },
+    "Standard" : {
 
     },
     "Stop  esc" : {

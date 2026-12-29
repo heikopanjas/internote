@@ -51,6 +51,11 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 32 | Settings for properties, and where the sharing shows | | Done, 0.36.0; to be tried by the maintainer |
 | 33 | Where contexts and tags show | | Done, 0.37.0; part of step 34 since 0.38.0 |
 | 34 | A place for every property | | Done, 0.38.0; the sharing in the line of the others since 0.38.1 |
+| **L** | **Reading as a whole** | | |
+| 35 | Typography presets | §7.4 | Done, 0.39.0; to be tried by the maintainer |
+| 36 | Paper tones and contrast | §7.4 | |
+| 37 | Pages for print | §7.4 | |
+| 38 | Print and export as PDF | §7.4 | |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -59,7 +64,7 @@ Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the
 - [ ] Settle the step's open decision first, if it has one
 - [ ] Write the tests with the code; load the skills `AGENTS.md` names
 - [ ] `./build.sh --test` passes: lint, String Catalog, 100% line coverage, a keystroke in a 100 KiB note under 16 ms
-- [ ] Look at the result as a rendered image or in the Debug build, in light and dark mode
+- [ ] Look at the result as a rendered image or in the Debug build
 - [ ] Update `AGENTS.md`, `UPDATES.md`, `README.md` where a feature or shortcut changes, the status above, and `VERSION` (MINOR for a feature, PATCH for a fix)
 - [ ] The maintainer tries the Debug build, then asks for the commit
 
@@ -89,6 +94,11 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 16 | 31 | What is left of the lock beside the title, and what does the popup show? | Decided: the lock goes, also in the New Note panel, which gets the button and the popup too. The popup shows the sharing, the dates, the file, and the size |
 | 17 | 32 | Where does the sharing show? | Decided: in any of the popup, the sidebar, and the upper right of the note, at first only the popup. In the sidebar only for notes with one of their own, which can be changed in the context menu there |
 | 18 | 34 | Where does each property show? | Decided: in the popup, in the note header, or in both. The dates, the file, and the size are one quiet line in the header; the lock in the sidebar has a checkbox of its own |
+| 19 | 35 | Which typography presets are there? | Decided: Standard, Book, Modern, and Compact. Bullets and checkboxes stay as chosen |
+| 20 | 36 | How far does a paper tone reach? | Decided: one tone for the whole window, or one each for page, title bar, and sidebar |
+| 21 | 36 | What about dark mode? | Decided: it isn't supported. The app is always light, and the lighter text in dark mode is dropped |
+| 22 | 37 | What is on a printed page besides the text? | Decided: title and header line on the first page, without the sharing, a small title on the others, and the page number |
+| 23 | 38 | May a private note be printed? | Decided: yes, after a question each time |
 
 ---
 
@@ -428,6 +438,30 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 **Done when** every property shows where its menu says, and a keystroke in a long note takes no longer with the size in the header.
 
+## L. Reading as a whole
+
+### Step 35: Typography presets
+
+- [x] `TypographyPreset` with four complete looks, tuned with a longer note
+- [x] A Preset menu at the top of the Typography tab, which shows Custom for anything else
+
+### Step 36: Paper tones and contrast
+
+- [ ] White, Ivory, Sepia, and Gray for the whole window, or for page, title bar, and sidebar on their own, in a tab Paper
+- [ ] Contrast: soft, normal, or strong
+- [ ] The app is always light, also when macOS is dark
+
+### Step 37: Pages for print
+
+- [ ] A trial first: lines drawn one by one with TextKit 2 into a PDF
+- [ ] The note without its hidden markup, and page breaks that keep headings with their text
+
+### Step 38: Print and export as PDF
+
+- [ ] File › Print… (⌘P) and File › Export as PDF…, with a question for private notes
+
+**Done when** a note looks as good on paper as in the window.
+
 ---
 
 ## Later
@@ -437,7 +471,6 @@ Not scheduled yet. These are the other parts of §7; the first two would add the
 - **§7.3** Quieter tags and counters in headings, quotes, code blocks; footnotes, images, and math
 - **Tables**: editing in a drawn one (Tab to the next cell, new rows), aligning the source, and formulas, which show as ordinary `#+TBLFM:` lines
 - **§7.2** Quotes and dashes by language, drawn only; the language found per note; line breaks, OpenType features, optical sizes
-- **§7.4** Typography presets, paper tones, PDF export and printing
 
 - **AI queries**: an auto mode that reads links without asking, which belongs into `LinkReader.allows`; an access for whole contexts, and for single headings. PDF files behind links
 - **Properties**: changing any property of a note in the popup, and structured queries that find notes by them, such as all private ones

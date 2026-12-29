@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.39.0, typography presets 13:36)
+
+- a menu preset at the top of the typography tab with standard, book, modern, and compact, each a font with size, figures, spacings, alignment, and line length that fit each other. good defaults do more for most people than many controls
+- decision by the maintainer: these four. bullets and checkboxes stay as chosen, and any other change shows custom
+- book has compact line spacing instead of the planned relaxed one, since iowan old style brings much space between its lines already and looked double-spaced
+- decisions by the maintainer for the next steps: paper tones for the whole window or for page, title bar, and sidebar on their own; no dark mode; printed pages with title and header line; private notes ask before they are printed
+- thirty-fifth step of the features implementation plan, in its new part l
+- version bump: 0.38.3 to 0.39.0 (minor - new feature)
+
 ### 2026-12-29 (v0.38.3, no text without a note 13:15)
 
 - wish of the maintainer: without an open note the window no longer says no note selected, neither without tabs nor in an empty tab. a note that can't be opened still says why
