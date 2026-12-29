@@ -13,6 +13,11 @@ internal final class CapturePanel: NSPanel {
     internal var onToggleChecklist: () -> Void = {}
     internal var onToggleSource: () -> Void = {}
     internal var onSetSharing: (NoteSharing?) -> Void = { _ in }
+    internal var onToggleProperties: () -> Void = {}
+    /// Called when the panel gets the keyboard.
+    internal var onBecomeKey: () -> Void = {}
+    /// Opens the draft's properties; beside the window buttons, as in the main window.
+    internal let propertiesButton = TitleBarButton.properties()
     /// The draft's own sharing, for the check mark in File › Sharing.
     internal var sharing: NoteSharing?
     /// Whether the text shows as source, for the title of View › Show Source.
@@ -28,10 +33,23 @@ internal final class CapturePanel: NSPanel {
         self.becomesKeyOnlyIfNeeded = false
         self.isReleasedWhenClosed = false
         self.title = String(localized: "New Note")
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .leading
+        let view = NSView(frame: NSRect(origin: .zero, size: TitleBarButton.size))
+        self.propertiesButton.frame = view.bounds
+        self.propertiesButton.autoresizingMask = [.height]
+        view.addSubview(self.propertiesButton)
+        accessory.view = view
+        self.addTitlebarAccessoryViewController(accessory)
     }
 
     override internal var canBecomeKey: Bool {
         return true
+    }
+
+    override internal func becomeKey() {
+        super.becomeKey()
+        self.onBecomeKey()
     }
 
     override internal func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -61,6 +79,11 @@ internal final class CapturePanel: NSPanel {
     /// File › Sharing while the panel is the key window, for the draft.
     @objc internal func setSharing(_ sender: NSMenuItem) {
         self.onSetSharing(sender.sharing)
+    }
+
+    /// File › Properties… while the panel is the key window, for the draft.
+    @objc internal func toggleProperties(_ sender: Any?) {
+        self.onToggleProperties()
     }
 
     override internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {

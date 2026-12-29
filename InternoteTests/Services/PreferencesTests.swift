@@ -11,6 +11,8 @@ struct PreferencesTests {
         #expect(preferences.typographySettings == .standard)
         #expect(preferences.captureHints == .bottom)
         #expect(preferences.standardSharing == .protected)
+        #expect(preferences.propertiesTextSize == .sidebar)
+        #expect(preferences.sharingPlaces == [.popup])
     }
 
     @Test func unknownTypographyValuesResetOnlyTheirChoice() {
@@ -50,6 +52,12 @@ struct PreferencesTests {
         #expect(preferences.captureHints == .top)
         preferences.standardSharing = .private
         #expect(preferences.standardSharing == .private)
+        preferences.propertiesTextSize = .large
+        #expect(preferences.propertiesTextSize == .large)
+        preferences.sharingPlaces = []
+        #expect(preferences.sharingPlaces.isEmpty == true)
+        preferences.sharingPlaces = [.sidebar, .note]
+        #expect(preferences.sharingPlaces == [.sidebar, .note])
         preferences.openNotes = ["a.org", "sub/b.org"]
         preferences.activeNote = "a.org"
         preferences.mainWindowFrame = "100 100 800 600 0 0 1440 900 "

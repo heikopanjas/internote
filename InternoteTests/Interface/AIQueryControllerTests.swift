@@ -639,7 +639,7 @@ struct AIQueryControllerTests {
         self.controller.panel.contentView?.layoutSubtreeIfNeeded()
         #expect(self.view.answerScroll.frame.height == AIQueryView.maximumAnswerHeight)
         #expect(self.view.answerView.frame.width == self.view.answerScroll.contentView.bounds.width)
-        #expect(self.view.answerScroll.frame.width == PopupPanel.width)
+        #expect(self.view.answerScroll.frame.width == FieldPopupPanel.width)
         let top = self.view.answerScroll.contentView.bounds.minY
         await self.press(#selector(NSResponder.moveDown(_:)))
         #expect(self.view.answerScroll.contentView.bounds.minY >= top)

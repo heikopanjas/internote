@@ -30,7 +30,13 @@ internal final class NoteTitleView: NSView, NSTextViewDelegate {
         }
     }
     /// The least space at the right side, for what is shown there.
-    internal var leastTrailingInset: CGFloat = 0
+    internal var leastTrailingInset: CGFloat = 0 {
+        didSet {
+            if self.leastTrailingInset != oldValue {
+                self.arrange()
+            }
+        }
+    }
     private var textHeight: CGFloat = 0
     /// The look of the whole title.
     private var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.labelColor]

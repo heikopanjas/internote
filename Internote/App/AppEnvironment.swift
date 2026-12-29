@@ -13,6 +13,7 @@ internal struct AppEnvironment {
     internal let shortcuts: ShortcutRegistry
     internal let screens: any ScreenLocating
     internal let recycler: any Recycling
+    internal let revealer: any FileRevealing
     internal let urlOpener: any URLOpening
     internal let alerts: any AlertPresenting
     internal let updater: any UpdaterControlling
@@ -40,7 +41,8 @@ internal struct AppEnvironment {
         let application = NSApplication.shared
         return AppEnvironment(
             preferences: Preferences(store: UserDefaults.standard), application: application, menuHost: application, terminator: application,
-            folderChooser: .live, library: .live, shortcuts: .live, screens: SystemScreenLocator(), recycler: NSWorkspace.shared, urlOpener: NSWorkspace.shared, alerts: AlertPresenter(),
+            folderChooser: .live, library: .live, shortcuts: .live, screens: SystemScreenLocator(), recycler: NSWorkspace.shared, revealer: NSWorkspace.shared,
+            urlOpener: NSWorkspace.shared, alerts: AlertPresenter(),
             // The updater keeps Sparkle's user interface alive, so the controller that made both isn't needed any longer.
             updater: SPUStandardUpdaterController(startingUpdater: Self.startsUpdater, updaterDelegate: nil, userDriverDelegate: nil).updater,
             updatesEnabled: Self.startsUpdater,

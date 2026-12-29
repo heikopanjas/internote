@@ -4,6 +4,33 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.36.0, settings for properties 12:19)
+
+- wish of the maintainer: a tab properties in the settings, between source and ai, with the size of the text in the popup and the places where a note's sharing shows
+- the text size is like the sidebar, as before, or small, medium, or large, the sidebar's three sizes
+- the sharing shows in any combination of the popup, the sidebar, and the upper right of the note, where the lock was until 0.34; at first only in the popup, as before. all of them can be off, since file > sharing always works
+- decisions by the maintainer: in the sidebar only notes with a sharing of their own have a lock, so the list stays quiet, and the context menu there has a menu for the sharing, also for closed notes
+- the sidebar reads the sharing from the index, which is built anew once. what may be sent is still decided only by the note itself
+- version bump: 0.35.1 to 0.36.0 (minor - new feature)
+
+### 2026-12-29 (v0.35.1, more room in the popup for properties 12:08)
+
+- wish of the maintainer: the popup for a note's properties is bigger, 480 instead of 380 points wide, with wider margins and more space between the properties, since they stood too close together
+- it has the font of the sidebar, which follows the sidebar size in the system settings, and its two controls have the size that goes with it; also in the new note panel
+- version bump: 0.35.0 to 0.35.1 (patch - another look)
+
+### 2026-12-29 (v0.35.0, popup for a note's properties 12:05)
+
+- decision by the maintainer: a button between the ones for the sidebar and for structured queries opens a popup with the note's properties, and the choice of the sharing moves there from the lock beside the title, which is gone. one symbol beside the title had no room for more properties
+- the popup shows the sharing, the dates, the file with a button for the finder, and the number of words and characters. contexts and tags are left out, since they are below the title
+- the new note panel has the button in its title bar and a popup of its own for the draft, with the sharing and the size
+- shortcut shift command p, and file > properties. file > sharing stays, and now also works while this popup shows
+- the maintainer chose the symbol interface.window.stack, which only macos 27 has, so it is in the asset catalog, exported from the sf symbols app. the export came out as a black blob, since it doesn't say which shapes cut into others; the outline and a filled version were computed from its shapes
+- the tabs start 30 points further right to make room for the button
+- inside, the popups are split into a panel, one with a field, and a switcher that both windows use
+- thirty-first step of the features implementation plan, in its new part k
+- version bump: 0.34.0 to 0.35.0 (minor - new feature)
+
 ### 2026-12-28 (v0.34.0, more time for the test of long tables 22:56)
 
 - laying out a table of 500 rows may take 3 s in its test instead of 1.5 s. a slow runner on github took 1.59 s, which stopped the first run of the release 0.34.0; the same code passed before and after

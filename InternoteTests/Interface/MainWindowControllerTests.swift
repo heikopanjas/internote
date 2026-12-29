@@ -52,16 +52,17 @@ struct MainWindowControllerTests {
         #expect(controller.titleBar.sidebarButton.action == #selector(MainWindowController.showOrHideSidebar(_:)))
         #expect(controller.titleBar.sidebarButton.target === controller)
         #expect(controller.titleBar.sidebarButton.isBordered == false)
+        #expect(controller.titleBar.propertiesButton.target === controller)
         #expect(controller.titleBar.queryButton.target === controller)
         #expect(controller.titleBar.aiQueryButton.target === controller)
         controller.window.contentView?.layoutSubtreeIfNeeded()
         let bar = controller.titleBar
         // A symbol's own margins move its button by a fraction of a point.
-        for (button, center) in zip([bar.sidebarButton, bar.queryButton, bar.aiQueryButton], [101, 131, 161]) {
+        for (button, center) in zip([bar.sidebarButton, bar.propertiesButton, bar.queryButton, bar.aiQueryButton], [101, 131, 161, 191]) {
             #expect(abs(button.frame.midX - CGFloat(center)) <= 0.5)
         }
-        #expect([bar.sidebarButton, bar.queryButton, bar.aiQueryButton].allSatisfy { $0.image != nil && $0.accessibilityLabel() == $0.toolTip } == true)
-        #expect(bar.tabBar.frame.minX == 186)
+        #expect([bar.sidebarButton, bar.propertiesButton, bar.queryButton, bar.aiQueryButton].allSatisfy { $0.image != nil && $0.accessibilityLabel() == $0.toolTip } == true)
+        #expect(bar.tabBar.frame.minX == 216)
         #expect(TitleBarView(coder: NSCoder()) == nil)
         #expect(controller.sidebar.searchField.delegate === controller)
         #expect(controller.sidebar.searchField.superview === controller.sidebar.view)
@@ -371,10 +372,10 @@ struct MainWindowControllerTests {
         let filled = try #require(button.image?.tiffRepresentation)
         // As when its edge is dragged to the side.
         sidebarItem.isCollapsed = true
-        #expect(controller.titleBar.isSidebarVisible == false)
+        #expect(controller.titleBar.sidebarButton.isFilled == false)
         #expect(button.image?.tiffRepresentation != filled)
         sidebarItem.isCollapsed = false
-        #expect(controller.titleBar.isSidebarVisible == true)
+        #expect(controller.titleBar.sidebarButton.isFilled == true)
         #expect(button.image?.tiffRepresentation == filled)
     }
 
@@ -387,7 +388,7 @@ struct MainWindowControllerTests {
         defer { controller.window.orderOut(nil) }
         let button = controller.titleBar.queryButton
         let outlined = try #require(button.image?.tiffRepresentation)
-        controller.currentEvent = { self.click(at: 1) }
+        controller.popups.currentEvent = { self.click(at: 1) }
         controller.clickedQueryButton(nil)
         #expect(controller.query.isShown == true)
         #expect(controller.query.panel.parent === controller.window)
@@ -400,21 +401,21 @@ struct MainWindowControllerTests {
         }
         #expect(button.image?.tiffRepresentation != outlined)
         // The next click makes the window the key window, which closes the popup, and then reaches the button.
-        controller.currentEvent = { self.click(at: 2) }
+        controller.popups.currentEvent = { self.click(at: 2) }
         controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
         controller.clickedQueryButton(nil)
         #expect(controller.query.isShown == false)
         #expect(button.image?.tiffRepresentation == outlined)
-        controller.currentEvent = { self.click(at: 3) }
+        controller.popups.currentEvent = { self.click(at: 3) }
         controller.clickedQueryButton(nil)
         #expect(controller.query.isShown == true)
         controller.toggleQuery()
         #expect(controller.query.isShown == false)
-        controller.currentEvent = { nil }
+        controller.popups.currentEvent = { nil }
         controller.toggleQuery()
         controller.windowWillClose(Notification(name: NSWindow.willCloseNotification))
         #expect(controller.query.isShown == false)
-        _ = self.make().currentEvent()
+        _ = self.make().popups.currentEvent()
     }
 
     /// A click on the other button closes the popup that shows, and opens the button's own.
@@ -423,9 +424,9 @@ struct MainWindowControllerTests {
         defer { controller.window.orderOut(nil) }
         let button = controller.titleBar.aiQueryButton
         let outlined = try #require(button.image?.tiffRepresentation)
-        controller.currentEvent = { self.click(at: 1) }
+        controller.popups.currentEvent = { self.click(at: 1) }
         controller.clickedQueryButton(nil)
-        controller.currentEvent = { self.click(at: 2) }
+        controller.popups.currentEvent = { self.click(at: 2) }
         controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
         controller.clickedAIQueryButton(nil)
         #expect(controller.query.isShown == false)
@@ -464,7 +465,7 @@ struct MainWindowControllerTests {
         let controller = self.make()
         controller.tabs.newTab()
         let bar = controller.titleBar
-        #expect([bar.sidebarButton, bar.queryButton, bar.aiQueryButton].allSatisfy(\.refusesFirstResponder) == true)
+        #expect([bar.sidebarButton, bar.propertiesButton, bar.queryButton, bar.aiQueryButton].allSatisfy(\.refusesFirstResponder) == true)
         #expect(try #require(controller.tabs.tabBar.tabs.first).closeButton.refusesFirstResponder == true)
         #expect(controller.window.initialFirstResponder === controller.sidebar.outlineView)
     }
@@ -537,6 +538,62 @@ struct MainWindowControllerTests {
         #expect(controller.validateMenuItem(items[0]) == false)
         await controller.tabs.closeAll()
         #expect(try notes.read("a.org").contains("#+INTERNOTE_SHARING: private\n") == true)
+    }
+
+    @Test func theActiveNotesPropertiesOpenFromTheTitleBar() async throws {
+        let controller = self.make()
+        defer { controller.window.orderOut(nil) }
+        let popup = controller.properties
+        controller.popups.currentEvent = { self.click(at: 1) }
+        controller.clickedPropertiesButton(nil)
+        #expect(popup.isShown == true)
+        #expect(controller.titleBar.propertiesButton.isFilled == true)
+        #expect(popup.emptyLabel.isHidden == false)
+        popup.sharingButton.onChoose(.public)
+        // An empty tab has no note either.
+        controller.tabs.newTab()
+        popup.reload()
+        #expect(popup.emptyLabel.isHidden == false)
+        controller.popups.currentEvent = { self.click(at: 2) }
+        controller.windowDidBecomeKey(Notification(name: NSWindow.didBecomeKeyNotification))
+        controller.clickedPropertiesButton(nil)
+        #expect(popup.isShown == false)
+        #expect(controller.titleBar.propertiesButton.isFilled == false)
+        let notes = try NoteFolder()
+        let recovery = try TemporaryFolder()
+        let library = NotesLibrary(folder: notes.url, configuration: .testing(recovery: recovery.url))
+        let source = ":PROPERTIES:\n:ID:       x\n:CREATED:  [2026-12-20 Sun 15:27]\n:END:\n#+TITLE: A\n\nMilch und *Brot*\n"
+        let url = try notes.write("tief/a.org", source)
+        await library.scan()
+        controller.tabs.library = library
+        await controller.tabs.open(url).value
+        controller.toggleProperties(nil)
+        await popup.loadTask?.value
+        #expect(popup.pathLabel.stringValue == "a.org")
+        #expect(popup.createdLabel.stringValue == TestEnvironment.now.formatted(date: .long, time: .shortened))
+        #expect(popup.sizeLabel.stringValue == "3 words, 14 characters")
+        // Looking changes nothing.
+        controller.toggleProperties(nil)
+        #expect(popup.isShown == false)
+        #expect(library.live.session.documents[url]?.text.string == source)
+        controller.folder = notes.url
+        controller.toggleProperties(nil)
+        #expect(popup.pathLabel.stringValue == "tief/a.org")
+        popup.sharingButton.onChoose(.private)
+        #expect(popup.sharingButton.own == .private)
+        #expect(library.live.session.documents[url]?.text.string.contains("#+INTERNOTE_SHARING: private\n") == true)
+        controller.editor?.noteUndoManager.undo()
+        #expect(library.live.session.documents[url]?.text.string == source)
+        controller.toggleQuery()
+        #expect(popup.isShown == false)
+        #expect(controller.query.isShown == true)
+        // The source has the keyword itself.
+        controller.toggleSource(nil)
+        controller.toggleProperties(nil)
+        #expect(popup.sharingButton.isEnabled == false)
+        controller.toggleProperties(nil)
+        await controller.tabs.closeAll()
+        #expect(try notes.read("tief/a.org") == source)
     }
 
     @Test func defaultCallbacksDoNothing() {

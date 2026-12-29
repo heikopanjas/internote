@@ -91,9 +91,13 @@ internal struct NoteStyler {
 
     /// Styles all of a text that is no note of the library yet, such as a draft.
     internal func style(_ text: NSMutableAttributedString) {
+        self.style(text, in: NSRange(location: 0, length: text.length), bodyStart: 0, snapshot: self.snapshot(of: text.string))
+    }
+
+    /// The presentation of a text that is no note of the library yet.
+    internal func snapshot(of text: String) -> PresentationSnapshot {
         let identity = SourceIdentity(uri: URL(filePath: "/draft.org"), format: .org, language: nil)
-        let document = SourceDocument(identity: identity, text: TextSnapshot(text.string))
-        self.style(text, in: NSRange(location: 0, length: text.length), bodyStart: 0, snapshot: DocumentAnalyzer(theme: self.theme).analyze(document))
+        return DocumentAnalyzer(theme: self.theme).analyze(SourceDocument(identity: identity, text: TextSnapshot(text)))
     }
 
     /// Styles the paragraphs `range` touches in `text`, which shows the snapshot's source from `bodyStart` on. `blocks` are

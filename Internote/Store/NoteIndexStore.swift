@@ -91,12 +91,12 @@ internal actor NoteIndexStore {
             try Self.delete(record.path, in: connection)
             try connection.run(
                 """
-                INSERT INTO notes (path, id, title, created, modified, disk_version, is_trashed)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
+                INSERT INTO notes (path, id, title, created, modified, disk_version, is_trashed, sharing)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     .text(record.path), .text(record.id), .text(record.title), .integer(Self.seconds(record.created)), .integer(Self.seconds(record.modified)),
-                    .text(record.diskVersion), .integer(record.isTrashed == true ? 1 : 0)
+                    .text(record.diskVersion), .integer(record.isTrashed == true ? 1 : 0), .text(record.sharing?.rawValue)
                 ])
             let rowID = connection.lastInsertRowID
             for (table, names) in [("note_contexts", record.contexts), ("note_tags", record.tags)] {
@@ -191,7 +191,7 @@ internal actor NoteIndexStore {
             LIMIT \(limit ?? -1)
             """,
             (relevance.map { [.text($0)] } ?? []) + condition.values
-        ) { (note: Self.summary($0), row: $0.integer(6)) }
+        ) { (note: Self.summary($0), row: $0.integer(7)) }
         guard let relevance = relevance else {
             return found.map(\.note)
         }
@@ -246,7 +246,8 @@ internal actor NoteIndexStore {
     private static let summaryColumns = """
         n.path, n.title, n.modified,
           (SELECT group_concat(name, char(31)) FROM note_contexts c WHERE c.path = n.path),
-          (SELECT group_concat(name, char(31)) FROM note_tags t WHERE t.path = n.path)
+          (SELECT group_concat(name, char(31)) FROM note_tags t WHERE t.path = n.path),
+          n.sharing
         """
     /// The first line of a note's body in the full-text table, aliased `f`.
     private static let firstLine = "substr(f.body, 1, instr(f.body || char(10), char(10)) - 1)"
@@ -262,7 +263,7 @@ internal actor NoteIndexStore {
         return NoteSummary(
             path: row.text(0), title: row.text(1), contexts: Self.names(row.optionalText(3)), tags: Self.names(row.optionalText(4)),
             modified: Date(timeIntervalSince1970: TimeInterval(row.integer(2))),
-            excerpt: row.text(5))
+            sharing: row.optionalText(5).flatMap(NoteSharing.init(rawValue:)), excerpt: row.text(6))
     }
 
     private static func nameCount(_ row: SQLiteRow) -> NameCount {

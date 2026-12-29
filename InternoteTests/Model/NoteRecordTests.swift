@@ -26,7 +26,7 @@ struct NoteRecordTests {
 
     func record(_ source: String, path: String = "20261220T152700-note.org") -> NoteRecord {
         let document = Normalizer().normalize(org: OrgParser().syntaxTree(source)).document
-        return NoteRecord(path: path, document: document, dates: Self.dates, diskVersion: "v1")
+        return NoteRecord(path: path, document: document, sharing: NoteSharing(source: source), dates: Self.dates, diskVersion: "v1")
     }
 
     @Test func sampleNoteBecomesItsRecord() {

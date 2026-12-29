@@ -7,8 +7,8 @@ extension NoteRecord {
     /// The title is `#+TITLE:`, else the first heading's text, else the first line, else the file name.
     /// The contexts are the file tags with a leading `@` and `#+CATEGORY:`; the tags are the other file tags and every
     /// heading's, without repeats ignoring case. `@` and `#` in the title and the text are ordinary text.
-    /// `:CREATED:` gives the creation date, else the file's.
-    internal init(path: String, document: Document, dates: NoteFileDates, diskVersion: String) {
+    /// `:CREATED:` gives the creation date, else the file's. The sharing comes from the source, since the strictest of several counts.
+    internal init(path: String, document: Document, sharing: NoteSharing?, dates: NoteFileDates, diskVersion: String) {
         let fields = document.metadata.fields
         let fileName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
         let fileTags = document.metadata.tags.map { Mention(orgTag: $0) }
@@ -18,7 +18,7 @@ extension NoteRecord {
             path: path, id: document.id, title: Self.title(of: document, fileName: fileName), contexts: names(.context),
             created: fields["created"].flatMap { OrgTimestamp.date(from: $0) } ?? dates.created, modified: dates.modified,
             diskVersion: diskVersion, tags: names(.tag),
-            isTrashed: fileTags.contains(where: NoteTrash.mention.isSame), body: document.plainText)
+            isTrashed: fileTags.contains(where: NoteTrash.mention.isSame), sharing: sharing, body: document.plainText)
     }
 
     /// The title the lists and tabs show: `#+TITLE:`, else the first heading's text, else the first line, else the file name.

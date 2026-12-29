@@ -348,19 +348,28 @@ internal final class NotesLibrary {
         return changes.filter { $0.document == url }
     }
 
-    // MARK: - Trash
+    // MARK: - Trash and sharing
 
-    /// Puts the note into the Trash, a context of its own, or takes it out again, and saves at once. As for ticking, an open
-    /// note gets one undoable edit, and a closed one is written only while it is at the version that was read.
+    /// Puts the note into the Trash, a context of its own, or takes it out again, and saves at once.
+    internal func setTrashed(_ isTrashed: Bool, in url: URL) async throws -> Void {
+        try await self.changeHeader(of: url) { source in
+            return isTrashed == true ? NoteFileTags.adding(NoteTrash.mention, to: source) : NoteFileTags.removing(NoteTrash.mention, from: source)
+        }
+    }
+
+    /// Gives a note this sharing, or takes its own away for nil, and saves at once.
+    internal func setSharing(_ sharing: NoteSharing?, in url: URL) async throws -> Void {
+        try await self.changeHeader(of: url) { NoteKeywords.setting(NoteSharing.keyword, to: sharing?.rawValue, in: $0) }
+    }
+
+    /// Changes the header of a note that may be closed. As for ticking, an open note gets one undoable edit, and a closed one is written
+    /// only while it is at the version that was read.
     /// - Throws: `LibraryError.unknownNote` for a note the library doesn't have, `LibraryError.unreadable` for one it can't read,
     ///   and the errors of applying or writing the change.
-    internal func setTrashed(_ isTrashed: Bool, in url: URL) async throws -> Void {
+    private func changeHeader(of url: URL, _ edits: (String) -> [TextReplacement]) async throws -> Void {
         let url = url.standardizedFileURL
         guard let key = self.live.fileKey(for: url) else {
             throw LibraryError.unknownNote(url)
-        }
-        let edits = { (source: String) -> [TextReplacement] in
-            return isTrashed == true ? NoteFileTags.adding(NoteTrash.mention, to: source) : NoteFileTags.removing(NoteTrash.mention, from: source)
         }
         try await self.inTurn(for: url) {
             if let document = self.live.session.documents[url] {

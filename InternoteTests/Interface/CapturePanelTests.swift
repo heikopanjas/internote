@@ -98,5 +98,7 @@ struct CapturePanelTests {
         _ = self.panel.performKeyEquivalent(with: try self.key("l"))
         _ = self.panel.performKeyEquivalent(with: try self.key("."))
         self.panel.cancelOperation(nil)
+        self.panel.toggleProperties(nil)
+        self.panel.onBecomeKey()
     }
 }

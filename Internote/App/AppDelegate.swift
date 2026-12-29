@@ -50,8 +50,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let source = SourceSettingsViewController(preferences: environment.preferences)
         self.about = AboutSettingsViewController(info: environment.info, updater: environment.updater, updatesEnabled: environment.updatesEnabled)
         self.models = ModelCatalog(listings: ProviderID.allCases.map { Self.client(for: $0, in: environment) })
+        let properties = PropertiesSettingsViewController(preferences: environment.preferences)
         let ai = AISettingsViewController(preferences: environment.preferences, catalog: self.models, keychain: environment.keychain)
-        self.settingsWindow = SettingsWindowController(panes: [general, typography, source, ai, self.about], application: environment.application)
+        self.settingsWindow = SettingsWindowController(panes: [general, typography, source, properties, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         super.init()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
@@ -99,6 +100,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.mainWindow.tabs.onChange = { [unowned self] in
             self.saveTabs()
+            self.mainWindow.properties.reload()
         }
         self.capture.onOpenLink = { [unowned self] destination in
             self.openLink(destination, from: nil)
@@ -109,9 +111,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         typography.onChange = { [unowned self] in
             self.applyTypography()
         }
-        self.applySharing()
+        self.connectProperties()
         ai.onSharingChange = { [unowned self] in
-            self.applySharing()
+            self.applyProperties()
+        }
+        properties.onChange = { [unowned self] in
+            self.applyProperties()
         }
         self.connectAIQuery(settings: ai)
         self.mainWindow.aiQuery.apply(settings)
@@ -360,11 +365,32 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.toggleAIQuery()
     }
 
-    /// Shows the sharing of unmarked notes in the tabs and the capture panel.
-    private func applySharing() -> Void {
-        let sharing = self.environment.preferences.standardSharing
-        self.mainWindow.tabs.standardSharing = sharing
-        self.capture.header.sharingBadge.standard = sharing
+    private func connectProperties() -> Void {
+        for popup in [self.mainWindow.properties, self.capture.properties] {
+            popup.font = { [unowned self] in
+                return self.environment.preferences.propertiesTextSize.pointSize.map(NSFont.systemFont(ofSize:)) ?? self.mainWindow.sidebar.rowFont
+            }
+        }
+        let revealer = self.environment.revealer
+        self.mainWindow.properties.onReveal = { url in
+            revealer.activateFileViewerSelecting([url])
+        }
+        self.mainWindow.onSetSharing = { [unowned self] path, sharing in
+            self.setSharing(sharing, of: path)
+        }
+        self.applyProperties()
+    }
+
+    /// Follows the settings for properties and for the sharing of unmarked notes, everywhere they show.
+    private func applyProperties() -> Void {
+        let display = SharingDisplay(standard: self.environment.preferences.standardSharing, places: self.environment.preferences.sharingPlaces)
+        self.mainWindow.tabs.sharingDisplay = display
+        self.mainWindow.sidebar.showsSharing = display.places.contains(.sidebar)
+        self.capture.header.sharingDisplay = display
+        for popup in [self.mainWindow.properties, self.capture.properties] {
+            popup.sharingDisplay = display
+            popup.reload()
+        }
     }
 
     /// Finds the notes for AI queries, with the setting for unmarked notes as it is now; nil without a library.
@@ -530,6 +556,30 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return Task {
             do {
                 try await library.setTrashed(false, in: url)
+            }
+            catch {
+                await self.show(error, changing: url, in: library)
+            }
+        }
+    }
+
+    /// Gives a note of the sidebar this sharing, or takes its own away for nil. An open note is changed in its tab, where the change can be
+    /// undone.
+    @discardableResult
+    internal func setSharing(_ sharing: NoteSharing?, of path: String) -> Task<Void, Never>? {
+        guard let library = self.library else {
+            return nil
+        }
+        let url = library.folder.appending(path: path)
+        return Task {
+            do {
+                if let editor = self.mainWindow.tabs.editors.first(where: { $0.url == url && $0.canSetSharing == true }) {
+                    editor.set(sharing: sharing)
+                    await library.save(url)
+                }
+                else {
+                    try await library.setSharing(sharing, in: url)
+                }
             }
             catch {
                 await self.show(error, changing: url, in: library)

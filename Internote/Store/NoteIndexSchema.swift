@@ -1,14 +1,14 @@
 /// The index database's tables. Contexts and tags are stored with the key they are compared by (`Mention.key`), since SQLite's
 /// `NOCASE` only knows A to Z. A database with another `user_version` is deleted and rebuilt from the notes.
 internal enum NoteIndexSchema {
-    internal static let version: Int64 = 6
+    internal static let version: Int64 = 7
 
     /// Per-connection settings: write-ahead logging, which persists in the file, and foreign keys for the cascading deletes.
     internal static let pragmas = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;"
 
     /// Reads one row of each table with every column, which fails when one is missing or damaged.
     internal static let checks = [
-        "SELECT path, id, title, created, modified, disk_version, is_trashed FROM notes LIMIT 1",
+        "SELECT path, id, title, created, modified, disk_version, is_trashed, sharing FROM notes LIMIT 1",
         "SELECT path, key, name FROM note_tags LIMIT 1", "SELECT path, key, name FROM note_contexts LIMIT 1",
         "SELECT path, title, body, tags FROM notes_fts LIMIT 1"
     ]
@@ -21,7 +21,8 @@ internal enum NoteIndexSchema {
           created      INTEGER NOT NULL,
           modified     INTEGER NOT NULL,
           disk_version TEXT NOT NULL,
-          is_trashed   INTEGER NOT NULL
+          is_trashed   INTEGER NOT NULL,
+          sharing      TEXT
         );
         CREATE INDEX notes_modified ON notes(modified DESC);
         CREATE TABLE note_tags (

@@ -10,7 +10,7 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, NSTableView
     internal static let statusHeight: CGFloat = 30
     internal static let listPadding: CGFloat = 6
 
-    internal let panel: PopupPanel
+    internal let panel: FieldPopupPanel
     internal let tableView = NSTableView()
     /// The number of notes found, what is wrong with the query, or without one an example.
     internal let statusLabel = NSTextField(labelWithString: "")
@@ -54,7 +54,7 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, NSTableView
     private let list = NSScrollView()
 
     override internal init() {
-        self.panel = PopupPanel(
+        self.panel = FieldPopupPanel(
             title: String(localized: "Structured Query"), symbol: "rectangle.stack", contentHeight: Self.statusHeight)
         self.mentionPicker = MentionPicker(textView: self.panel.editor, use: .completing)
         super.init()
@@ -126,10 +126,6 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, NSTableView
     }
 
     // MARK: - Opening and closing
-
-    internal var isShown: Bool {
-        return self.panel.isShown
-    }
 
     /// Opens the popup under a view of the window with the last query, whose notes may have changed meanwhile.
     internal func show(over window: NSWindow, under anchor: NSView) -> Void {

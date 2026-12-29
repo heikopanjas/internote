@@ -5,7 +5,7 @@ import Testing
 
 @MainActor
 struct PopupPanelTests {
-    let panel = PopupPanel(title: "Test", symbol: "star", contentHeight: 30)
+    let panel = FieldPopupPanel(title: "Test", symbol: "star", contentHeight: 30)
 
     func key(_ characters: String, modifiers: NSEvent.ModifierFlags) throws -> NSEvent {
         return try #require(
@@ -22,24 +22,29 @@ struct PopupPanelTests {
         #expect(self.panel.editor.isAutomaticSpellingCorrectionEnabled == false)
     }
 
+    func frame(contentHeight: CGFloat, under anchor: NSRect, over window: NSRect, in visibleFrame: NSRect?) -> NSRect {
+        return PopupPanel.frame(
+            width: FieldPopupPanel.width, headHeight: FieldPopupPanel.fieldHeight, contentHeight: contentHeight, under: anchor, over: window, in: visibleFrame)
+    }
+
     @Test func itHangsUnderItsButtonAlongTheWindow() {
         let screen = NSRect(x: 0, y: 0, width: 1_400, height: 1_000)
         let window = NSRect(x: 200, y: 100, width: 1_000, height: 800)
         let button = NSRect(x: 317, y: 866, width: 28, height: 28)
-        let small = PopupPanel.frame(contentHeight: 30, under: button, over: window, in: screen)
+        let small = self.frame(contentHeight: 30, under: button, over: window, in: screen)
         #expect(small == NSRect(x: 212, y: 784, width: 840, height: 82))
-        #expect(PopupPanel.frame(contentHeight: 400, under: button, over: window, in: screen).maxY == button.minY)
-        #expect(PopupPanel.frame(contentHeight: 30, under: button, over: window, in: nil) == small)
+        #expect(self.frame(contentHeight: 400, under: button, over: window, in: screen).maxY == button.minY)
+        #expect(self.frame(contentHeight: 30, under: button, over: window, in: nil) == small)
         // Near an edge of the screen it moves inside, and without room below it gets less high.
-        #expect(PopupPanel.frame(contentHeight: 30, under: button, over: window.offsetBy(dx: 900, dy: 0), in: screen).maxX == 1_400)
-        #expect(PopupPanel.frame(contentHeight: 30, under: button, over: window.offsetBy(dx: -900, dy: 0), in: screen).minX == 0)
-        let low = PopupPanel.frame(contentHeight: 400, under: NSRect(x: 317, y: 300, width: 28, height: 28), over: window, in: screen)
+        #expect(self.frame(contentHeight: 30, under: button, over: window.offsetBy(dx: 900, dy: 0), in: screen).maxX == 1_400)
+        #expect(self.frame(contentHeight: 30, under: button, over: window.offsetBy(dx: -900, dy: 0), in: screen).minX == 0)
+        let low = self.frame(contentHeight: 400, under: NSRect(x: 317, y: 300, width: 28, height: 28), over: window, in: screen)
         #expect(low == NSRect(x: 212, y: 0, width: 840, height: 300))
     }
 
     /// Whether the panel covers a point, measured from the top left.
     func isCovered(_ x: CGFloat, _ y: CGFloat, arrowAt tip: CGFloat) throws -> Bool {
-        let size = NSSize(width: PopupPanel.width, height: 200)
+        let size = NSSize(width: FieldPopupPanel.width, height: 200)
         let data = try #require(PopupPanel.mask(size: size, arrowAt: tip).tiffRepresentation)
         let bitmap = try #require(NSBitmapImageRep(data: data))
         let scale = CGFloat(bitmap.pixelsWide) / size.width
@@ -67,7 +72,7 @@ struct PopupPanelTests {
         let button = NSView(frame: NSRect(x: 100, y: 460, width: 28, height: 28))
         try #require(window.contentView).addSubview(button)
         self.panel.contentHeight = 60
-        let fixedHeight = PopupPanel.arrowSize.height + PopupPanel.fieldHeight
+        let fixedHeight = PopupPanel.arrowSize.height + FieldPopupPanel.fieldHeight
         #expect(self.panel.frame.height == fixedHeight + 30)
         self.panel.field.stringValue = "milk"
         self.panel.show(over: window, under: button)

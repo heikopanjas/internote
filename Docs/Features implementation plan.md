@@ -46,6 +46,9 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | **J** | **Internote's own keywords** | | |
 | 29 | Sharing as a keyword | §8 | Done, 0.32.0 |
 | 30 | The modification date | | Dropped by the maintainer on the day it was built, 0.33.1 |
+| **K** | **Note properties** | | |
+| 31 | Popup for a note's properties, ⇧⌘P | | Done, 0.35.0; more room and the sidebar's font since 0.35.1 |
+| 32 | Settings for properties, and where the sharing shows | | Done, 0.36.0; to be tried by the maintainer |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -81,6 +84,8 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 13 | 27 | Is a public note read through a link without a question? | Decided: yes, when the note itself says so |
 | 14 | 29 | Where do values go that Emacs and Org don't know? | Decided: into `#+INTERNOTE_…` lines, never into the property drawer. `:CREATED:` is the one exception, since Emacs users agree on it. So `ACCESS` became `#+INTERNOTE_SHARING`, a name for more than AI |
 | 15 | 30 | Is the modification date in the note too? | Decided: no. Every program that saves a file sets its date, but only Internote would set a line in the note |
+| 16 | 31 | What is left of the lock beside the title, and what does the popup show? | Decided: the lock goes, also in the New Note panel, which gets the button and the popup too. The popup shows the sharing, the dates, the file, and the size |
+| 17 | 32 | Where does the sharing show? | Decided: in any of the popup, the sidebar, and the upper right of the note, at first only the popup. In the sidebar only for notes with one of their own, which can be changed in the context menu there |
 
 ---
 
@@ -388,6 +393,24 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 **Done when** no private note leaves the app, and the drawer holds only `:ID:` and `:CREATED:`.
 
+## K. Note properties
+
+### Step 31: Popup for a note's properties
+
+- [x] A button between the ones for the sidebar and for structured queries, in the main window, and one in the title bar of the New Note panel
+- [x] The sharing is chosen in the popup instead of at the lock beside the title; each choice is one step to undo
+- [x] Dates, file with Show in Finder, and words and characters, only to read
+
+**Done when** the popup shows what the note's file says, and opening and closing it changes nothing.
+
+### Step 32: Settings for properties
+
+- [x] A tab Properties with the size of the text in the popup and the places where the sharing shows
+- [x] The lock at the upper right of the note, as before step 31, if chosen
+- [x] Locks in the sidebar for notes with a sharing of their own, if chosen, and a menu for it in the context menu, for closed notes too
+
+**Done when** a change in the settings shows at once everywhere, and no place decides what may be sent.
+
 ---
 
 ## Later
@@ -400,7 +423,7 @@ Not scheduled yet. These are the other parts of §7; the first two would add the
 - **§7.4** Typography presets, paper tones, PDF export and printing
 
 - **AI queries**: an auto mode that reads links without asking, which belongs into `LinkReader.allows`; an access for whole contexts, and for single headings. PDF files behind links
-- **Properties**: an editor for any property of a note, and structured queries that find notes by them, such as all private ones
+- **Properties**: changing any property of a note in the popup, and structured queries that find notes by them, such as all private ones
 
 Found on the way:
 

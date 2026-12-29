@@ -38,6 +38,8 @@ internal final class Preferences {
         case aiEffort
         case aiAllowedWebsites
         case standardSharing
+        case propertiesTextSize
+        case sharingPlaces
     }
 
     private let store: any KeyValueStoring
@@ -175,6 +177,27 @@ internal final class Preferences {
         }
         set {
             self.store.set(newValue.rawValue, forKey: Key.standardSharing.rawValue)
+        }
+    }
+
+    /// The size of the text in the popup for properties; the sidebar's unless chosen otherwise.
+    internal var propertiesTextSize: PropertiesTextSize {
+        get {
+            return self.value(for: .propertiesTextSize, fallback: .sidebar)
+        }
+        set {
+            self.store.set(newValue.rawValue, forKey: Key.propertiesTextSize.rawValue)
+        }
+    }
+
+    /// Where a note's sharing shows, which can also be nowhere.
+    internal var sharingPlaces: Set<SharingPlace> {
+        get {
+            let stored = self.store.object(forKey: Key.sharingPlaces.rawValue) as? [String]
+            return stored.map { Set($0.compactMap(SharingPlace.init(rawValue:))) } ?? SharingDisplay.standardPlaces
+        }
+        set {
+            self.store.set(newValue.map(\.rawValue).sorted(), forKey: Key.sharingPlaces.rawValue)
         }
     }
 

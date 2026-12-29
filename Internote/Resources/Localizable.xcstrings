@@ -16,6 +16,9 @@
     "%@ by default" : {
 
     },
+    "%@ characters" : {
+
+    },
     "%@ couldn't handle the request." : {
 
     },
@@ -56,6 +59,9 @@
     "%@ wanted to read more links than one question may have. Ask about fewer of them." : {
 
     },
+    "%@ words" : {
+
+    },
     "%@, and %lld more" : {
       "localizations" : {
         "en" : {
@@ -75,7 +81,13 @@
     "0 means no limit. The same height in both is an exact one." : {
 
     },
+    "1 character" : {
+
+    },
     "1 note" : {
+
+    },
+    "1 word" : {
 
     },
     "A name is missing after this sign." : {
@@ -133,6 +145,9 @@
 
     },
     "Ask about this note, and add others with @ and #" : {
+
+    },
+    "At the upper right of the note" : {
 
     },
     "Automatically check for updates" : {
@@ -238,6 +253,9 @@
         }
       }
     },
+    "Created:" : {
+
+    },
     "Custom" : {
 
     },
@@ -286,6 +304,9 @@
     "File" : {
 
     },
+    "File:" : {
+
+    },
     "Find…" : {
 
     },
@@ -326,6 +347,12 @@
 
     },
     "Hyphenation" : {
+
+    },
+    "In the properties popup" : {
+
+    },
+    "In the sidebar" : {
 
     },
     "Inbox" : {
@@ -439,6 +466,9 @@
     "Ligatures" : {
 
     },
+    "Like the Sidebar" : {
+
+    },
     "Line Height" : {
 
     },
@@ -497,6 +527,9 @@
 
     },
     "Model’s Default" : {
+
+    },
+    "Modified:" : {
 
     },
     "Narrow" : {
@@ -581,6 +614,12 @@
 
     },
     "Private, not sent: %@." : {
+
+    },
+    "Properties" : {
+
+    },
+    "Properties…" : {
 
     },
     "Protected" : {
@@ -687,6 +726,9 @@
     "Sharing" : {
 
     },
+    "Sharing:" : {
+
+    },
     "Sharing: %@" : {
 
     },
@@ -702,13 +744,22 @@
     "Show Previous Tab" : {
 
     },
+    "Show Sharing:" : {
+
+    },
     "Show Sidebar" : {
 
     },
     "Show Source" : {
 
     },
+    "Show in Finder" : {
+
+    },
     "Show or Hide the Sidebar" : {
+
+    },
+    "Size:" : {
 
     },
     "Small" : {
@@ -774,6 +825,9 @@
     "Tags" : {
 
     },
+    "Text Size in Popup:" : {
+
+    },
     "Text Size:" : {
 
     },
@@ -799,6 +853,9 @@
 
     },
     "The notes folder can no longer be found." : {
+
+    },
+    "The sidebar shows it only for notes with a sharing of their own. File > Sharing and a note's context menu in the sidebar change it in every case." : {
 
     },
     "The unsaved text can't be kept elsewhere either and will be lost." : {
@@ -865,6 +922,9 @@
 
     },
     "Use Default" : {
+
+    },
+    "Use Default (%@)" : {
 
     },
     "Use the File" : {

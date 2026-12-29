@@ -2,33 +2,15 @@ import AppKit
 
 /// The lock at the upper right of a note's header, which says whether the note may leave Internote. A click offers the others.
 @MainActor
-internal final class SharingBadgeView: NSPopUpButton {
-    /// Called with the choice; nil when the note should not say anything itself.
-    internal var onChoose: (NoteSharing?) -> Void = { _ in }
-    /// What the note itself says.
-    internal var own: NoteSharing? {
-        didSet {
-            self.refresh()
-        }
-    }
-    /// What counts for notes that don't say.
-    internal var standard = NoteSharing.protected {
-        didSet {
-            self.refresh()
-        }
-    }
+internal final class SharingBadgeView: SharingPopUpButton {
+    /// Room for the widest symbol.
+    internal static let size = NSSize(width: 26, height: 22)
 
-    internal init() {
-        super.init(frame: NSRect(origin: .zero, size: NoteSharing.badgeSize), pullsDown: false)
+    override internal init() {
+        super.init()
         self.isBordered = false
         // The text keeps the focus.
         self.refusesFirstResponder = true
-        self.autoenablesItems = false
-        for item in NoteSharing.menuItems(target: self, action: #selector(self.choose(_:))) {
-            self.menu?.addItem(item)
-        }
-        self.setAccessibilityLabel(String(localized: "Sharing"))
-        self.refresh()
     }
 
     internal required init?(coder: NSCoder) {
@@ -36,26 +18,20 @@ internal final class SharingBadgeView: NSPopUpButton {
     }
 
     override internal var intrinsicContentSize: NSSize {
-        return NoteSharing.badgeSize
+        return Self.size
     }
 
     override internal var alignmentRectInsets: NSEdgeInsets {
         return NSEdgeInsetsZero
     }
 
-    private func refresh() -> Void {
-        self.select(self.itemArray.first { $0.isSeparatorItem == false && $0.sharing == self.own })
+    override internal func refresh() -> Void {
+        super.refresh()
         let name = (self.own ?? self.standard).displayName
         let description = self.own == nil ? String(localized: "\(name) by default") : name
         self.toolTip = String(localized: "Sharing: \(description)")
         self.setAccessibilityValue(description)
         self.needsDisplay = true
-    }
-
-    @objc internal func choose(_ sender: NSMenuItem) -> Void {
-        // The button selected the item, but the note may refuse the change.
-        self.refresh()
-        self.onChoose(sender.sharing)
     }
 
     /// The symbol alone, without the button's title. It is dimmer where the setting decides.

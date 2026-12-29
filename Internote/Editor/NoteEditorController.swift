@@ -35,18 +35,18 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal var mentionBar: MentionBarView {
         return self.header.mentionBar
     }
-    /// The sharing of notes without one of their own.
-    internal var standardSharing: NoteSharing {
-        get {
-            return self.header.sharingBadge.standard
-        }
-        set {
-            self.header.sharingBadge.standard = newValue
-        }
+    /// What the note says about its sharing; nil without a word on it.
+    internal var sharing: NoteSharing? {
+        return self.source.flatMap(NoteSharing.init(source:))
     }
-    /// Whether there is a note whose sharing can be changed. The source has the keyword itself.
+    /// The source of the open note.
+    private var source: String? {
+        return self.url.flatMap { self.library?.live.session.documents[$0]?.text.string }
+    }
+    /// Whether there is a note whose sharing can be changed. The source has the keyword itself, and while the
+    /// app quits nothing changes anymore.
     internal var canSetSharing: Bool {
-        return self.url != nil && self.isShowingSource == false
+        return self.url != nil && self.isShowingSource == false && self.textView.isEditable == true
     }
     /// Called after the title was edited.
     internal var onTitleChange: () -> Void = {}
@@ -355,6 +355,16 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
     }
 
+    /// What the popup for properties shows; nil without a note. `path` gives a note's place in the notes folder.
+    internal func properties(path: (URL) -> String) -> NoteProperties? {
+        guard let url = self.url, let content = self.snapshot?.content else {
+            return nil
+        }
+        return NoteProperties(
+            file: NoteProperties.File(url: url, path: path(url)), sharing: self.sharing, canSetSharing: self.canSetSharing,
+            created: content.metadata.fields["created"].flatMap { OrgTimestamp.date(from: $0) }, text: content.plainText)
+    }
+
     /// Puts an AI answer into the text as one step to undo, and the caret after it. A few words go right behind the caret or the selection,
     /// which stays; anything with lines or a structure of its own goes below that line.
     internal func insert(answer: String) -> Void {
@@ -389,7 +399,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             return
         }
         self.header.isHidden = false
-        self.header.sharingBadge.own = NoteSharing(source: document.text.string)
+        self.header.sharingBadge.own = self.sharing
         self.titleView.show(NoteTitle.normalized(content.metadata.fields["title"] ?? ""))
         let fileTags = NoteFileTags.mentions(in: document.text.string).map { ShownMention(mention: $0, isRemovable: true) }
         self.header.show(ShownMention.unique(fileTags + NoteRecord.sourceMentions(in: content).map { ShownMention(mention: $0, isRemovable: false) }))
@@ -462,7 +472,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
 
     /// Changes a keyword of Internote's own in the note's header, which the text doesn't show, as a step of its own to undo.
     private func set(_ keyword: String, to value: String?) -> Void {
-        guard self.canSetSharing == true, let url = self.url, let source = self.library?.live.session.documents[url]?.text.string else {
+        guard self.canSetSharing == true, let source = self.source else {
             return
         }
         let earlier = NoteKeywords.values(of: keyword, in: source).last

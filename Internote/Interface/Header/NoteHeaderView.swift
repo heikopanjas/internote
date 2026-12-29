@@ -1,7 +1,7 @@
 import AppKit
 
-/// The panel above a note's text, in the editor and the capture panel: the title, below it the contexts and tags, and the sharing at the
-/// upper right.
+/// The panel above a note's text, in the editor and the capture panel: the title, below it the contexts and tags, and, if
+/// chosen in the settings, the sharing at the upper right.
 @MainActor
 internal final class NoteHeaderView: NSView {
     /// The space below the title when there are no contexts and tags.
@@ -13,6 +13,11 @@ internal final class NoteHeaderView: NSView {
     internal let titleView: NoteTitleView
     internal let mentionBar: MentionBarView
     internal let sharingBadge = SharingBadgeView()
+    internal var sharingDisplay = SharingDisplay() {
+        didSet {
+            self.updateBadge()
+        }
+    }
     /// The space at both sides, which follows the text's.
     internal var inset: CGFloat {
         didSet {
@@ -32,7 +37,6 @@ internal final class NoteHeaderView: NSView {
         self.stack.orientation = .vertical
         self.stack.spacing = 0
         self.stack.translatesAutoresizingMaskIntoConstraints = false
-        self.titleView.leastTrailingInset = NoteSharing.badgeSize.width + 2 * Self.badgeMargin
         self.sharingBadge.translatesAutoresizingMaskIntoConstraints = false
         self.addSubview(self.stack)
         self.addSubview(self.sharingBadge)
@@ -45,10 +49,11 @@ internal final class NoteHeaderView: NSView {
             self.mentionBar.widthAnchor.constraint(equalTo: self.stack.widthAnchor),
             self.sharingBadge.topAnchor.constraint(equalTo: self.topAnchor, constant: Self.badgeTop),
             self.sharingBadge.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -Self.badgeMargin),
-            self.sharingBadge.widthAnchor.constraint(equalToConstant: NoteSharing.badgeSize.width),
-            self.sharingBadge.heightAnchor.constraint(equalToConstant: NoteSharing.badgeSize.height)
+            self.sharingBadge.widthAnchor.constraint(equalToConstant: SharingBadgeView.size.width),
+            self.sharingBadge.heightAnchor.constraint(equalToConstant: SharingBadgeView.size.height)
         ])
         self.show([])
+        self.updateBadge()
     }
 
     internal required init?(coder: NSCoder) {
@@ -58,6 +63,14 @@ internal final class NoteHeaderView: NSView {
     internal func show(_ mentions: [ShownMention]) -> Void {
         self.mentionBar.show(mentions)
         self.stack.edgeInsets.bottom = mentions.isEmpty == true ? Self.bottomPadding : 0
+    }
+
+    /// The title only leaves room for a lock that shows.
+    private func updateBadge() -> Void {
+        let isShown = self.sharingDisplay.places.contains(.note)
+        self.sharingBadge.standard = self.sharingDisplay.standard
+        self.sharingBadge.isHidden = isShown == false
+        self.titleView.leastTrailingInset = isShown == true ? SharingBadgeView.size.width + 2 * Self.badgeMargin : 0
     }
 
     override internal func draw(_ dirtyRect: NSRect) {

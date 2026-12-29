@@ -9,8 +9,8 @@ struct SharingBadgeViewTests {
 
     /// The badge drawn in a bitmap of two pixels a point.
     func bitmap() throws -> NSBitmapImageRep {
-        self.badge.setFrameSize(NoteSharing.badgeSize)
-        let size = NoteSharing.badgeSize
+        self.badge.setFrameSize(SharingBadgeView.size)
+        let size = SharingBadgeView.size
         let bitmap = try #require(
             NSBitmapImageRep(
                 bitmapDataPlanes: nil, pixelsWide: Int(size.width) * 2, pixelsHigh: Int(size.height) * 2, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
@@ -59,7 +59,7 @@ struct SharingBadgeViewTests {
     @Test func itSaysWhatItShows() {
         #expect(self.badge.accessibilityLabel() == "Sharing")
         #expect(self.badge.toolTip == "Sharing: Protected by default")
-        #expect(self.badge.titleOfSelectedItem == "Use Default")
+        #expect(self.badge.titleOfSelectedItem == "Use Default (Protected)")
         self.badge.standard = .public
         #expect(self.badge.accessibilityValue() as? String == "Public by default")
         self.badge.own = .private
@@ -69,31 +69,28 @@ struct SharingBadgeViewTests {
         #expect(SharingBadgeView(coder: NSCoder()) == nil)
     }
 
-    @Test func aChoiceIsReportedAndShownOnceTheNoteHasIt() throws {
-        self.badge.onChoose(.public)
-        var chosen: [NoteSharing?] = []
-        self.badge.onChoose = { chosen.append($0) }
-        for title in ["Private", "Use Default"] {
-            let item = try #require(self.badge.item(withTitle: title))
-            self.badge.select(item)
-            NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
-        }
-        #expect(chosen == [.private, nil])
-        #expect(self.badge.titleOfSelectedItem == "Use Default")
-    }
-
     /// At the upper right, where neither a long title nor the chips reach it.
     @Test(arguments: [(24, 400), (200, 900)] as [(CGFloat, CGFloat)])
     func theTitleStaysClearOfIt(inset: CGFloat, width: CGFloat) {
         let header = NoteHeaderView(inset: inset, body: NSTextView())
+        #expect(header.sharingBadge.isHidden == true)
+        header.sharingDisplay = SharingDisplay(standard: .public, places: [.note])
+        #expect(header.sharingBadge.isHidden == false)
+        #expect(header.sharingBadge.standard == .public)
         header.titleView.textView.string = String(repeating: "Ein langer Titel ", count: 20)
         header.show([ShownMention(mention: Mention(kind: .tag, name: String(repeating: "x", count: 200)), isRemovable: true)])
         header.setFrameSize(NSSize(width: width, height: 300))
         header.layoutSubtreeIfNeeded()
         let frame = header.sharingBadge.frame
-        #expect(frame.size == NoteSharing.badgeSize)
+        #expect(frame.size == SharingBadgeView.size)
         #expect(frame.maxX == width - 12)
         #expect(header.titleView.textView.convert(header.titleView.textView.bounds, to: header).intersects(frame) == false)
         #expect(header.mentionBar.convert(header.mentionBar.bounds, to: header).intersects(frame) == false)
+        // Without the lock the title has the room again.
+        let narrow = header.titleView.textView.frame.width
+        header.sharingDisplay.places = [.popup, .sidebar]
+        #expect(header.sharingBadge.isHidden == true)
+        #expect(header.titleView.textView.frame.width == width - 2 * inset)
+        #expect(header.titleView.textView.frame.width >= narrow)
     }
 }

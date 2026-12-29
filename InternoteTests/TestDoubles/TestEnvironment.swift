@@ -12,6 +12,7 @@ final class TestEnvironment {
     let panel = FolderPanelStub()
     let shortcuts = ShortcutRegistrySpy()
     let recycler = RecyclerSpy()
+    let revealer = RevealerSpy()
     let urlOpener = URLOpenerSpy()
     let alerts = AlertSpy()
     let updater = UpdaterSpy()
@@ -53,8 +54,9 @@ final class TestEnvironment {
     var environment: AppEnvironment {
         return AppEnvironment(
             preferences: self.preferences, application: self.application, menuHost: self.menuHost, terminator: self.terminator,
-            folderChooser: self.panel.chooser, library: self.library, shortcuts: self.shortcuts.registry, screens: self.screens, recycler: self.recycler, urlOpener: self.urlOpener,
-            alerts: self.alerts, updater: self.updater, updatesEnabled: true, info: Self.info, fontChooser: self.fontChooser, keychain: self.keychain.api, http: self.http, web: self.web,
+            folderChooser: self.panel.chooser, library: self.library, shortcuts: self.shortcuts.registry, screens: self.screens, recycler: self.recycler,
+            revealer: self.revealer, urlOpener: self.urlOpener, alerts: self.alerts, updater: self.updater, updatesEnabled: true, info: Self.info, fontChooser: self.fontChooser,
+            keychain: self.keychain.api, http: self.http, web: self.web,
             now: { Self.now },
             makeID: { Self.noteID })
     }

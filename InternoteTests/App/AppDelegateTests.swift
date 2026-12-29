@@ -275,11 +275,11 @@ struct AppDelegateTests {
         let answer = "#+INTERNOTE_SHARING: public\n* Antwort\nText"
         popup.onInsert(answer)
         #expect(delegate.mainWindow.editor?.textView.string.contains("Antwort") == true)
-        #expect(delegate.mainWindow.editor?.header.sharingBadge.own == nil)
+        #expect(delegate.mainWindow.editor?.sharing == nil)
         #expect(await popup.onSave(answer) == true)
         await delegate.mainWindow.editor?.switchTask?.value
         #expect(delegate.mainWindow.editor?.textView.string == "* Antwort\nText\n")
-        #expect(delegate.mainWindow.editor?.header.sharingBadge.own == nil)
+        #expect(delegate.mainWindow.editor?.sharing == nil)
         await self.finish(delegate)
     }
 
@@ -287,12 +287,71 @@ struct AppDelegateTests {
         self.test.preferences.standardSharing = .private
         let (delegate, url) = try await self.launchWithNote()
         await delegate.mainWindow.tabs.open(url).value
-        let badges = [try #require(delegate.mainWindow.editor).header.sharingBadge, delegate.capture.header.sharingBadge]
-        #expect(badges.map(\.standard) == [.private, .private])
+        let popups = [delegate.mainWindow.properties, delegate.capture.properties]
+        #expect(popups.map(\.sharingDisplay.standard) == [.private, .private])
+        #expect(popups.allSatisfy { $0.font() == delegate.mainWindow.sidebar.rowFont } == true)
         self.test.preferences.standardSharing = .public
         try #require(delegate.settingsWindow.panes.compactMap { $0 as? AISettingsViewController }.first).onSharingChange()
-        #expect(badges.map(\.standard) == [.public, .public])
-        #expect(delegate.mainWindow.editor?.standardSharing == .public)
+        #expect(popups.map(\.sharingDisplay.standard) == [.public, .public])
+        await self.finish(delegate)
+    }
+
+    @Test func theSettingsSayWhereTheSharingShows() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let window = delegate.mainWindow
+        await window.tabs.open(url).value
+        let headers = [try #require(window.editor).header, delegate.capture.header]
+        #expect(headers.map(\.sharingBadge.isHidden) == [true, true])
+        #expect(window.sidebar.showsSharing == false)
+        window.toggleProperties(nil)
+        #expect(window.properties.sharingButton.isHiddenOrHasHiddenAncestor == false)
+        self.test.preferences.sharingPlaces = [.sidebar, .note]
+        self.test.preferences.propertiesTextSize = .large
+        try #require(delegate.settingsWindow.panes.compactMap { $0 as? PropertiesSettingsViewController }.first).onChange()
+        #expect(headers.map(\.sharingBadge.isHidden) == [false, false])
+        #expect(window.sidebar.showsSharing == true)
+        // Also in the popup that shows, and in a tab that opens later.
+        #expect(window.properties.sharingButton.isHiddenOrHasHiddenAncestor == true)
+        #expect(window.properties.pathLabel.font?.pointSize == 15)
+        #expect(delegate.capture.properties.font().pointSize == 15)
+        window.toggleProperties(nil)
+        window.tabs.newTab()
+        #expect(window.editor?.header.sharingDisplay.places == [.sidebar, .note])
+        await self.finish(delegate)
+    }
+
+    /// Closed notes are changed in their file, open ones in their tab, and both are saved at once.
+    @Test func theSidebarChangesTheSharingOfANote() async throws {
+        let launched = self.launch()
+        #expect(launched.setSharing(.private, of: "a.org") == nil)
+        self.close(launched)
+        let (delegate, url) = try await self.launchWithNote()
+        let path = url.lastPathComponent
+        let text = { String(decoding: try Data(contentsOf: url), as: UTF8.self) }
+        delegate.mainWindow.sidebar.onSetSharing(path, .private)
+        #expect(await waitUntil { (try? text().contains("#+INTERNOTE_SHARING: private\n")) == true } == true)
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        await delegate.setSharing(.public, of: path)?.value
+        #expect(try text().contains("#+INTERNOTE_SHARING: public\n") == true)
+        #expect(editor.sharing == .public)
+        editor.noteUndoManager.undo()
+        #expect(editor.sharing == .private)
+        // A note that is gone changes nothing.
+        await delegate.setSharing(.public, of: "missing.org")?.value
+        await self.finish(delegate)
+    }
+
+    @Test func thePropertiesFollowTheFile() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let popup = delegate.mainWindow.properties
+        await delegate.mainWindow.tabs.open(url).value
+        delegate.mainWindow.toggleProperties(nil)
+        #expect(popup.pathLabel.stringValue == url.lastPathComponent)
+        try Data("#+INTERNOTE_SHARING: private\nMilch\n".utf8).write(to: url)
+        #expect(await waitUntil { popup.sharingButton.own == .private && popup.sizeLabel.stringValue == "1 word, 5 characters" } == true)
+        popup.reveal(nil)
+        #expect(self.test.revealer.revealed == [url])
         await self.finish(delegate)
     }
 
@@ -733,7 +792,7 @@ struct AppDelegateTests {
         let (delegate, _) = try await self.launchWithNote()
         delegate.showSettings(nil)
         #expect(delegate.settingsWindow.window.isVisible == true)
-        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source", "AI", "About"])
+        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source", "Properties", "AI", "About"])
         delegate.showAbout(nil)
         #expect(delegate.settingsWindow.window.title == "About")
         await self.finish(delegate)

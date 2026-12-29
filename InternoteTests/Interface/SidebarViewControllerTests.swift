@@ -11,9 +11,9 @@ struct SidebarViewControllerTests {
     static let first = Self.note("a.org", "Erste")
     static let second = Self.note("b.org", "Zweite")
 
-    static func note(_ path: String, _ title: String) -> NoteSummary {
+    static func note(_ path: String, _ title: String, sharing: NoteSharing? = nil) -> NoteSummary {
         return NoteSummary(
-            path: path, title: title, contexts: [], tags: [], modified: Date(timeIntervalSince1970: 0), excerpt: "")
+            path: path, title: title, contexts: [], tags: [], modified: Date(timeIntervalSince1970: 0), sharing: sharing, excerpt: "")
     }
 
     static var content: SidebarContent {
@@ -285,6 +285,55 @@ struct SidebarViewControllerTests {
         content.notes[.trash] = []
         sidebar.show(content)
         #expect(sidebar.selectedNode?.key == "entry:\(NoteFilter.trash)")
+    }
+
+    @Test func notesWithASharingOfTheirOwnHaveALock() throws {
+        let sidebar = SidebarViewController()
+        var content = Self.content
+        content.notes[.all] = [Self.first, Self.note("c.org", "Dritte", sharing: .private)]
+        sidebar.show(content)
+        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.all)"))
+        try self.select(sidebar, "note:\(NoteFilter.all):c.org")
+        let rows = {
+            return ["a.org", "c.org"].map { path -> SidebarEntryView? in
+                let node = sidebar.nodes.flatMap(\.subtree).first { $0.key == "note:\(NoteFilter.all):\(path)" }
+                return sidebar.outlineView.view(atColumn: 0, row: sidebar.outlineView.row(forItem: node), makeIfNecessary: true) as? SidebarEntryView
+            }
+        }
+        #expect(rows().map { $0?.lock.isHidden } == [true, true])
+        sidebar.showsSharing = true
+        #expect(rows().map { $0?.lock.isHidden } == [true, false])
+        #expect(rows().last??.lock.toolTip == "Sharing: Private")
+        #expect(rows().last??.lock.image?.accessibilityDescription == "Sharing: Private")
+        // The selection stays.
+        #expect(sidebar.selectedNode?.notePath == "c.org")
+        sidebar.showsSharing = false
+        #expect(rows().map { $0?.lock.isHidden } == [true, true])
+    }
+
+    @Test func theContextMenuGivesANoteASharing() throws {
+        let sidebar = SidebarViewController()
+        sidebar.onSetSharing("a.org", nil)
+        var chosen: [String] = []
+        sidebar.onSetSharing = { path, sharing in chosen.append("\(path) \(sharing?.rawValue ?? "-")") }
+        var content = Self.content
+        content.notes[.all] = [Self.note("c.org", "Dritte", sharing: .private)]
+        sidebar.show(content)
+        let items = try #require(sidebar.outlineView.menu?.item(withTitle: "Sharing")?.submenu?.items).filter { $0.isSeparatorItem == false }
+        #expect(items.map(\.title) == ["Public", "Protected", "Private", "Use Default"])
+        // An entry is no note.
+        #expect(items.contains(where: sidebar.validateMenuItem) == false)
+        #expect(items.allSatisfy { $0.state == .off } == true)
+        sidebar.setSharing(items[0])
+        #expect(chosen.isEmpty == true)
+        sidebar.outlineView.expandItem(try self.node(sidebar, "entry:\(NoteFilter.all)"))
+        try self.select(sidebar, "note:\(NoteFilter.all):c.org")
+        #expect(items.allSatisfy(sidebar.validateMenuItem) == true)
+        #expect(items.map(\.state) == [.off, .off, .on, .off])
+        for item in items {
+            NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
+        }
+        #expect(chosen == ["c.org public", "c.org protected", "c.org private", "c.org -"])
     }
 
     @Test func rowFontFollowsTheSidebarSize() {

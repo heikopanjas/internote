@@ -18,7 +18,7 @@ internal final class SettingsWindowController {
             pane.title = pane.paneTitle
             let item = NSTabViewItem(viewController: pane)
             item.label = pane.paneTitle
-            item.image = NSImage(systemSymbolName: pane.paneSymbolName, accessibilityDescription: pane.paneTitle)
+            item.image = NSImage.symbol(pane.paneSymbolName, accessibilityDescription: pane.paneTitle)
             tabs.addTabViewItem(item)
         }
         self.window = NSWindow(contentViewController: tabs)

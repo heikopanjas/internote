@@ -19,11 +19,15 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal let split = NSSplitViewController()
     internal let query = QueryController()
     internal let aiQuery = AIQueryController()
+    internal let properties = PropertiesController()
+    internal let popups: PopupSwitcher
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
     /// Called with the note to delete, and whether it is in the Trash already.
     internal var onDelete: (String, Bool) -> Void = { _, _ in }
     internal var onPutBack: (String) -> Void = { _ in }
+    /// Called with a note's path and the sharing chosen for it in the sidebar.
+    internal var onSetSharing: (String, NoteSharing?) -> Void = { _, _ in }
     /// Called with a note's path to open in the active tab, or with `true` in a new tab.
     internal var onOpenNote: (String, Bool) -> Void = { _, _ in }
     /// The index the window shows; nil shows nothing. Rows of the one before are gone at once, so none can be acted on.
@@ -44,17 +48,11 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal var onFrameChange: (String) -> Void = { _ in }
     private let reloadDelay: Duration
     private var sidebarObservation: NSKeyValueObservation?
-    /// The event the app is handling; a seam, since tests have none.
-    internal var currentEvent: () -> NSEvent? = {
-        return NSApp.currentEvent
-    }
-    /// The popup that a click closed by making this window the key window, and when that was.
-    private var closedByClick: (popup: any WindowPopup, time: TimeInterval?)?
-
     internal init(reloadDelay: Duration = .milliseconds(100), settings: TypographySettings = .standard) {
         self.reloadDelay = reloadDelay
         self.tabs = NoteTabsController(settings: settings)
         self.titleBar = TitleBarView(tabBar: self.tabs.tabBar)
+        self.popups = PopupSwitcher(popups: [self.properties, self.query, self.aiQuery])
         let content = NSViewController()
         content.view = NSView()
         self.window = NSWindow(contentViewController: content)
@@ -76,18 +74,23 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         ])
         self.titleBar.sidebarButton.target = self
         self.titleBar.sidebarButton.action = #selector(self.showOrHideSidebar(_:))
-        for (button, action) in [
-            (self.titleBar.queryButton, #selector(self.clickedQueryButton(_:))), (self.titleBar.aiQueryButton, #selector(self.clickedAIQueryButton(_:)))
-        ] {
-            button.target = self
-            button.action = action
-            button.sendAction(on: .leftMouseDown)
-        }
-        self.aiQuery.onVisibilityChange = { [weak self] isVisible in
-            self?.titleBar.isAIQueryVisible = isVisible
+        self.titleBar.propertiesButton.onPress(self, #selector(self.clickedPropertiesButton(_:)))
+        self.titleBar.queryButton.onPress(self, #selector(self.clickedQueryButton(_:)))
+        self.titleBar.aiQueryButton.onPress(self, #selector(self.clickedAIQueryButton(_:)))
+        self.properties.onVisibilityChange = { [weak self] isVisible in
+            self?.titleBar.propertiesButton.isFilled = isVisible
         }
         self.query.onVisibilityChange = { [weak self] isVisible in
-            self?.titleBar.isQueryVisible = isVisible
+            self?.titleBar.queryButton.isFilled = isVisible
+        }
+        self.aiQuery.onVisibilityChange = { [weak self] isVisible in
+            self?.titleBar.aiQueryButton.isFilled = isVisible
+        }
+        self.properties.properties = { [weak self] in
+            return self?.noteProperties
+        }
+        self.properties.onSetSharing = { [weak self] sharing in
+            self?.editor?.set(sharing: sharing)
         }
         self.query.onOpen = { [weak self] path, inNewTab in
             self?.onOpenNote(path, inNewTab)
@@ -101,7 +104,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         // The sidebar also opens for a search and closes when its edge is dragged to the side, so its button follows the sidebar itself.
         self.sidebarObservation = sidebarItem.observe(\.isCollapsed) { [weak self] _, _ in
             MainActor.assumeIsolated {
-                self?.titleBar.isSidebarVisible = self?.split.splitViewItems.first?.isCollapsed == false
+                self?.titleBar.sidebarButton.isFilled = self?.split.splitViewItems.first?.isCollapsed == false
             }
         }
         self.window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
@@ -134,6 +137,9 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.sidebar.onPutBack = { [weak self] path in
             self?.onPutBack(path)
         }
+        self.sidebar.onSetSharing = { [weak self] path, sharing in
+            self?.onSetSharing(path, sharing)
+        }
         self.window.center()
     }
 
@@ -153,21 +159,13 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
 
     internal func windowDidResize(_ notification: Notification) {
         self.placeWindowButtons()
-        self.shownPopup?.panel.place()
+        self.popups.shown?.panel.place()
         self.onFrameChange(self.window.frameDescriptor)
     }
 
-    /// A popup has the keyboard while it shows, so it is done when this window gets it.
     internal func windowDidBecomeKey(_ notification: Notification) {
         self.placeWindowButtons()
-        if let popup = self.shownPopup {
-            self.closedByClick = (popup, self.currentEvent()?.timestamp)
-            popup.close()
-        }
-    }
-
-    private var shownPopup: (any WindowPopup)? {
-        return [self.query, self.aiQuery].first { $0.isShown == true }
+        self.popups.windowDidBecomeKey()
     }
 
     internal func windowDidResignKey(_ notification: Notification) {
@@ -245,31 +243,35 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.toggle(self.aiQuery, under: self.titleBar.aiQueryButton)
     }
 
-    /// Only one popup shows at a time.
+    /// File › Properties…: the active tab's note.
+    @objc internal func toggleProperties(_ sender: Any?) -> Void {
+        self.toggle(self.properties, under: self.titleBar.propertiesButton)
+    }
+
     private func toggle(_ popup: any WindowPopup, under button: NSButton) -> Void {
-        let isShown = popup.isShown
-        self.shownPopup?.close()
-        if isShown == false {
+        self.popups.toggle(popup) {
             self.show()
             popup.show(over: self.window, under: button)
         }
     }
 
+    @objc internal func clickedPropertiesButton(_ sender: Any?) -> Void {
+        self.popups.clicked(self.properties) {
+            self.toggleProperties(sender)
+        }
+    }
+
     @objc internal func clickedQueryButton(_ sender: Any?) -> Void {
-        self.clicked(self.query, self.toggleQuery)
+        self.popups.clicked(self.query, toggle: self.toggleQuery)
     }
 
     @objc internal func clickedAIQueryButton(_ sender: Any?) -> Void {
-        self.clicked(self.aiQuery, self.toggleAIQuery)
+        self.popups.clicked(self.aiQuery, toggle: self.toggleAIQuery)
     }
 
-    /// The title bar's buttons do the same. A click on one while its popup shows closes the popup before the button gets the click, which
-    /// would open it again.
-    private func clicked(_ popup: any WindowPopup, _ toggle: () -> Void) -> Void {
-        let click = self.currentEvent()?.timestamp
-        if click == nil || click != self.closedByClick?.time || popup !== self.closedByClick?.popup {
-            toggle()
-        }
+    /// What the popup shows of the active tab's note.
+    private var noteProperties: NoteProperties? {
+        return self.editor?.properties { self.path(of: $0) ?? $0.lastPathComponent }
     }
 
     /// The text typed in the search field.
@@ -333,8 +335,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.split.toggleSidebar(sender)
     }
 
-    /// Show Sidebar and Show Source read Hide while the sidebar or the source shows; Show Source and Sharing need a note. A popup would still
-    /// list the note as it was, so its sharing can't be changed behind one.
+    /// Show Sidebar and Show Source read Hide while the sidebar or the source shows; Show Source and Sharing need a note. A popup
+    /// for queries would still list the note as it was, so its sharing can't be changed behind one; the one for properties does it itself.
     internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
             case #selector(self.showOrHideSidebar(_:)):
@@ -346,8 +348,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
                 menuItem.title = isShowingSource == true ? String(localized: "Hide Source") : String(localized: "Show Source")
                 return self.editor?.url != nil
             case #selector(self.setSharing(_:)):
-                let canSet = self.editor?.canSetSharing == true && self.shownPopup == nil
-                menuItem.state = canSet == true && menuItem.sharing == self.editor?.header.sharingBadge.own ? .on : .off
+                let canSet = self.editor?.canSetSharing == true && self.popups.shown == nil
+                menuItem.state = canSet == true && menuItem.sharing == self.editor?.sharing ? .on : .off
                 return canSet
             default:
                 return true
@@ -381,7 +383,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     }
 
     internal func windowWillClose(_ notification: Notification) {
-        self.shownPopup?.close()
+        self.popups.close()
         self.onClose()
     }
 }

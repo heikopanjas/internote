@@ -1,13 +1,14 @@
 import AppKit
 
 /// A sidebar row as Mail draws its mailboxes: an outline symbol in the accent color, the title, and for entries a gray
-/// badge with the count, hidden at zero.
+/// badge with the count, hidden at zero. A note can have a lock there, for its sharing.
 @MainActor
 internal final class SidebarEntryView: NSTableCellView {
     internal let countLabel: NSTextField
     internal let badge = SidebarBadgeView()
+    internal let lock = NSImageView()
 
-    internal init(title: String, symbol: String, count: Int?) {
+    internal init(title: String, symbol: String, count: Int?, sharing: NoteSharing? = nil) {
         self.countLabel = NSTextField(labelWithString: count?.formatted() ?? "")
         super.init(frame: .zero)
         let image = NSImageView()
@@ -25,9 +26,17 @@ internal final class SidebarEntryView: NSTableCellView {
         self.countLabel.translatesAutoresizingMaskIntoConstraints = false
         self.badge.addSubview(self.countLabel)
         self.badge.isHidden = (count ?? 0) == 0
+        if let sharing = sharing {
+            let description = String(localized: "Sharing: \(sharing.displayName)")
+            self.lock.image = NSImage.symbol(sharing.symbolName, accessibilityDescription: description)?
+                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 11, weight: .regular))
+            self.lock.contentTintColor = .secondaryLabelColor
+            self.lock.toolTip = description
+        }
+        self.lock.isHidden = sharing == nil
         self.imageView = image
         self.textField = label
-        let stack = NSStackView(views: [image, label, self.badge])
+        let stack = NSStackView(views: [image, label, self.lock, self.badge])
         stack.orientation = .horizontal
         stack.distribution = .fill
         stack.spacing = 6

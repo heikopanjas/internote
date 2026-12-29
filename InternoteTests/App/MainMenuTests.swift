@@ -63,6 +63,14 @@ struct MainMenuTests {
         #expect(item.action == (title == "Show Sidebar" ? #selector(MainWindowController.showOrHideSidebar(_:)) : #selector(MarkupTextView.toggleFormat(_:))))
     }
 
+    @Test func propertiesAreInTheFileMenu() throws {
+        let item = try #require(self.item("Properties…"))
+        #expect(item.keyEquivalent == "p")
+        #expect(item.keyEquivalentModifierMask == [.command, .shift])
+        #expect(item.target == nil)
+        #expect(item.action == #selector(MainWindowController.toggleProperties(_:)))
+    }
+
     @Test func sharingIsInTheFileMenu() throws {
         let items = try #require(self.item("Sharing")?.submenu?.items)
         #expect(items.map(\.title) == ["Public", "Protected", "Private", "", "Use Default"])
