@@ -60,6 +60,9 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     internal private(set) var sources: [AISource] = []
     /// What goes along, once it is known and shown.
     internal private(set) var attachments: AIAttachments?
+    /// Set from the moment something changed until the notes were looked at again. Nothing can be sent or allowed until then: one of them may
+    /// be private now.
+    private var isOutdated = false
     /// The answer's org source as far as it arrived.
     internal private(set) var text = ""
     internal private(set) var collectTask: Task<Void, Never>?
@@ -192,9 +195,11 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         self.gather()
     }
 
-    /// Finds the notes again after some changed on disk or were saved, since one of them may be private now. Several changes in a row count
-    /// as one.
+    /// Finds the notes again after some changed on disk or were saved, or after the setting for their sharing or the notes folder changed. From
+    /// now on nothing found before counts, also what is still being gathered. Several changes in a row are looked at together.
     internal func notesChanged() -> Void {
+        self.isOutdated = true
+        self.collectCount += 1
         guard self.isShown == true, self.refreshTask == nil else {
             return
         }
@@ -211,19 +216,44 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         let sources = self.sources
         self.collectTask = Task {
             let attachments = await self.collect(sources)
-            if number == self.collectCount, attachments != self.attachments {
-                self.cancelSending()
-                self.attachments = attachments
-                self.attachmentsHaveLinks = LinkScope(message: "", attachments: attachments.notes).isEmpty == false
-                self.showSummary()
-                self.showLinks()
+            if number == self.collectCount {
+                self.isOutdated = false
+                self.show(attachments)
             }
+        }
+    }
+
+    /// Shows what goes along now. When it is something else, a question about what went along before is taken back.
+    private func show(_ attachments: AIAttachments) -> Void {
+        if attachments != self.attachments {
+            self.cancelSending()
+            self.attachments = attachments
+            self.attachmentsHaveLinks = LinkScope(message: "", attachments: attachments.notes).isEmpty == false
+            self.showSummary()
+            self.showLinks()
+        }
+    }
+
+    /// Looks at the notes once more, right before they are sent: a note can change without anyone having said so yet.
+    private func check(_ shown: AIAttachments, for sources: [AISource]) async throws(AIError) -> Void {
+        var number: Int
+        var current: AIAttachments
+        repeat {
+            number = self.collectCount
+            current = await self.collect(sources)
+        } while number != self.collectCount
+        guard Task.isCancelled == false else {
+            throw .stopped
+        }
+        guard current == shown else {
+            self.notesChanged()
+            throw .notesChanged
         }
     }
 
     private func chip(for source: AISource) -> Chip {
         switch source {
-            case .selection(_, let url):
+            case .selection(_, _, let url):
                 return Chip(symbol: "text.quote", name: String(localized: "Selection in “\(self.title(url))”"))
             case .note(let url):
                 return Chip(symbol: "doc.text", name: self.title(url))
@@ -303,7 +333,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     /// Sends the message, after a question when there are protected notes.
     private func send() -> Void {
-        guard self.message.isEmpty == false, self.state.isRunning == false, let attachments = self.attachments else {
+        guard self.message.isEmpty == false, self.state.isRunning == false, self.isOutdated == false, let attachments = self.attachments else {
             return
         }
         guard attachments.notes.allSatisfy({ $0.sharing == .public }) == true else {
@@ -312,7 +342,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
             self.announce(self.view.questionLabel.stringValue)
             return
         }
-        self.send(with: attachments.notes)
+        self.send(attachments.notes, of: attachments)
     }
 
     /// Goes back from the question about protected notes. Nothing was sent.
@@ -322,7 +352,8 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         }
     }
 
-    private func send(with notes: [AIAttachment]) -> Void {
+    /// Sends the message with these notes of what the popup shows.
+    private func send(_ notes: [AIAttachment], of shown: AIAttachments) -> Void {
         let query = AIQuery(
             message: self.message, attachments: notes, choice: self.shownChoice, canReadLinks: self.canReadLinks(in: LinkScope(message: self.message, attachments: notes)),
             websites: self.allowedWebsites())
@@ -331,8 +362,10 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         self.state = .waiting
         self.showLinks()
         self.showAnswer()
+        let sources = self.sources
         self.answerTask = Task {
             do throws(AIError) {
+                try await self.check(shown, for: sources)
                 try await self.answer(query, self.handlers)
                 self.finish(.complete)
             }
@@ -387,9 +420,12 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
             self.decide(isAllowed)
             return
         }
+        guard self.isOutdated == false, let attachments = self.attachments else {
+            return
+        }
         self.cancelSending()
         if self.message.isEmpty == false {
-            self.send(with: isAllowed == true ? notes : notes.filter { $0.sharing == .public })
+            self.send(isAllowed == true ? notes : notes.filter { $0.sharing == .public }, of: attachments)
         }
     }
 

@@ -1,10 +1,16 @@
-"""Publishes the tested app as a GitHub release and retires only this branch's older prereleases."""
+"""Publishes the tested app as a GitHub release and retires only this branch's older prereleases.
 
+With `check-feed` it compares the Sparkle feed with the app that GitHub serves for it, before the feed is deployed.
+"""
+
+import hashlib
 import json
 import os
 import plistlib
 import re
 import subprocess
+import sys
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 from urllib.parse import quote
@@ -34,6 +40,11 @@ def package(root, version, run):
     if found != (version, str(run)):
         raise ValueError(f"Expected version {version} build {run} in {archive.name}, found {found}")
     return str(archive)
+
+
+def digest(archive):
+    """The digest of a file as GitHub gives it for an asset."""
+    return "sha256:" + hashlib.sha256(Path(archive).read_bytes()).hexdigest()
 
 
 def channel(branch):
@@ -119,6 +130,10 @@ def publish(root, repo, branch, sha, run, version):
             raise RuntimeError(f"Refusing to overwrite {tag}. Bump VERSION or check the release.")
         if [asset["name"] for asset in current["assets"]] != [Path(archive).name]:
             raise RuntimeError(f"{tag} exists without its app. Check the release.")
+        # The feed of a stable release describes this package, and a new build of the same commit has other bytes.
+        if not keep and current["assets"][0].get("digest") != digest(archive):
+            raise RuntimeError(f"{tag} is published with another build of the app, which this feed wouldn't fit. "
+                               "Rerun only the failed jobs of the first run, or bump VERSION.")
         print(f"{tag} is already published for {sha}")
     else:
         flags = ["--prerelease", "--latest=false"] if keep else stable_flags(version, releases)
@@ -137,6 +152,24 @@ def publish(root, repo, branch, sha, run, version):
         gh("release", "delete", old, "--repo", repo, "--yes", "--cleanup-tag")
 
 
+def check_feed(root, repo, version):
+    """Stops unless the feed offers exactly the file that the release has."""
+    name = f"{APP}-{version}.zip"
+    release = json.loads(gh("api", f"repos/{repo}/releases/tags/v{version}"))
+    asset = next((asset for asset in release["assets"] if asset["name"] == name), None)
+    if not asset:
+        raise RuntimeError(f"v{version} has no {name}")
+    enclosures = ET.parse(root / "appcast.xml").findall(".//item/enclosure")
+    offered = [(enclosure.get("url"), enclosure.get("length")) for enclosure in enclosures]
+    signed = (root / "archive.sha256").read_text(encoding="utf-8").strip()
+    if offered != [(asset["browser_download_url"], str(asset["size"]))] or asset.get("digest") != f"sha256:{signed}":
+        raise RuntimeError(f"The feed was made for another file than the {name} of v{version}. The feed that is online stays.")
+    print(f"The feed fits {name}")
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["check-feed"]:
+        check_feed(Path("feed"), os.environ["GITHUB_REPOSITORY"], Path("VERSION").read_text().strip())
+        sys.exit()
     publish(Path("package"), os.environ["GITHUB_REPOSITORY"], os.environ["GITHUB_REF_NAME"],
             os.environ["GITHUB_SHA"], int(os.environ["GITHUB_RUN_NUMBER"]), Path("VERSION").read_text().strip())

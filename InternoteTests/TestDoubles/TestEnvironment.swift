@@ -40,6 +40,9 @@ final class TestEnvironment {
     /// Replaces the index file, such as with a path that can't be created.
     var indexFile: URL?
 
+    /// How files get into the place of notes, such as with another app that writes at the same time.
+    var libraryMoves = FileMoves.live
+
     /// Whether changes in the notes folder can be watched.
     var isWatchingPossible = true
 
@@ -47,6 +50,7 @@ final class TestEnvironment {
     var library: LibraryConfiguration {
         var configuration = LibraryConfiguration.testing(recovery: self.recovery.url)
         configuration.indexFile = self.indexFile ?? configuration.indexFile
+        configuration.moves = self.libraryMoves
         if self.isWatchingPossible == false {
             configuration.makeWatcher = { FileWatcher(folder: $0, latency: $1, start: { _ in false }) }
         }

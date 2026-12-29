@@ -141,6 +141,9 @@
     "Always Allow:" : {
 
     },
+    "Another app changed “%@” while Internote saved it." : {
+
+    },
     "Answer" : {
 
     },
@@ -679,6 +682,9 @@
     "On paper or as a PDF, others can read it." : {
 
     },
+    "One version isn't in the note now. Internote kept it as a file:\n%@" : {
+
+    },
     "Open Notes" : {
 
     },
@@ -1150,6 +1156,9 @@
       }
     },
     "Your message goes to %@, without any note." : {
+
+    },
+    "Your notes changed just now, so nothing was sent. Check what goes along, and send your message again." : {
 
     },
     "Your notes stay on this Mac until you ask an AI query. Then your message, the notes you attach, and the links you allow to be read go to the provider chosen here. This tab only asks for the list of models. The keys are in your keychain, which iCloud can sync to your other Macs." : {

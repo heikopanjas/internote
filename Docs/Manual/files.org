@@ -34,7 +34,9 @@ If a file changes while you have unsaved edits in the same note, a bar above the
 - *Keep My Edits* writes your version over the one on disk.
 - *Use the File* drops your edits and shows the version on disk.
 
-Internote saves nothing in that note until you decide.
+Internote saves nothing in that note until you decide. Until then the note doesn't go along with an AI query either.
+
+It can happen that another app writes a file in the very moment Internote saves it, even twice in a row. If one of its versions has no place in the note anymore, Internote keeps it as a file of its own and tells you where. *Show in Finder* takes you there. Internote never deletes these files, so you can throw them away once you don't need them.
 
 * If something goes wrong
 

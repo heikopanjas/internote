@@ -3,6 +3,8 @@ import IntertextCore
 import IntertextEditor
 import IntertextHost
 import IntertextIndex
+import IntertextNormalize
+import IntertextOrg
 import IntertextText
 import IntertextWorkspace
 
@@ -81,16 +83,29 @@ internal final class NotesLibrary {
         return document.map { NoteRecord.title(of: $0, fileName: fileName) } ?? fileName
     }
 
-    /// A note's source as it is now: with the edits that aren't saved yet while it is open, else from its file; nil when there is none that
-    /// can be read.
-    internal func source(of url: URL) async -> String? {
-        if let document = self.live.session.documents[url.standardizedFileURL] {
-            return document.text.string
-        }
-        guard case .content(let content) = await NoteFiles.load(url) else {
+    /// A note as it is now: with the edits that aren't saved yet while it is open, else from its file. The file is always read, since a change by
+    /// another app can still be on its way here. Nil for a note outside the folder, and when there is none that can be read.
+    internal func current(_ url: URL) async -> CurrentNote? {
+        let url = url.standardizedFileURL
+        guard let key = self.live.fileKey(for: url) else {
             return nil
         }
-        return content.text
+        var known: DiskVersion?
+        var file: NoteFileContent?
+        repeat {
+            known = self.live.diskVersion(of: url)
+            file = await NoteFiles.load(url).content
+            // A save in between makes what was read an older version of the app's own.
+        } while known != self.live.diskVersion(of: url)
+        guard let source = self.live.session.documents[url]?.text.string ?? file?.text else {
+            return nil
+        }
+        let isIndexed = self.live.workspace.files[key]?.tree.source.utf8.elementsEqual(source.utf8) == true
+        let document = isIndexed == true ? self.live.workspace.files[key]?.document : nil
+        let theirs = file.flatMap { $0.version == known ? nil : $0.text } ?? self.live.conflict(in: url)?.text
+        return CurrentNote(
+            url: url, source: source, document: document ?? Normalizer().normalize(org: OrgParser().syntaxTree(source)).document,
+            fileSource: theirs.flatMap { $0.utf8.elementsEqual(source.utf8) == true ? nil : $0 })
     }
 
     // MARK: - Lifecycle
@@ -339,12 +354,8 @@ internal final class NotesLibrary {
         return self.editHeader(of: url) { isOn == true ? NoteFileTags.adding(mention, to: $0) : NoteFileTags.removing(mention, from: $0) }
     }
 
-    /// Gives one of Internote's own keywords of an open note this value, or takes it out for nil. Returns the changes of the source.
-    internal func setKeyword(_ name: String, to value: String?, in url: URL) -> [DocumentChange] {
-        return self.editHeader(of: url) { NoteKeywords.setting(name, to: value, in: $0) }
-    }
-
-    private func editHeader(of url: URL, _ edits: (String) -> [TextReplacement]) -> [DocumentChange] {
+    /// Changes an open note's header with the edits for its source, after its ID was inserted. Returns the changes of the source.
+    internal func editHeader(of url: URL, _ edits: (String) -> [TextReplacement]) -> [DocumentChange] {
         let url = url.standardizedFileURL
         guard let source = self.live.session.documents[url]?.text.string, edits(source).isEmpty == false else {
             return []
@@ -370,7 +381,7 @@ internal final class NotesLibrary {
 
     /// Gives a note this sharing, or takes its own away for nil, and saves at once.
     internal func setSharing(_ sharing: NoteSharing?, in url: URL) async throws -> Void {
-        try await self.change(url) { NoteKeywords.setting(NoteSharing.keyword, to: sharing?.rawValue, in: $0) }
+        try await self.change(url) { NoteSharing.setting(sharing, in: $0) }
     }
 
     /// Gives a heading of a note an ID, if it has none, saves at once, and returns the ID.
@@ -458,11 +469,21 @@ internal final class NotesLibrary {
     /// Changes a closed note's file, only while it is still at the version that was just read.
     private func write(_ replacements: [TextReplacement], over content: NoteFileContent) async throws -> Void {
         let text = try TextSnapshot(content.text).replacing(replacements).string
-        let result = await NoteFiles.write(text, to: content.url, expecting: content.version)
+        let result = await self.write(text, to: content.url, expecting: content.version)
         guard case .saved(let version) = result else {
             throw self.refused(result, for: content.url)
         }
         self.report(NoteFileContent(url: content.url, text: text, version: version))
+    }
+
+    /// Writes a note's file, and says so when a version of another app lost its place meanwhile.
+    private func write(_ text: String, to url: URL, expecting version: DiskVersion?) async -> NoteWriteResult {
+        let result = await NoteFiles.write(text, to: url, expecting: version, keepingIn: self.recovery.displacedDirectory, moves: self.configuration.moves)
+        guard case .interrupted(let rest, let copy) = result else {
+            return result
+        }
+        self.onEvent(.displaced(url, title: self.title(of: url), copy: copy))
+        return rest
     }
 
     /// Reports what a refused write found on disk, and returns why it was refused.
@@ -683,9 +704,13 @@ internal final class NotesLibrary {
         if request.expectedVersion == nil {
             await NoteFiles.restoreFolder(of: url, in: self.folder)
         }
-        let result = await NoteFiles.write(request.text.string, to: request.document, expecting: request.expectedVersion)
+        let result = await self.write(request.text.string, to: request.document, expecting: request.expectedVersion)
         guard case .saved(let version) = result else {
             _ = self.refused(result, for: request.document)
+            if case .changed(let content) = result, content.version == request.expectedVersion {
+                // The other app took its change back meanwhile, so the edits fit the file again.
+                return await self.write(url)
+            }
             // Not twice: without an expected version, a missing file is no reason to refuse.
             return result == .removed ? await self.write(url) : result
         }

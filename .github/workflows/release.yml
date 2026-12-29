@@ -84,6 +84,16 @@ jobs:
           name: feed
           path: feed
 
+      # Installed copies refuse an update that isn't the file the feed was signed for. Until this passes, the feed that is online stays.
+      - name: Compare The Feed With The Published App
+        if: steps.latest.outputs.is_latest == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/release.py check-feed
+          rm feed/archive.sha256
+
       # A second attempt would find two artifacts of the same name.
       - name: Upload Page
         if: steps.latest.outputs.is_latest == 'true'

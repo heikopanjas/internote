@@ -25,4 +25,6 @@ If you want to see your choices at a glance, turn on the locks for the sidebar i
 
 * What it can't do
 
+If another app changed the file while you have unsaved edits, the stricter of the two versions counts until you choose one.
+
 The choice is a line in the file, =#+INTERNOTE_SHARING:=, and it counts for Internote only. Another program that can open your folder can still read a private note.

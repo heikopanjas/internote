@@ -201,7 +201,7 @@ struct LinkReaderTests {
         #expect(await self.read("id:3b6f", with: reader).isError == true)
         // The same note once it is public.
         _ = try await self.library.openView(on: url)
-        _ = self.library.setKeyword(NoteSharing.keyword, to: "public", in: url)
+        _ = self.library.editHeader(of: url) { NoteSharing.setting(.public, in: $0) }
         #expect(await self.read(link, with: self.reader("[[\(link)]]")).text.contains("Geheim") == true)
         #expect(self.log.asked.isEmpty == true)
         #expect(self.log.reading == [.note("Tagebuch")])
@@ -230,6 +230,65 @@ struct LinkReaderTests {
         _ = try await self.library.openView(on: self.base.notes.url("sub/near.org"))
         _ = self.library.replace(0 ..< 0, with: "# Neu\n", in: self.base.notes.url("sub/near.org"))
         #expect(await self.read("file:sub/near.org", with: self.reader("[[file:sub/near.org]]")).text.contains("# Neu") == true)
+    }
+
+    /// The user agreed to a note that is another one when the question is answered.
+    @Test(arguments: [("private", "This note is private", LinkReport.Outcome.withheld), ("public", "Neuer Text", .read), ("", "Neuer Text", .read)])
+    func aNoteThatChangesDuringTheQuestionIsDecidedAnew(sharing: String, expected: String, outcome: LinkReport.Outcome) async throws {
+        let reader = self.reader("[[id:3b6f]]")
+        let (notes, log) = (self.base.notes, self.log)
+        reader.allows = { request in
+            log.asked.append(request)
+            if log.asked.count == 1 {
+                let line = sharing.isEmpty == true ? "" : "#+INTERNOTE_SHARING: \(sharing)\n"
+                _ = try? notes.write("list.org", "#+TITLE: Neuer Titel\n\(line)\nNeuer Text\n")
+            }
+            return true
+        }
+        let result = await self.read("id:3b6f", with: reader)
+        #expect(result.text.contains(expected) == true)
+        #expect(result.text.contains("Milch") == false)
+        #expect(result.text.contains("Einkauf") == false)
+        // Only what is public now needs no second question.
+        #expect(self.log.asked == [.note("Einkauf")] + (sharing.isEmpty == true ? [.note("Neuer Titel")] : []))
+        #expect(self.log.reports == [LinkReport(request: .note("Neuer Titel"), outcome: outcome)])
+    }
+
+    @Test func aNoteDeletedDuringTheQuestionIsNotRead() async throws {
+        let reader = self.reader("[[id:3b6f]]")
+        let notes = self.base.notes
+        reader.allows = { _ in
+            try? notes.remove("list.org")
+            return true
+        }
+        #expect(await self.read("id:3b6f", with: reader) == LinkResult(text: "This note is deleted or can't be read.", isError: true))
+        #expect(self.log.reading.isEmpty == true)
+    }
+
+    @Test func aNoteInConflictIsNotRead() async throws {
+        let url = self.base.notes.url("sub/near.org")
+        _ = try await self.library.openView(on: url)
+        _ = self.library.replace(0 ..< 0, with: "# Neu\n", in: url)
+        try self.base.notes.write("sub/near.org", "Fremd\n")
+        let reader = self.reader("[[file:sub/near.org]]")
+        #expect(await self.read("file:sub/near.org", with: reader).text.hasPrefix("This note is changing") == true)
+        #expect(self.log.asked.isEmpty == true)
+        #expect(self.log.reports.map(\.outcome) == [.failed])
+    }
+
+    /// The setting and the folder can change while an answer is on its way.
+    @Test func theSettingCountsAsItIsNow() async throws {
+        var collector: AttachmentCollector? = AttachmentCollector(library: self.library, store: self.indexer.store)
+        let reader = LinkReader(
+            query: AIQuery(message: "[[id:3b6f]] [[file:sub/near.org]]", attachments: [], choice: .standard), notes: collector, pages: WebPageReader(web: WebStub()))
+        reader.allows = { _ in true }
+        collector?.standardSharing = .private
+        #expect(await self.read("id:3b6f", with: reader).text.hasPrefix("This note is private") == true)
+        collector = nil
+        #expect(await self.read("file:sub/near.org", with: reader).isError == true)
+        // Without a library from the start there is no room for anything.
+        let early = LinkReader(query: AIQuery(message: Self.start, attachments: [], choice: .standard), notes: collector, pages: WebPageReader(web: WebStub()))
+        #expect(await self.read(Self.start, with: early).text.hasPrefix("This is more than can still be read") == true)
     }
 
     @Test func aQuestionHasLimits() async {

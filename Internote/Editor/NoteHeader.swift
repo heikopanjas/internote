@@ -7,30 +7,26 @@ internal enum NoteHeader {
     /// is no header.
     internal static func end(of source: String) -> Int {
         var end = 0
-        var offset = 0
         var isInDrawer = false
         var hasHeader = false
-        let total = source.utf8.count
-        for (index, line) in source.utf8.split(separator: UInt8(ascii: "\n"), omittingEmptySubsequences: false).enumerated() {
-            let next = min(offset + line.count + 1, total)
-            let content = String(decoding: line, as: UTF8.self)
+        for line in SourceLines(source) {
+            let content = line.text
             let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            if index == 0, trimmed == ":PROPERTIES:" {
+            if line.start == 0, trimmed == ":PROPERTIES:" {
                 isInDrawer = true
             }
             else if isInDrawer == true {
                 isInDrawer = trimmed != ":END:"
                 hasHeader = isInDrawer == false
-                end = isInDrawer == true ? end : next
+                end = isInDrawer == true ? end : line.end
             }
-            else if Self.isKeyword(content) == true || (hasHeader == true && trimmed.isEmpty == true && next > offset + line.count) {
+            else if Self.isKeyword(content) == true || (hasHeader == true && trimmed.isEmpty == true && line.ending.isEmpty == false) {
                 hasHeader = true
-                end = next
+                end = line.end
             }
             else {
                 break
             }
-            offset = next
         }
         return end
     }

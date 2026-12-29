@@ -4,6 +4,26 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.48.1, release blocking findings 23:20)
+
+- fixed the findings that hold a release: f01 to f06 and f49 here, f13 in intertext 0.21.1
+- f01: a save that another app interrupts more than once deleted the newest version. now only a file whose content is known is deleted, and any other version is kept in recovery/displaced and shown to the user
+- found while testing f01 on real volumes: fat reports a successful exchange of names but replaces the file, and exfat had no way to create a note. the volume is asked what it can do, and both work now
+- f02: while a note and its file differ, the stricter sharing counts for ai queries, linked notes, printing and pdf, and ai queries leave the note out. this is the recommendation of the review
+- f03: undoing a change of the sharing brings back all lines byte for byte. before, only the last one came back, which could be less strict
+- f04: a change stops sending at once and not only when the notes were found again, the notes are looked at once more right before sending, and a linked note is read again after the user agreed
+- f05: headers are read by one reader for lf, crlf and cr. also a byte order mark or an odd separator no longer hides that a note is private
+- f06: title, text, tags and sharing of an attachment come from one source, and a selection goes along only while its text is still there
+- f49: the feed is deployed only for the exact file that is published
+- not checked: a real run of the workflows on github, and the manual checks listed in the review
+- version bump: 0.48.0 to 0.48.1 (PATCH - bug fixes)
+
+### 2026-12-29 (v0.48.0, consolidated code review 22:28)
+
+- merged the six remaining december 24 issues into the internote and intertext review and removed the superseded plans and verification report
+- four issues had entries already. the stale trash action and slow query pickers bring the total to 54 open findings
+- one report now keeps the evidence, repair steps and outstanding manual checks together
+
 ### 2026-12-29 (v0.48.0, link field 19:13)
 
 - wish of the maintainer: command l opens a field, like the one for structured queries, that finds notes while typing and makes a link at the caret. also from the format menu, and in the new note panel

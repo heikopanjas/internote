@@ -28,6 +28,8 @@ internal enum AIError: Error, Equatable, Sendable {
     case stopped
     /// The model kept asking for links instead of answering.
     case tooManyLinks
+    /// What was attached isn't what the user saw anymore, so nothing was sent.
+    case notesChanged
 
     /// The error an HTTP status stands for when the response names no more specific one.
     internal init(status: Int, retryAfter: String?) {
@@ -93,6 +95,8 @@ internal enum AIError: Error, Equatable, Sendable {
                 return String(localized: "Stopped. The answer from \(name) isn't complete.")
             case .tooManyLinks:
                 return String(localized: "\(name) wanted to read more links than one question may have. Ask about fewer of them.")
+            case .notesChanged:
+                return String(localized: "Your notes changed just now, so nothing was sent. Check what goes along, and send your message again.")
         }
     }
 }

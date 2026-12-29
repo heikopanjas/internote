@@ -80,7 +80,7 @@ internal enum NoteFiles {
         }
     }
 
-    private static func message(_ code: Int32) -> String {
+    internal static func message(_ code: Int32) -> String {
         return String(cString: strerror(code)) + "."
     }
 
@@ -127,17 +127,22 @@ internal enum NoteFiles {
     // MARK: - Writing
 
     /// A hidden name in the same folder, for a file that is renamed once it is complete.
-    private static func temporary(for url: URL) -> URL {
+    internal static func temporary(for url: URL) -> URL {
         return url.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).internote-tmp", directoryHint: .notDirectory)
     }
 
+    /// Deletes one of these hidden files.
+    internal static func remove(_ temporary: URL) -> Void {
+        unlink(temporary.path(percentEncoded: false))
+    }
+
     /// Creates a new file with `text`, never replacing an existing one: the text goes to a hidden file in the same folder,
-    /// which is then renamed with `RENAME_EXCL`, so the note appears complete or not at all.
+    /// which then takes the name while it is free, so the note appears complete or not at all.
     @concurrent
     internal static func create(_ text: String, at url: URL) async -> NoteCreateResult {
         let temporary = Self.temporary(for: url)
-        // After a successful rename the temporary name is gone, so this only cleans up after a failure.
-        defer { unlink(temporary.path(percentEncoded: false)) }
+        // Once the note has its name the temporary one is gone, so this only cleans up after a failure.
+        defer { Self.remove(temporary) }
         let data = Data(text.utf8)
         do {
             try data.write(to: temporary)
@@ -145,18 +150,19 @@ internal enum NoteFiles {
         catch {
             return .failed(Self.reason(error))
         }
-        if renamex_np(temporary.path(percentEncoded: false), url.path(percentEncoded: false), UInt32(RENAME_EXCL)) != 0 {
-            let code = errno
+        let code = FileMoves.live.place(temporary, url)
+        guard code == 0 else {
             return code == EEXIST ? .exists : .failed(Self.message(code))
         }
         return .created(Self.version(of: data))
     }
 
-    /// Writes `text`, but only while the file is still at `expectedVersion`; nil expects no file.
+    /// Writes `text`, but only while the file is still at `expectedVersion`; nil expects no file. A version of another app that comes in
+    /// between and loses its place is kept in `directory`.
     @concurrent
-    internal static func write(_ text: String, to url: URL, expecting expectedVersion: DiskVersion?) async -> NoteWriteResult {
+    internal static func write(_ text: String, to url: URL, expecting expectedVersion: DiskVersion?, keepingIn directory: URL, moves: FileMoves = .live) async -> NoteWriteResult {
         if let expectedVersion = expectedVersion {
-            return Self.replace(url, with: text, expecting: expectedVersion, exchange: Self.exchange)
+            return Self.replace(url, with: text, expecting: expectedVersion, keepingIn: directory, moves: moves)
         }
         switch await Self.create(text, at: url) {
             case .created(let version):
@@ -178,79 +184,5 @@ internal enum NoteFiles {
             // A failure shows when the note is written.
             try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         }
-    }
-
-    /// Replaces the file of `note` with `text`, complete or not at all, only while it is at `expected`.
-    ///
-    /// Checking the file and then replacing it would lose what another app writes in between. So the new file and the old one
-    /// exchange their names, and what comes out is checked: if it isn't the expected file, it goes back.
-    /// `exchange` exchanges the names of two files and returns 0 or the error code; see ``exchange(_:_:)``.
-    internal static func replace(_ note: URL, with text: String, expecting expected: DiskVersion, exchange: (URL, URL) -> Int32) -> NoteWriteResult {
-        guard Self.read(note).content?.version == expected else {
-            return Self.refusal(at: note)
-        }
-        // Renaming a symbolic link would leave the file itself alone. What is found there is still reported as the note's.
-        let url = note.resolvingSymlinksInPath()
-        let temporary = Self.temporary(for: url)
-        let data = Data(text.utf8)
-        do {
-            try data.write(to: temporary)
-            try Self.copyAttributes(of: url, to: temporary)
-        }
-        catch {
-            unlink(temporary.path(percentEncoded: false))
-            return .failed(Self.reason(error))
-        }
-        let written = Self.version(of: data)
-        var code = exchange(temporary, url)
-        if code == ENOTSUP || code == EINVAL {
-            // The volume can't exchange names. Checking again right before the rename leaves a moment in which another app's change
-            // would be lost; there is no way to close it there.
-            guard Self.read(url).content?.version == expected else {
-                unlink(temporary.path(percentEncoded: false))
-                return Self.refusal(at: note)
-            }
-            code = rename(temporary.path(percentEncoded: false), url.path(percentEncoded: false)) == 0 ? 0 : errno
-        }
-        else if code == 0, Self.read(temporary).content?.version != expected {
-            code = exchange(temporary, url)
-            // Should yet another version have been written over the new file meanwhile, that one is the latest and stays.
-            let displaced = (try? Data(contentsOf: temporary)).map(Self.version(of:))
-            if code == 0, displaced != nil, displaced != written {
-                code = exchange(temporary, url)
-            }
-            // A file nobody could look at may be another app's text, so it stays.
-            if code == 0, displaced != nil {
-                unlink(temporary.path(percentEncoded: false))
-            }
-            return code == 0 ? Self.refusal(at: note) : .failed(Self.message(code))
-        }
-        unlink(temporary.path(percentEncoded: false))
-        return code == 0 ? .saved(written) : (code == ENOENT ? .removed : .failed(Self.message(code)))
-    }
-
-    /// Exchanges the names of two files in one step. Returns 0 or the error code.
-    internal static func exchange(_ first: URL, _ second: URL) -> Int32 {
-        return renamex_np(first.path(percentEncoded: false), second.path(percentEncoded: false), UInt32(RENAME_SWAP)) == 0 ? 0 : errno
-    }
-
-    /// Why nothing was written: what is at `url` now.
-    private static func refusal(at url: URL) -> NoteWriteResult {
-        switch Self.read(url) {
-            case .content(let content):
-                return .changed(content)
-            case .missing:
-                return .removed
-            case .unreadable(let reason):
-                return .failed(reason)
-        }
-    }
-
-    /// Gives `copy` the permissions, creation date, access control list, and extended attributes, such as Finder tags, of `original`.
-    private static func copyAttributes(of original: URL, to copy: URL) throws -> Void {
-        let path = copy.path(percentEncoded: false)
-        _ = copyfile(original.path(percentEncoded: false), path, nil, copyfile_flags_t(COPYFILE_ACL | COPYFILE_XATTR))
-        let attributes = try FileManager.default.attributesOfItem(atPath: original.path(percentEncoded: false))
-        try FileManager.default.setAttributes(attributes.filter { $0.key == .posixPermissions || $0.key == .creationDate }, ofItemAtPath: path)
     }
 }

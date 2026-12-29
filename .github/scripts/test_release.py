@@ -33,6 +33,8 @@ class ReleaseTests(unittest.TestCase):
                 self.assertIn("--paginate", args)
                 self.assertIn("--slurp", args)
                 return json.dumps([self.releases[:1], self.releases[1:]])
+            if "/releases/tags/" in args[1]:
+                return json.dumps(next(item for item in self.releases if item["tag_name"] == args[1].split("/")[-1]))
             if "/git/tags/" in args[1]:
                 return json.dumps({"object": {"type": "commit", "sha": SHA}})
             # GitHub answers with every tag that starts with the name.
@@ -43,8 +45,11 @@ class ReleaseTests(unittest.TestCase):
         tag = args[2]
         if args[1] == "create":
             self.tags[tag] = args[args.index("--target") + 1]
+            archive = Path(args[-1])
+            asset = dict(name=archive.name, size=archive.stat().st_size, digest=release.digest(archive),
+                         browser_download_url=f"https://github.com/{REPO}/releases/download/{tag}/{archive.name}")
             self.releases.append(dict(tag_name=tag, prerelease="--prerelease" in args, draft=False,
-                                      body=args[args.index("--notes") + 1], assets=[{"name": Path(args[-1]).name}]))
+                                      body=args[args.index("--notes") + 1], assets=[asset]))
         elif args[1] == "delete":
             self.assertIn("--cleanup-tag", args)
             del self.tags[tag]
@@ -53,27 +58,82 @@ class ReleaseTests(unittest.TestCase):
             self.fail(args)
         return tag
 
-    def write_package(self, version, build):
+    def write_package(self, version, build, content=""):
         for old in self.root.glob("*.zip"):
             old.unlink()
         info = {"CFBundleShortVersionString": version, "CFBundleVersion": str(build)}
         with zipfile.ZipFile(self.root / f"Internote-{version}.zip", "w") as archive:
-            archive.writestr("Internote.app/Contents/Info.plist", plistlib.dumps(info))
+            # With a fixed date, so the same build has the same bytes.
+            archive.writestr(zipfile.ZipInfo("Internote.app/Contents/Info.plist"), plistlib.dumps(info))
+            archive.writestr(zipfile.ZipInfo("Internote.app/Contents/MacOS/Internote"), content)
 
-    def publish(self, branch, run=42, version="1.1.0", sha=SHA, gh=None):
-        self.write_package(version, run)
+    def write_feed(self, version="1.1.0", **changes):
+        """The feed that make-appcast.sh writes for the package."""
+        archive = self.root / f"Internote-{version}.zip"
+        offer = dict(url=f"https://github.com/{REPO}/releases/download/v{version}/{archive.name}", length=archive.stat().st_size) | changes
+        (self.root / "appcast.xml").write_text(
+            f'<rss><channel><item><enclosure url="{offer["url"]}" length="{offer["length"]}"/></item></channel></rss>', encoding="utf-8")
+        (self.root / "archive.sha256").write_text(release.digest(archive).removeprefix("sha256:") + "\n", encoding="utf-8")
+
+    def check_feed(self, version="1.1.0"):
+        with patch.object(release, "gh", self.gh), patch("builtins.print"):
+            release.check_feed(self.root, REPO, version)
+
+    def publish(self, branch, run=42, version="1.1.0", sha=SHA, gh=None, content=""):
+        self.write_package(version, run, content)
         with patch.object(release, "gh", gh or self.gh), patch("builtins.print"):
             release.publish(self.root, REPO, branch, sha, run, version)
 
     def test_main_publishes_once_at_the_tested_commit(self):
         self.publish("main")
-        self.publish("main", 43)
+        # A rerun of the failed jobs has the same package.
+        self.publish("main")
         self.assertEqual(self.tags, {"v1.1.0": SHA})
         command, = self.commands
         self.assertIn("--latest", command)
         self.assertFalse(self.releases[0]["prerelease"])
         self.assertIn("- a change", self.releases[0]["body"])
         self.assertNotIn("not notarized", self.releases[0]["body"])
+
+    def test_another_build_of_a_published_version_stops_before_the_feed(self):
+        self.publish("main")
+        served = self.releases[0]["assets"][0]["digest"]
+        for run, content in [(43, ""), (42, "built again")]:
+            with self.assertRaisesRegex(RuntimeError, "another build"):
+                self.publish("main", run, content=content)
+        self.releases[0]["assets"][0]["digest"] = None
+        with self.assertRaisesRegex(RuntimeError, "another build"):
+            self.publish("main")
+        self.releases[0]["assets"][0]["digest"] = served
+        self.publish("main")
+        self.assertEqual(len(self.commands), 1)
+
+    def test_a_prerelease_has_no_feed_to_fit(self):
+        self.publish("develop")
+        self.publish("develop", content="built again")
+        self.assertEqual(len(self.commands), 1)
+
+    def test_the_feed_has_to_fit_the_published_app(self):
+        self.publish("main")
+        self.write_feed()
+        self.check_feed()
+        # After an interrupted deployment the same feed is checked again.
+        self.check_feed()
+        for changes in [dict(length=1), dict(url="https://example.com/Internote-1.1.0.zip")]:
+            self.write_feed(**changes)
+            with self.assertRaisesRegex(RuntimeError, "another file"):
+                self.check_feed()
+        # A build of the same length, whose feed looks the same.
+        self.write_package("1.1.0", 42, "")
+        size = (self.root / "Internote-1.1.0.zip").stat().st_size
+        self.write_package("1.1.0", 24, "")
+        self.assertEqual((self.root / "Internote-1.1.0.zip").stat().st_size, size)
+        self.write_feed()
+        with self.assertRaisesRegex(RuntimeError, "another file"):
+            self.check_feed()
+        self.releases[0]["assets"] = []
+        with self.assertRaisesRegex(RuntimeError, "has no Internote-1.1.0.zip"):
+            self.check_feed()
 
     def test_names_of_releases(self):
         for branch in ["main", "develop", "feature/Cache/size"]:

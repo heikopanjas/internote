@@ -147,7 +147,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: feed
-          path: .build/feed/appcast.xml
+          path: |
+            .build/feed/appcast.xml
+            .build/feed/archive.sha256
           if-no-files-found: error
           include-hidden-files: true
           overwrite: true

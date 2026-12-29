@@ -14,11 +14,13 @@ internal enum LibraryEvent: Sendable, Equatable {
     case conflict(URL)
     /// An open note couldn't be saved, or can be again; `NotesLibrary.saveFailures` says which.
     case saveFailed(URL)
+    /// Another app wrote the note with this title while the app saved it, and one of its versions is only in the file `copy` now.
+    case displaced(URL, title: String, copy: URL)
 
     /// The note the event is about.
     internal var url: URL {
         switch self {
-            case .indexed(let url), .removed(let url), .reloaded(let url, _), .conflict(let url), .saveFailed(let url):
+            case .indexed(let url), .removed(let url), .reloaded(let url, _), .conflict(let url), .saveFailed(let url), .displaced(let url, _, _):
                 return url
         }
     }
