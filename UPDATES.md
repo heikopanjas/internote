@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.41.0, readme after the release 16:21)
+
+- the readme was compared with the app after the release of 0.41.0; nothing in it was wrong, but three things were missing
+- it now says that a deleted note stays in the folder with the tag trash and can be put back, since people expect the file to be gone, and that deleting it again there moves the file to the trash of the mac
+- it names the menu item for the pdf export, which has no shortcut, and says beside the sharing that private notes also ask before they are printed or exported
+- no version bump: only documentation
+
 ### 2026-12-29 (v0.41.0, printing and pdf export 14:19)
 
 - file > print with command p, and file > export as pdf, for the note of the active tab with its latest edits, in the font and the spacings of the typography settings
