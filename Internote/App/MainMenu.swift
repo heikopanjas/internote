@@ -44,6 +44,9 @@ internal enum MainMenu {
         menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Properties…"), action: #selector(MainWindowController.toggleProperties(_:)), key: "p", modifiers: [.command, .shift]))
         menu.addItem(Self.sharingItem())
+        menu.addItem(.separator())
+        menu.addItem(Self.item(String(localized: "Export as PDF…"), action: #selector(MainWindowController.exportNote(_:)), key: ""))
+        menu.addItem(Self.item(String(localized: "Print…"), action: #selector(MainWindowController.printNote(_:)), key: "p"))
         return menu
     }
 

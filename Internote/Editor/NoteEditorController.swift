@@ -376,6 +376,24 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             created: content.metadata.fields["created"].flatMap { OrgTimestamp.date(from: $0) }, text: content.plainText)
     }
 
+    /// The note as it is now, with edits that aren't saved yet, for paper: with the properties the note header shows, without the sharing.
+    /// The source view makes no difference. Nil without a note.
+    internal func printedNote() async -> PrintedNote? {
+        guard let note = self.properties(path: \.lastPathComponent), let source = self.source, let fields = self.snapshot?.content.metadata.fields, let name = self.noteTitle else {
+            return nil
+        }
+        let settings = self.settings
+        let display = self.header.propertiesDisplay
+        let values = await NotePropertyValues.load(for: note)
+        let mentions = display[.mentions].isInHeader == true ? note.mentions.map { "\($0.mention.kind.rawValue)\(Mention.displayName($0.mention.name))" } : []
+        let texts = note.lineTexts(of: Set(NoteProperty.allCases.filter { display[$0].isInHeader == true }), values: values)
+        let title = NoteTitle.normalized(fields["title"] ?? "")
+        let properties = [mentions.joined(separator: " ")].filter { $0.isEmpty == false } + texts
+        return PrintedNote(
+            title: title.isEmpty == true ? nil : title, name: name, properties: properties.joined(separator: PropertyLineView.separator),
+            body: String(decoding: source.utf8.dropFirst(NoteHeader.end(of: source)), as: UTF8.self), language: fields["language"], settings: settings)
+    }
+
     /// Puts an AI answer into the text as one step to undo, and the caret after it. A few words go right behind the caret or the selection,
     /// which stays; anything with lines or a structure of its own goes below that line.
     internal func insert(answer: String) -> Void {

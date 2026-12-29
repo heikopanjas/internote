@@ -304,6 +304,12 @@
     "Example: @Home and (#shopping or milk) not \"oat milk\"" : {
 
     },
+    "Export" : {
+
+    },
+    "Export as PDF…" : {
+
+    },
     "Extra High" : {
 
     },
@@ -613,6 +619,9 @@
     "Old-Style" : {
 
     },
+    "On paper or as a PDF, others can read it." : {
+
+    },
     "Open Notes" : {
 
     },
@@ -644,6 +653,12 @@
 
     },
     "Preview" : {
+
+    },
+    "Print" : {
+
+    },
+    "Print…" : {
 
     },
     "Private" : {
@@ -1078,6 +1093,9 @@
 
     },
     "– Dash" : {
+
+    },
+    "“%@” is private." : {
 
     },
     "• Bullet" : {

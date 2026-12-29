@@ -75,6 +75,16 @@ struct CapturePanelTests {
         #expect(chosen == [.public, .protected, .private, nil])
     }
 
+    /// They would print the main window's note.
+    @Test func aDraftIsNotPrinted() {
+        for item in [#selector(MainWindowController.printNote(_:)), #selector(MainWindowController.exportNote(_:))].map({ NSMenuItem(title: "", action: $0, keyEquivalent: "") }) {
+            #expect(self.panel.responds(to: item.action) == true)
+            #expect(self.panel.validateMenuItem(item) == false)
+        }
+        self.panel.printNote(nil)
+        self.panel.exportNote(nil)
+    }
+
     @Test func otherKeysPassThrough() throws {
         var calls = 0
         self.panel.onSave = { calls += 1 }

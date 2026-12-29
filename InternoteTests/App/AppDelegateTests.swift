@@ -296,6 +296,65 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    /// With edits that aren't saved yet, as the header shows it, and without a change to the file.
+    @Test func aNoteIsPrintedAndExportedAsItIsNow() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        delegate.mainWindow.onPrint()
+        await delegate.printNote().value
+        #expect(self.test.printer.printed.isEmpty == true)
+        try Data("#+TITLE: Ein: Titel\n#+FILETAGS: :@Reisen:kauf:\n#+LANGUAGE: de\n\nMilch\n".utf8).write(to: url)
+        await delegate.library?.scan()
+        self.test.preferences.propertyPlaces = [.size: .both, .sharing: .header]
+        try #require(delegate.settingsWindow.panes.compactMap { $0 as? PropertiesSettingsViewController }.first).onChange()
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        editor.textView.insertText("Frische ", replacementRange: NSRange(location: 0, length: 0))
+        delegate.mainWindow.onPrint()
+        #expect(await waitUntil { self.test.printer.printed.count == 1 } == true)
+        let note = try #require(self.test.printer.printed.first)
+        #expect(note.title == "Ein: Titel")
+        #expect(note.name == "Ein: Titel")
+        #expect(note.properties == "@Reisen #kauf\u{A0}· 2\u{A0}words")
+        #expect(note.body == "Frische Milch\n")
+        #expect(note.language == "de")
+        // Not a question for each note, only for private ones.
+        #expect(self.test.alerts.messages.isEmpty == true)
+        await delegate.exportNote().value
+        #expect(self.test.savePanel.nameFieldStringValue == "Ein- Titel.pdf")
+        let file = self.test.folders.url.appending(path: "a.pdf")
+        self.test.savePanel.url = file
+        delegate.mainWindow.onExport()
+        #expect(await waitUntil { (try? Data(contentsOf: file))?.starts(with: Data("%PDF".utf8)) == true } == true)
+        self.test.savePanel.url = self.test.folders.url.appending(path: "missing/a.pdf")
+        await delegate.exportNote().value
+        #expect(self.test.alerts.messages == ["Internote couldn't save “a.pdf”."])
+        await self.finish(delegate)
+    }
+
+    @Test func aPrivateNoteAsksEachTime() async throws {
+        self.test.preferences.standardSharing = .private
+        let (delegate, url) = try await self.launchWithNote()
+        try Data("Milch\n".utf8).write(to: url)
+        await delegate.library?.scan()
+        await delegate.mainWindow.tabs.open(url).value
+        await delegate.printNote().value
+        await delegate.exportNote().value
+        #expect(self.test.alerts.messages == ["“Milch” is private.", "“Milch” is private."])
+        #expect(self.test.alerts.buttons == [["Cancel", "Print"], ["Cancel", "Export"]])
+        #expect(self.test.printer.printed.isEmpty == true)
+        #expect(self.test.savePanel.count == 0)
+        self.test.alerts.answer = 1
+        await delegate.printNote().value
+        #expect(self.test.printer.printed.map(\.name) == ["Milch"])
+        #expect(self.test.printer.printed.first?.title == nil)
+        // What the note itself says counts first.
+        delegate.mainWindow.editor?.set(sharing: .protected)
+        await delegate.printNote().value
+        #expect(self.test.alerts.messages.count == 3)
+        #expect(self.test.printer.printed.count == 2)
+        await self.finish(delegate)
+    }
+
     @Test func thePaperReachesEveryWindowAtOnce() async throws {
         let (delegate, url) = try await self.launchWithNote()
         await delegate.mainWindow.tabs.open(url).value

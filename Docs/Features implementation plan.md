@@ -53,9 +53,9 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 34 | A place for every property | | Done, 0.38.0; the sharing in the line of the others since 0.38.1 |
 | **L** | **Reading as a whole** | | |
 | 35 | Typography presets | §7.4 | Done, 0.39.0 |
-| 36 | Paper tones and contrast | §7.4 | Done, 0.40.0; to be tried by the maintainer |
-| 37 | Pages for print | §7.4 | |
-| 38 | Print and export as PDF | §7.4 | |
+| 36 | Paper tones and contrast | §7.4 | Done, 0.40.0; two more tones since 0.40.2 |
+| 37 | Pages for print | §7.4 | Done, 0.41.0 |
+| 38 | Print and export as PDF | §7.4 | Done, 0.41.0; to be tried by the maintainer |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -453,12 +453,12 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 ### Step 37: Pages for print
 
-- [ ] A trial first: lines drawn one by one with TextKit 2 into a PDF
-- [ ] The note without its hidden markup, and page breaks that keep headings with their text
+- [x] A trial first: lines drawn one by one with TextKit 2 into a PDF
+- [x] The note without its hidden markup, and page breaks that keep headings with their text
 
 ### Step 38: Print and export as PDF
 
-- [ ] File › Print… (⌘P) and File › Export as PDF…, with a question for private notes
+- [x] File › Print… (⌘P) and File › Export as PDF…, with a question for private notes
 
 **Done when** a note looks as good on paper as in the window.
 

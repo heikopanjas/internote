@@ -18,15 +18,17 @@ internal final class PropertiesPanel: PopupPanel {
         self.onClose()
     }
 
-    /// The text behind the popup stays as it is, so this is never enabled.
+    /// These are never enabled: the text behind the popup stays as it is, and a draft isn't printed.
     @objc internal func toggleSource(_ sender: Any?) -> Void {}
+    @objc internal func printNote(_ sender: Any?) -> Void {}
+    @objc internal func exportNote(_ sender: Any?) -> Void {}
 
     override internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
             case #selector(self.setSharing(_:)):
                 menuItem.state = self.canSetSharing == true && menuItem.sharing == self.sharing ? .on : .off
                 return self.canSetSharing
-            case #selector(self.toggleSource(_:)):
+            case #selector(self.toggleSource(_:)), #selector(self.printNote(_:)), #selector(self.exportNote(_:)):
                 return false
             default:
                 return super.validateMenuItem(menuItem)

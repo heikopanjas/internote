@@ -85,6 +85,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.onDelete = { [unowned self] path, isTrashed in
             self.deleteNote(path, isTrashed: isTrashed)
         }
+        self.mainWindow.onPrint = { [unowned self] in
+            self.printNote()
+        }
+        self.mainWindow.onExport = { [unowned self] in
+            self.exportNote()
+        }
         self.mainWindow.onPutBack = { [unowned self] path in
             self.putBack(path)
         }
@@ -598,6 +604,53 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 await self.show(error, changing: url, in: library)
             }
         }
+    }
+
+    // MARK: - Paper
+
+    /// Prints the active tab's note with the system's dialog.
+    @discardableResult
+    internal func printNote() -> Task<Void, Never> {
+        return Task {
+            if let note = await self.noteForPaper(action: String(localized: "Print")) {
+                self.environment.printer.print(note, in: self.mainWindow.window)
+            }
+        }
+    }
+
+    /// Saves the active tab's note as a PDF where the user wants it, on the paper of the last print.
+    @discardableResult
+    internal func exportNote() -> Task<Void, Never> {
+        return Task {
+            let window = self.mainWindow.window
+            guard let note = await self.noteForPaper(action: String(localized: "Export")), let url = await self.environment.pdfChooser.chooseFile(named: note.name, for: window) else {
+                return
+            }
+            do {
+                try NotePages(note: note, paper: self.environment.printer.paper).pdf().write(to: url, options: .atomic)
+            }
+            catch {
+                let message = String(localized: "Internote couldn't save “\(url.lastPathComponent)”.")
+                _ = await self.environment.alerts.show(message, detail: error.localizedDescription, buttons: [String(localized: "OK")], in: window)
+            }
+        }
+    }
+
+    /// The active tab's note as it is now; nil without one, and when it is private and the user decides against it.
+    private func noteForPaper(action: String) async -> PrintedNote? {
+        guard let editor = self.mainWindow.editor, editor.url != nil, let name = editor.noteTitle else {
+            return nil
+        }
+        editor.finishMentions()
+        if editor.sharing ?? self.environment.preferences.standardSharing == .private {
+            let choice = await self.environment.alerts.show(
+                String(localized: "“\(name)” is private."), detail: String(localized: "On paper or as a PDF, others can read it."),
+                buttons: [String(localized: "Cancel"), action], in: self.mainWindow.window)
+            guard choice == 1 else {
+                return nil
+            }
+        }
+        return await editor.printedNote()
     }
 
     /// Remembers the open tabs for the next launch, by path in the notes folder; not while the tabs of a folder are being

@@ -86,7 +86,14 @@ internal final class CapturePanel: NSPanel {
         self.onToggleProperties()
     }
 
+    /// A draft isn't printed. Without these the menu items would reach the main window's note.
+    @objc internal func printNote(_ sender: Any?) {}
+    @objc internal func exportNote(_ sender: Any?) {}
+
     override internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(self.printNote(_:)) || menuItem.action == #selector(self.exportNote(_:)) {
+            return false
+        }
         if menuItem.action == #selector(self.setSharing(_:)) {
             menuItem.state = menuItem.sharing == self.sharing ? .on : .off
             return true

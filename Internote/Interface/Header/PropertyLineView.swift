@@ -8,8 +8,8 @@ import AppKit
 internal final class PropertyLineView: NSView {
     /// Those that are read from the file or counted.
     private static let loaded: Set<NoteProperty> = [.created, .modified, .size]
-    /// With no-break spaces in it and in the properties, a line only breaks between two of them.
-    private static let separator = "\u{A0}· "
+    /// Breaks a line only after it.
+    internal static let separator = "\u{A0}· "
     private static let topPadding: CGFloat = 8
     /// How far the sharing takes clicks above and below its text.
     private static let clickMargin: CGFloat = 4
@@ -105,13 +105,7 @@ internal final class PropertyLineView: NSView {
     }
 
     private func show(_ note: NoteProperties) -> Void {
-        let date = { (date: Date) in date.formatted(date: .abbreviated, time: .shortened) }
-        let texts: [(property: NoteProperty, text: String?)] = [
-            (.created, (note.created ?? self.values?.created).map { String(localized: "Created \(date($0))") }),
-            (.modified, (self.values?.modified).map { String(localized: "Modified \(date($0))") }), (.file, note.file?.url.lastPathComponent),
-            (.size, self.values?.size.wordsText)
-        ]
-        self.text = texts.filter { self.shown.contains($0.property) }.compactMap { $0.text?.replacing(" ", with: "\u{A0}") }.joined(separator: Self.separator)
+        self.text = note.lineTexts(of: self.shown, values: self.values).joined(separator: Self.separator)
         self.arrange()
     }
 

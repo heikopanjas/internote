@@ -301,6 +301,12 @@ struct PropertiesControllerTests {
         #expect(panel.responds(to: source.action) == true)
         #expect(panel.validateMenuItem(source) == false)
         panel.toggleSource(source)
+        for action in [#selector(MainWindowController.printNote(_:)), #selector(MainWindowController.exportNote(_:))] {
+            #expect(panel.responds(to: action) == true)
+            #expect(panel.validateMenuItem(NSMenuItem(title: "", action: action, keyEquivalent: "")) == false)
+        }
+        panel.printNote(nil)
+        panel.exportNote(nil)
         let properties = NSMenuItem(title: "Properties…", action: #selector(MainWindowController.toggleProperties(_:)), keyEquivalent: "p")
         #expect(panel.responds(to: properties.action) == true)
         #expect(panel.validateMenuItem(properties) == true)

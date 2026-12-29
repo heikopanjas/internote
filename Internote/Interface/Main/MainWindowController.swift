@@ -26,6 +26,9 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     /// Called with the note to delete, and whether it is in the Trash already.
     internal var onDelete: (String, Bool) -> Void = { _, _ in }
     internal var onPutBack: (String) -> Void = { _ in }
+    /// Called to print the active tab's note, or to export it as a PDF.
+    internal var onPrint: () -> Void = {}
+    internal var onExport: () -> Void = {}
     /// Called with a note's path and the sharing chosen for it in the sidebar.
     internal var onSetSharing: (String, NoteSharing?) -> Void = { _, _ in }
     /// Called with a note's path to open in the active tab, or with `true` in a new tab.
@@ -335,6 +338,14 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.editor?.toggleSource()
     }
 
+    @objc internal func printNote(_ sender: Any?) -> Void {
+        self.onPrint()
+    }
+
+    @objc internal func exportNote(_ sender: Any?) -> Void {
+        self.onExport()
+    }
+
     /// File › Sharing: gives the active tab's note the sharing of the menu item.
     @objc internal func setSharing(_ sender: NSMenuItem) -> Void {
         self.editor?.set(sharing: sender.sharing)
@@ -350,7 +361,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.split.toggleSidebar(sender)
     }
 
-    /// Show Sidebar and Show Source read Hide while the sidebar or the source shows; Show Source and Sharing need a note. A popup
+    /// Show Sidebar and Show Source read Hide while the sidebar or the source shows; Show Source, Sharing, Print, and Export need a note. A popup
     /// for queries would still list the note as it was, so its sharing can't be changed behind one; the one for properties does it itself.
     internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
@@ -361,6 +372,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
             case #selector(self.toggleSource(_:)):
                 let isShowingSource = self.editor?.isShowingSource == true
                 menuItem.title = isShowingSource == true ? String(localized: "Hide Source") : String(localized: "Show Source")
+                return self.editor?.url != nil
+            case #selector(self.printNote(_:)), #selector(self.exportNote(_:)):
                 return self.editor?.url != nil
             case #selector(self.setSharing(_:)):
                 let canSet = self.editor?.canEditHeader == true && self.popups.shown == nil

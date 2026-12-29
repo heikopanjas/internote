@@ -22,6 +22,7 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 - **You decide which notes may be shared.** Mark a note as public, protected, or private in its properties, or with a right-click in the sidebar. If you like, the sidebar shows a lock beside marked notes. For now this counts for AI queries, the only thing that sends notes anywhere. Protected notes are sent only after you agree, private ones never. Notes without a mark count as protected, which you can change in Settings > AI.
 - **Typography.** Text keeps a comfortable line length in the middle of the window. Pick one of four complete looks, such as Book or Compact, or choose the font, size, and spacing for your notes, from a list or with values of your own, the look of bullets and checkboxes, and a separate monospaced font for the source view.
 - **Paper.** Read on white, eggshell, ivory, sepia, blue, or gray paper, for the whole window or only parts of it, with softer or stronger text. Internote always has a light look.
+- **Print and PDF.** Notes look as good on paper as on the screen, with page breaks that keep headings with their text. Private notes ask first.
 - **Safe with other editors.** If another app changes a note while you edit it, Internote asks which version to keep. Text you hadn't saved comes back after a crash.
 
 ## Install
@@ -44,6 +45,7 @@ The prereleases on the [releases page](https://github.com/heikopanjas/internote/
 | ⌘↩ | Save the new note |
 | ⌘L | Turn a line of the new note into a checklist item, and back |
 | ⌘F | Search |
+| ⌘P | Print the note |
 | ⇧⌘P | Open or close the popup with the note's properties |
 | ⇧⌘F | Open or close the popup for structured queries |
 | ⇧⌘I | Open or close the popup for AI queries |

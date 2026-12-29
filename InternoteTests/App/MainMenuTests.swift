@@ -71,6 +71,15 @@ struct MainMenuTests {
         #expect(item.action == #selector(MainWindowController.toggleProperties(_:)))
     }
 
+    @Test func printingIsInTheFileMenu() throws {
+        let print = try #require(self.item("Print…"))
+        #expect(print.keyEquivalent == "p")
+        #expect(print.keyEquivalentModifierMask == [.command])
+        #expect(print.action == #selector(MainWindowController.printNote(_:)))
+        #expect(try #require(self.item("Export as PDF…")).action == #selector(MainWindowController.exportNote(_:)))
+        #expect(print.target == nil)
+    }
+
     @Test func sharingIsInTheFileMenu() throws {
         let items = try #require(self.item("Sharing")?.submenu?.items)
         #expect(items.map(\.title) == ["Public", "Protected", "Private", "", "Use Default"])

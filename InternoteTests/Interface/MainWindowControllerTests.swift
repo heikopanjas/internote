@@ -547,6 +547,35 @@ struct MainWindowControllerTests {
         #expect(try notes.read("a.org").contains("#+INTERNOTE_SHARING: private\n") == true)
     }
 
+    @Test func printAndExportNeedANote() async throws {
+        let controller = self.make()
+        controller.printNote(nil)
+        controller.exportNote(nil)
+        var calls: [String] = []
+        controller.onPrint = { calls.append("print") }
+        controller.onExport = { calls.append("export") }
+        let items = [#selector(MainWindowController.printNote(_:)), #selector(MainWindowController.exportNote(_:))].map { NSMenuItem(title: "", action: $0, keyEquivalent: "") }
+        #expect(items.contains(where: controller.validateMenuItem) == false)
+        controller.tabs.newTab()
+        #expect(items.contains(where: controller.validateMenuItem) == false)
+        #expect(await controller.editor?.printedNote() == nil)
+        let notes = try NoteFolder()
+        let recovery = try TemporaryFolder()
+        let library = NotesLibrary(folder: notes.url, configuration: .testing(recovery: recovery.url))
+        let url = try notes.write("a.org", "Text\n")
+        await library.scan()
+        controller.tabs.library = library
+        await controller.tabs.open(url).value
+        #expect(items.allSatisfy(controller.validateMenuItem) == true)
+        // From the source it is still the note.
+        controller.toggleSource(nil)
+        #expect(await controller.editor?.printedNote()?.body == "Text\n")
+        controller.printNote(nil)
+        controller.exportNote(nil)
+        #expect(calls == ["print", "export"])
+        await controller.tabs.closeAll()
+    }
+
     @Test func theActiveNotesPropertiesOpenFromTheTitleBar() async throws {
         let controller = self.make()
         defer { controller.window.orderOut(nil) }

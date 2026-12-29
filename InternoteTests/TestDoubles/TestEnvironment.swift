@@ -15,6 +15,8 @@ final class TestEnvironment {
     let revealer = RevealerSpy()
     let urlOpener = URLOpenerSpy()
     let alerts = AlertSpy()
+    let printer = PrinterSpy()
+    let savePanel = SavePanelStub()
     let updater = UpdaterSpy()
     let fontChooser = FontChooserStub()
     var keychain = KeychainDouble()
@@ -55,7 +57,8 @@ final class TestEnvironment {
         return AppEnvironment(
             preferences: self.preferences, application: self.application, menuHost: self.menuHost, terminator: self.terminator,
             folderChooser: self.panel.chooser, library: self.library, shortcuts: self.shortcuts.registry, screens: self.screens, recycler: self.recycler,
-            revealer: self.revealer, urlOpener: self.urlOpener, alerts: self.alerts, updater: self.updater, updatesEnabled: true, info: Self.info, fontChooser: self.fontChooser,
+            revealer: self.revealer, urlOpener: self.urlOpener, alerts: self.alerts, printer: self.printer, pdfChooser: self.savePanel.chooser, updater: self.updater,
+            updatesEnabled: true, info: Self.info, fontChooser: self.fontChooser,
             keychain: self.keychain.api, http: self.http, web: self.web,
             now: { Self.now },
             makeID: { Self.noteID })

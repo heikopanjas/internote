@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.41.0, printing and pdf export 14:19)
+
+- file > print with command p, and file > export as pdf, for the note of the active tab with its latest edits, in the font and the spacings of the typography settings
+- decision by the maintainer: the title and the line of the note header are on the first page, without the sharing, the title is small on the others, and every page has its number
+- decision by the maintainer: a private note asks each time before it is printed or exported
+- a heading stays with the two lines after it, and no single line of a paragraph is left alone on a page
+- a pdf has real text with its fonts, and no hidden markup, link targets, ids, or comments that could be copied out of it by accident; web links can be clicked
+- the app makes the pages itself, since the text system in use has none and the older one is ruled out. a trial showed first that it works; only checkboxes needed another way of drawing
+- thirty-seventh and thirty-eighth step of the features implementation plan, which finishes its part l
+- version bump: 0.40.2 to 0.41.0 (minor - new feature)
+
 ### 2026-12-29 (v0.40.2, eggshell paper 14:08)
 
 - wish of the maintainer: a sixth paper tone, eggshell, with #f8f6f0 for the page, between white and ivory. the title bar, the tabs, and the sidebar have matching steps of it
