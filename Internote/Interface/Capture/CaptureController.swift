@@ -7,8 +7,6 @@ import AppKit
 /// settings. Escape hides the panel and keeps the draft for the next open; a save clears it.
 @MainActor
 internal final class CaptureController: NSObject, NSTextViewDelegate {
-    internal static let checklistPrefix = "- [ ] "
-    private static let checklistPrefixes = ["- [ ] ", "- [X] ", "- [x] "]
     private static let margin: CGFloat = 12
     /// The space above and below a row of text around the draft.
     private static let rowPadding: CGFloat = 10
@@ -32,10 +30,15 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal var mentionBar: MentionBarView {
         return self.header.mentionBar
     }
-    internal private(set) var mentions: [Mention] = []
+    internal private(set) var mentions: [Mention] = [] {
+        didSet {
+            self.onDraftChange()
+        }
+    }
     /// The draft's own sharing; without one the setting counts.
     internal private(set) var sharing: NoteSharing? {
         didSet {
+            self.onDraftChange()
             self.header.sharingBadge.own = self.sharing
             self.panel.sharing = self.sharing
             self.properties.reload()
@@ -43,14 +46,18 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     }
     /// The draft's properties. They hang from a floating panel, so the app the user is in stays active.
     internal let properties = PropertiesController(isFloating: true)
+    /// Links from the draft, whose paths start at the notes folder, where the note will be.
+    internal let link = LinkController(isFloating: true)
     internal let popups: PopupSwitcher
     internal let statusLabel = NSTextField(labelWithString: "")
     /// The keyboard shortcuts, above or below the text, or not shown.
-    internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
+    internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⇧⌘L Checklist   ⌘L Link   ⌘. Source   @ Context   # Tag   Esc Close"))
     /// Writes the draft; returns whether the note is on disk.
     internal var onSave: (CaptureDraft) async -> Bool = { _ in false }
     /// Opens a link's destination.
     internal var onOpenLink: (String) -> Void = { _ in }
+    /// Called with every change of the draft.
+    internal var onDraftChange: () -> Void = {}
     internal private(set) var saveTask: Task<Void, Never>?
 
     private let screens: any ScreenLocating
@@ -77,11 +84,14 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.styler = NoteStyler(settings: settings)
         self.mentionPicker = MentionPicker(textView: self.textView)
         self.header = NoteHeaderView(inset: 0, body: self.textView)
-        self.popups = PopupSwitcher(popups: [self.properties])
+        self.popups = PopupSwitcher(popups: [self.properties, self.link])
         super.init()
         self.configure()
         self.restyle()
         self.titleView.apply(settings)
+        self.titleView.onChange = { [weak self] _ in
+            self?.onDraftChange()
+        }
         self.titleView.onCancel = { [weak self] in
             self?.cancel()
             return true
@@ -107,8 +117,15 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.panel.onCancel = { [weak self] in
             self?.cancel()
         }
-        self.panel.onToggleChecklist = { [weak self] in
-            self?.toggleChecklist()
+        self.panel.onToggleList = { [weak self] kind in
+            self?.toggleList(kind)
+        }
+        self.panel.onInsertLink = { [weak self] in
+            self?.panel.makeFirstResponder(self?.textView)
+            self?.textView.insertLink(nil)
+        }
+        self.textView.onInsertLink = { [weak self] in
+            self?.toggleLink()
         }
         self.panel.onToggleSource = { [weak self] in
             self?.toggleSource()
@@ -135,9 +152,9 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             self?.set(sharing: sharing)
         }
         self.properties.onVisibilityChange = { [weak self] isVisible in
-            self?.panel.propertiesButton.isFilled = isVisible
+            self?.panel.titleBar.propertiesButton.isFilled = isVisible
         }
-        self.panel.propertiesButton.onPress(self, #selector(self.clickedPropertiesButton(_:)))
+        self.panel.titleBar.propertiesButton.onPress(self, #selector(self.clickedPropertiesButton(_:)))
         self.panel.onToggleProperties = { [weak self] in
             self?.toggleProperties()
         }
@@ -148,7 +165,15 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     private func toggleProperties() -> Void {
         self.popups.toggle(self.properties) {
-            self.properties.show(over: self.panel, under: self.panel.propertiesButton)
+            self.properties.show(over: self.panel, under: self.panel.titleBar.propertiesButton)
+        }
+    }
+
+    private func toggleLink() -> Void {
+        self.popups.toggle(self.link) {
+            self.link.show(over: self.panel) { [weak self] in
+                return self?.textView.caretOnScreen
+            }
         }
     }
 
@@ -180,6 +205,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         }
         self.panel.orderFrontRegardless()
         self.panel.makeKey()
+        CaptureTitleBarView.placeButtons(of: self.panel)
         if self.panel.firstResponder !== self.textView {
             self.panel.makeFirstResponder(self.titleView.textView)
         }
@@ -227,18 +253,23 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         return self.hasFailed == false
     }
 
-    /// Starts a new draft, and hides the panel unless it was opened for one meanwhile.
-    private func clear() -> Void {
-        self.titleView.show("")
-        self.textView.string = ""
-        self.mentions = []
-        self.sharing = nil
-        self.header.show([])
+    /// Shows another draft, as one that nothing was changed in yet.
+    internal func show(_ draft: CaptureDraft) -> Void {
+        self.titleView.show(draft.title)
+        self.textView.string = draft.body
+        self.mentions = draft.mentions
+        self.sharing = draft.sharing
+        self.showMentions()
         self.header.propertyLine.noteChanged(nil)
         self.textView.undoManager?.removeAllActions()
-        self.panel.makeFirstResponder(self.titleView.textView)
-        self.panel.isShowingSource = false
         self.restyle()
+    }
+
+    /// Starts a new draft, and hides the panel unless it was opened for one meanwhile.
+    private func clear() -> Void {
+        self.panel.isShowingSource = false
+        self.show(CaptureDraft())
+        self.panel.makeFirstResponder(self.titleView.textView)
         if self.isReopened == false {
             self.hide()
         }
@@ -261,19 +292,10 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.titleView.mentionPicker.finish()
     }
 
-    /// Turns the line with the caret into a checklist item, or a checklist item back into plain text.
-    internal func toggleChecklist() -> Void {
+    /// Turns the selected lines of the text into list items or checkboxes, or back into text, also while the title has the focus.
+    internal func toggleList(_ kind: ListItemEdit.Kind) -> Void {
         self.panel.makeFirstResponder(self.textView)
-        let text = self.textView.string as NSString
-        let selection = self.textView.selectedRange()
-        let line = text.lineRange(for: NSRange(location: selection.location, length: 0))
-        let lineText = text.substring(with: line)
-        let existing = Self.checklistPrefixes.first { lineText.hasPrefix($0) }
-        let range = NSRange(location: line.location, length: existing.map { ($0 as NSString).length } ?? 0)
-        let replacement = existing == nil ? Self.checklistPrefix : ""
-        self.replace(range, with: replacement)
-        let shift = (replacement as NSString).length - range.length
-        self.textView.setSelectedRange(NSRange(location: max(line.location, selection.location + shift), length: selection.length))
+        self.textView.makeLines(kind)
     }
 
     /// Switches between the text as a note and as its source. A draft has no header yet, so only the look changes; the text,
@@ -291,10 +313,14 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             return
         }
         self.mentions = isOn == true ? self.mentions + [mention] : self.mentions.filter { $0.isSame(as: mention) == false }
-        self.header.show(ShownMention.unique(self.mentions.map { ShownMention(mention: $0, isRemovable: true) }))
+        self.showMentions()
         self.textView.undoManager?.registerUndo(withTarget: self) { controller in
             controller.set(mention, isOn: isOn == false)
         }
+    }
+
+    private func showMentions() -> Void {
+        self.header.show(ShownMention.unique(self.mentions.map { ShownMention(mention: $0, isRemovable: true) }))
     }
 
     /// Gives the draft this sharing, or none of its own for nil, as a change to undo.
@@ -331,8 +357,8 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal func apply(_ paper: PaperSettings) -> Void {
         self.header.tone = paper.page
         self.textView.tone = paper.page
-        self.panel.titlebarAppearsTransparent = paper.titleBar != .white
-        self.panel.backgroundColor = paper.titleBar == .white ? .windowBackgroundColor : paper.titleBar.titleBar
+        self.panel.titleBar.tone = paper.titleBar
+        self.panel.backgroundColor = paper.titleBar.titleBar
     }
 
     /// Follows the Source settings.
@@ -368,6 +394,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     internal func textDidChange(_ notification: Notification) {
         self.restyle()
+        self.onDraftChange()
         self.mentionPicker.textDidChange()
         self.header.propertyLine.noteChanged(nil)
     }
@@ -441,9 +468,15 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.stack.spacing = 0
         self.stack.translatesAutoresizingMaskIntoConstraints = false
         let content = NSView()
+        let titleBar = self.panel.titleBar
+        titleBar.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(self.stack)
+        content.addSubview(titleBar)
         NSLayoutConstraint.activate([
-            self.stack.topAnchor.constraint(equalTo: content.topAnchor),
+            titleBar.topAnchor.constraint(equalTo: content.topAnchor),
+            titleBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            titleBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            self.stack.topAnchor.constraint(equalTo: titleBar.bottomAnchor),
             self.stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             self.stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             self.stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),

@@ -53,8 +53,16 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// The folded headings. `show(_:keeping:)` and `foldsFollow(_:changeInLength:)` change them.
     internal private(set) var folds = Folds()
-    /// Folds that changed with the text, which the view still shows as they were.
-    private var staleFolds: [Folds.Fold] = []
+    /// Called for ⌘L, to choose what to link to.
+    internal var onInsertLink: () -> Void = {}
+    /// Whether the drawers below headings are left out of view, as in a note, or show, as in its source. Set it before the text.
+    internal var hidesDrawers = false
+    /// The drawers that are left out of view.
+    internal private(set) var drawers = HeadingDrawers()
+    /// The headings of a pasted text whose ID one in the notes folder has already lose it.
+    internal var isKnownID: (String) -> Bool = { _ in false }
+    /// Lines that were folded, opened, hidden, or shown with a change of the text, which the view still shows as they were.
+    private var staleLines: [NSRange] = []
 
     override internal init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -74,7 +82,7 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         return nil
     }
 
-    private var hiddenText: HiddenText {
+    internal var hiddenText: HiddenText {
         return HiddenText(text: self.textStorage ?? NSTextStorage())
     }
 
@@ -147,7 +155,7 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// The text around the caret may have become markup, or stopped being it.
     override internal func didChangeText() {
-        self.redrawFolds()
+        self.redrawStaleLines()
         super.didChangeText()
         self.isChangingText = false
         self.followTyping()
@@ -239,6 +247,10 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         guard self.selectTable(brokenByDeleting: range) == false else {
             return
         }
+        if range.length > 0, let edit = self.editBesideDrawer(range, with: "") {
+            self.apply(edit)
+            return
+        }
         let edit = text.edit(range, with: "")
         if text.run(at: caret).length == 0, edit.range == range {
             super.doCommand(by: selector)
@@ -275,6 +287,61 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         else {
             NSSound.beep()
         }
+    }
+
+    /// Asks the owner for a link to insert, if one can go here.
+    @objc internal func insertLink(_ sender: Any?) -> Void {
+        guard self.isEditable == true, self.takesFormats == true, self.hasMarkedText() == false else {
+            return
+        }
+        guard self.linkPlace != nil else {
+            NSSound.beep()
+            return
+        }
+        self.scrollRangeToVisible(self.selectedRange())
+        self.onInsertLink()
+    }
+
+    private var linkPlace: LinkEdit.Place? {
+        return LinkEdit(text: self.hiddenText.text.mutableString).place(for: self.selectedRange())
+    }
+
+    /// Writes a link at the caret, around the selection, or in place of the link that is there. Returns whether it could.
+    internal func insert(linkTo target: String, title: String?) -> Bool {
+        guard self.isEditable == true, let place = self.linkPlace, let link = LinkEdit.link(to: target, title: title, at: place) else {
+            return false
+        }
+        self.apply(HiddenText.Edit(range: place.range, replacement: link, caret: place.range.location + (link as NSString).length))
+        return true
+    }
+
+    /// Where the caret is on the screen, or the start of the selection; the top of the text when it doesn't show.
+    internal var caretOnScreen: NSRect? {
+        let caret = self.firstRect(forCharacterRange: NSRange(location: self.selectedRange().location, length: 0), actualRange: nil)
+        guard caret.height == 0, let window = self.window else {
+            return caret
+        }
+        let visible = self.visibleRect
+        return window.convertToScreen(self.convert(NSRect(x: visible.minX + self.textContainerOrigin.x, y: visible.minY, width: 0, height: 20), to: nil))
+    }
+
+    /// Turns the selected lines into list items or checkboxes, or back into text. The menu item says which.
+    @objc internal func toggleList(_ sender: Any?) -> Void {
+        if let kind = (sender as? NSMenuItem)?.representedObject as? ListItemEdit.Kind {
+            self.makeLines(kind)
+        }
+    }
+
+    internal func makeLines(_ kind: ListItemEdit.Kind) -> Void {
+        guard self.isEditable == true, self.takesFormats == true, self.hasMarkedText() == false else {
+            return
+        }
+        guard let change = ListItemEdit(text: self.hiddenText.text.mutableString).toggle(kind, in: self.selectedRange()) else {
+            NSSound.beep()
+            return
+        }
+        self.apply(HiddenText.Edit(range: change.range, replacement: change.replacement, caret: change.selection.location))
+        self.setSelectedRange(change.selection)
     }
 
     /// Between words, and only where org takes a marker.
@@ -324,8 +391,16 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         self.formattedTyping = changed
     }
 
-    /// Checks a format in the menu while the selection, or what is typed next, has it.
+    /// Checks a format in the menu while the selection, or what is typed next, has it, and a kind of list while all selected lines are of it.
     override internal func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(self.insertLink(_:)) {
+            return self.isEditable == true && self.takesFormats == true
+        }
+        if item.action == #selector(self.toggleList(_:)), let menuItem = item as? NSMenuItem, let kind = menuItem.representedObject as? ListItemEdit.Kind {
+            let canChange = self.isEditable == true && self.takesFormats == true
+            menuItem.state = canChange == true && ListItemEdit(text: self.hiddenText.text.mutableString).isOn(kind, in: self.selectedRange()) == true ? .on : .off
+            return canChange
+        }
         guard item.action == #selector(self.toggleFormat(_:)), let menuItem = item as? NSMenuItem, let format = menuItem.representedObject as? TextFormat else {
             return super.validateUserInterfaceItem(item)
         }
@@ -370,10 +445,11 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// Leaves the hidden lines out of the layout; the text storage keeps them.
     internal func textContentManager(_ textContentManager: NSTextContentManager, shouldEnumerate textElement: NSTextElement, options: NSTextContentManager.EnumerationOptions) -> Bool {
-        guard self.folds.isEmpty == false, let location = textElement.elementRange?.location else {
+        guard self.folds.isEmpty == false || self.drawers.isEmpty == false, let place = textElement.elementRange?.location else {
             return true
         }
-        return self.folds.hidesLine(at: textContentManager.offset(from: textContentManager.documentRange.location, to: location)) == false
+        let location = textContentManager.offset(from: textContentManager.documentRange.location, to: place)
+        return self.folds.hidesLine(at: location) == false && self.drawers.hidesLine(at: location) == false
     }
 
     internal func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
@@ -386,9 +462,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// Shows other folds. With the location of a heading, that stays where it is on the screen.
     internal func show(_ folds: Folds, keeping heading: Int? = nil) -> Void {
         let place = heading.map { self.top(ofLineAt: $0) - self.visibleRect.minY }
-        self.staleFolds += Self.difference(self.folds.shown, folds.shown)
+        self.staleLines += Self.difference(self.folds.shown, folds.shown).map(\.whole)
         self.folds = folds
-        self.redrawFolds()
+        self.redrawStaleLines()
         if let heading = heading, let place = place {
             let top = self.top(ofLineAt: heading)
             self.textLayoutManager.map { $0.ensureLayout(for: $0.documentRange) }
@@ -398,22 +474,30 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         self.setSelectedRange(self.selectedRange())
     }
 
-    /// Keeps the folds with their headings while the text storage processes a change.
-    internal func foldsFollow(_ edited: NSRange, changeInLength delta: Int) -> Void {
-        let folds = self.folds.following(edited, changeInLength: delta, in: self.hiddenText.text.mutableString)
-        self.staleFolds += Self.difference(self.folds.shown, folds.shown)
+    /// Keeps the folds and drawers with their headings while the text storage processes a change.
+    internal func hiddenLinesFollow(_ edited: NSRange, changeInLength delta: Int) -> Void {
+        let text = self.hiddenText.text.mutableString
+        let folds = self.folds.following(edited, changeInLength: delta, in: text)
+        self.staleLines += Self.difference(self.folds.shown, folds.shown).map(\.whole)
         self.folds = folds
+        let old = self.drawers
+        self.drawers = self.hidesDrawers == true ? old.following(edited, changeInLength: delta, in: text) : HeadingDrawers()
+        if self.drawers != old {
+            // Those that only moved look the same.
+            let moved = Set(old.drawers.map { $0.hidden.location >= edited.location ? $0.hidden.location + delta : $0.hidden.location })
+            self.staleLines += self.drawers.drawers.map(\.hidden).filter { moved.contains($0.location) == false }
+        }
     }
 
     private static func difference(_ old: [Folds.Fold], _ new: [Folds.Fold]) -> [Folds.Fold] {
         return old.filter { new.contains($0) == false } + new.filter { old.contains($0) == false }
     }
 
-    /// Lays out what changed folds show and hide. Only that: reporting more would lose the place the user reads.
-    private func redrawFolds() -> Void {
-        let stale = self.staleFolds
-        self.staleFolds = []
-        self.redraw(stale.map(\.whole))
+    /// Lays out the lines that show now, or don't anymore. Only those: reporting more would lose the place the user reads.
+    private func redrawStaleLines() -> Void {
+        let stale = self.staleLines
+        self.staleLines = []
+        self.redraw(stale)
     }
 
     /// Changes much of the text, its look, or its width while the first line on the screen stays where it is. `place` says where a location is after the
@@ -422,24 +506,41 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// TextKit 2 only estimates the height of what it hasn't laid out. Styling the whole text or another width throws all of its layout away, and with the
     /// estimate the view gets lower, often by thousands of points, which would scroll it up, in a short note to its top.
     internal func keepingScrollPosition(place: (Int) -> Int = { $0 }, during change: () -> Void) -> Void {
+        let scroll = self.scrollPlace
+        change()
+        if let scroll = scroll {
+            self.scroll(to: ScrollPlace(line: place(scroll.line), part: scroll.part))
+        }
+    }
+
+    /// The first line on the screen; nil at the top.
+    internal var scrollPlace: ScrollPlace? {
         let start = self.visibleRect.minY
         let point = NSPoint(x: 0, y: start - self.textContainerOrigin.y)
         guard start > 0, let manager = self.textLayoutManager, let first = manager.textLayoutFragment(for: point), first.layoutFragmentFrame.height > 0 else {
-            change()
-            return
+            return nil
         }
-        let line = manager.offset(from: manager.documentRange.location, to: first.rangeInElement.location)
         // Another font or width gives the paragraph another height, in which the same part of it is above the edge.
         let part = (point.y - first.layoutFragmentFrame.minY) / first.layoutFragmentFrame.height
-        change()
-        manager.ensureLayout(for: manager.documentRange)
-        // `sizeToFit()` doesn't make the view higher at once, and it can't scroll beyond its end.
-        let height = manager.usageBoundsForTextContainer.maxY + 2 * self.textContainerInset.height
-        self.setFrameSize(NSSize(width: self.frame.width, height: max(height, self.visibleRect.height)))
-        let frame = self.frame(ofLineAt: place(line))
-        self.scroll(NSPoint(x: self.visibleRect.minX, y: frame.minY + part * frame.height + self.textContainerOrigin.y))
-        // Or the view would go back to its height from before, for a moment, when its scroll view changes its size next.
-        manager.textViewportLayoutController.layoutViewport()
+        return ScrollPlace(line: manager.offset(from: manager.documentRange.location, to: first.rangeInElement.location), part: part)
+    }
+
+    /// Scrolls until this line is the first one on the screen, or as far as the text goes.
+    internal func scroll(to place: ScrollPlace) -> Void {
+        if let manager = self.textLayoutManager {
+            manager.ensureLayout(for: manager.documentRange)
+            // `scrollRangeToVisible(_:)` may still wait for a layout, which would leave the place again.
+            manager.textViewportLayoutController.layoutViewport()
+            // `sizeToFit()` doesn't make the view higher at once, and it can't scroll beyond its end.
+            let height = manager.usageBoundsForTextContainer.maxY + 2 * self.textContainerInset.height
+            self.setFrameSize(NSSize(width: self.frame.width, height: max(height, self.visibleRect.height)))
+            let frame = self.frame(ofLineAt: place.line)
+            let top = frame.minY + place.part * frame.height + self.textContainerOrigin.y
+            // The view scrolls by whole pixels, and a line's start must not leave a bit of the one above.
+            self.scroll(NSPoint(x: self.visibleRect.minX, y: place.part == 0 ? top.rounded(.up) : top))
+            // Or the view would go back to its height from before, for a moment, when its scroll view changes its size next.
+            manager.textViewportLayoutController.layoutViewport()
+        }
     }
 
     private func top(ofLineAt location: Int) -> CGFloat {
@@ -532,9 +633,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     }
 
     /// A selection that shows: no end of it is in lines that don't. Each goes on in the direction it came, so a selection takes a folded
-    /// heading's lines along or leaves all of them.
+    /// heading's lines, or a drawer, along or leaves all of them.
     private func outsideFolds(_ ranges: [NSValue]) -> [NSValue] {
-        guard self.folds.isEmpty == false, ranges.count == 1, let range = ranges.first?.rangeValue, self.hasMarkedText() == false else {
+        guard self.folds.isEmpty == false || self.drawers.isEmpty == false, ranges.count == 1, let range = ranges.first?.rangeValue, self.hasMarkedText() == false else {
             return ranges
         }
         let old = self.selectedRange()
@@ -543,14 +644,21 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         return [NSValue(range: NSRange(location: start, length: max(end - start, 0)))]
     }
 
+    /// The lines that hide a location, and the one above them, which shows. A drawer in a fold is hidden with it.
+    private func hiddenLines(at location: Int, in length: Int) -> (line: NSRange, hidden: NSRange)? {
+        if let fold = self.folds.fold(hiding: location, in: length) {
+            return (fold.heading, fold.hidden)
+        }
+        return self.drawers.drawer(hiding: location, in: length).map { ($0.line, $0.hidden) }
+    }
+
     private func outsideFolds(_ location: Int, from old: Int, isCaret: Bool) -> Int {
         let length = self.hiddenText.text.length
-        guard let fold = self.folds.fold(hiding: location, in: length) else {
+        guard let (line, hidden) = self.hiddenLines(at: location, in: length) else {
             return location
         }
-        let isLast = fold.hidden.upperBound == length
         // Everything up to the end of the text can be selected, but no caret shows there.
-        return location < old || isCaret == true && isLast == true ? fold.heading.upperBound : fold.hidden.upperBound
+        return location < old || isCaret == true && hidden.upperBound == length ? line.upperBound : hidden.upperBound
     }
 
     // MARK: - Changes
@@ -574,15 +682,23 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         command()
         self.isMeasuring = false
         // At the end of a folded heading a command would join it with a line that doesn't show, so it opens the heading instead.
-        guard let change = self.measured, change.range.length == 0 || self.openFold(endingAt: change.range.location) == false else {
+        guard var change = self.measured, change.range.length == 0 || self.openFold(endingAt: change.range.location) == false else {
             return
         }
         guard change.replacement.isEmpty == false || self.selectTable(brokenByDeleting: change.range) == false else {
             return
         }
+        let asked = change.replacement
+        if self.isPasting == true, self.hidesDrawers == true {
+            change.replacement = HeadingDrawers.removingIDs(from: asked, where: self.isKnownID)
+        }
+        if let edit = self.editBesideDrawer(change.range, with: change.replacement) {
+            self.apply(edit)
+            return
+        }
         let text = self.hiddenText
         let edit = text.visibleLength(of: change.range) > 0 ? text.edit(change.range, with: change.replacement) : self.editOfMarkup(change, in: text)
-        if edit.changes(change.range, with: change.replacement) == true {
+        if edit.changes(change.range, with: asked) == true {
             self.apply(edit)
         }
         else {
@@ -624,13 +740,19 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         if replacementRange.location == NSNotFound, self.typeFormatted(typed) == true {
             return
         }
-        let isAtCaret = replacementRange.location == NSNotFound
+        // Return names the caret's own place.
+        let isAtCaret = replacementRange.location == NSNotFound || replacementRange == self.selectedRange()
         let range = isAtCaret == true ? self.selectedRange() : replacementRange
         guard self.hasMarkedText() == false else {
             super.insertText(string, replacementRange: replacementRange)
             return
         }
         let text = self.hiddenText
+        let place = range.length > 0 || isAtCaret == false ? range : NSRange(location: text.insertion(of: typed, at: range.location), length: 0)
+        if let edit = self.editBesideDrawer(place, with: typed) {
+            self.apply(edit)
+            return
+        }
         if range.length > 0 {
             let edit = text.edit(range, with: typed)
             if edit.changes(range, with: typed) == true {
@@ -659,7 +781,10 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         let selection = self.selectedRange()
         if self.hasMarkedText() == false, replacementRange.location == NSNotFound {
             let text = self.hiddenText
-            if selection.length > 0, text.edit(selection, with: "x").changes(selection, with: "x") == true {
+            if selection.length > 0, let edit = self.editBesideDrawer(selection, with: "") {
+                self.apply(edit)
+            }
+            else if selection.length > 0, text.edit(selection, with: "x").changes(selection, with: "x") == true {
                 self.apply(text.edit(selection, with: ""))
             }
             else if selection.length == 0, self.typedMarkupEnd != selection.location {

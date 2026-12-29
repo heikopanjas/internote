@@ -62,7 +62,7 @@ struct CaptureControllerTests {
         controller.textView.doCommand(by: #selector(NSResponder.insertBacktab(_:)))
         #expect(controller.panel.firstResponder === title)
         // The checklist is the text's.
-        controller.toggleChecklist()
+        controller.toggleList(.checkbox)
         #expect(controller.panel.firstResponder === controller.textView)
         #expect(controller.textView.string == "- [ ] Milch")
         #expect(controller.titleView.title == "Einkauf")
@@ -136,13 +136,13 @@ struct CaptureControllerTests {
         }
         controller.show()
         controller.textView.string = "- [ ] *Milch*"
-        #expect(controller.panel.propertiesButton.target === controller)
+        #expect(controller.panel.titleBar.propertiesButton.target === controller)
         controller.popups.currentEvent = { click(1) }
         controller.clickedPropertiesButton(nil)
         await popup.loadTask?.value
         #expect(popup.isShown == true)
         #expect(popup.panel.parent === controller.panel)
-        #expect(controller.panel.propertiesButton.isFilled == true)
+        #expect(controller.panel.titleBar.propertiesButton.isFilled == true)
         #expect(popup.sizeLabel.stringValue == "1 word, 5 characters")
         #expect(popup.pathLabel.isHiddenOrHasHiddenAncestor == true)
         popup.sharingButton.onChoose(.private)
@@ -163,7 +163,7 @@ struct CaptureControllerTests {
         controller.panel.becomeKey()
         controller.clickedPropertiesButton(nil)
         #expect(popup.isShown == false)
-        #expect(controller.panel.propertiesButton.isFilled == false)
+        #expect(controller.panel.titleBar.propertiesButton.isFilled == false)
         #expect(controller.panel.isVisible == true)
         // The menu's command opens it, and it goes away with the panel.
         controller.panel.toggleProperties(nil)
@@ -216,16 +216,47 @@ struct CaptureControllerTests {
         controller.cancel()
     }
 
+    @Test func theTitleBarLooksLikeTheMainWindows() throws {
+        let controller = self.make()
+        let main = MainWindowController(reloadDelay: .milliseconds(1))
+        defer {
+            controller.panel.orderOut(nil)
+            main.window.orderOut(nil)
+        }
+        controller.show()
+        main.show()
+        let bar = controller.panel.titleBar
+        /// The places of the bar, its first button, and the window buttons, from the window's top left.
+        func places(_ bar: WindowTitleBarView, _ first: NSView, in window: NSWindow) throws -> [NSRect] {
+            window.contentView?.layoutSubtreeIfNeeded()
+            WindowTitleBarView.placeButtons(of: window)
+            let buttons = try [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].map { try #require(window.standardWindowButton($0)) }
+            let height = window.frame.height
+            return ([first] + buttons).map { $0.convert($0.bounds, to: nil).offsetBy(dx: 0, dy: -height) } + [NSRect(x: 0, y: bar.frame.maxY - height, width: 0, height: bar.frame.height)]
+        }
+        let panelPlaces = try places(bar, bar.propertiesButton, in: controller.panel)
+        let mainPlaces = try places(main.titleBar, main.titleBar.sidebarButton, in: main.window)
+        // A symbol's own margins move its button by a fraction of a point.
+        #expect(abs(panelPlaces[0].midX - mainPlaces[0].midX) <= 0.5)
+        #expect(abs(panelPlaces[0].midY - mainPlaces[0].midY) <= 0.5)
+        #expect(Array(panelPlaces.dropFirst()) == Array(mainPlaces.dropFirst()))
+        #expect(panelPlaces.last?.height == 39)
+        #expect(controller.panel.titleVisibility == .hidden)
+        #expect(bar.titleLabel.stringValue == "New Note")
+        #expect(CaptureTitleBarView(coder: NSCoder()) == nil)
+        #expect(WindowTitleBarView(coder: NSCoder()) == nil)
+    }
+
     @Test func theDraftIsOnThePaperOfNotes() {
         let controller = self.make()
         controller.apply(PaperSettings(isWholeWindow: false, page: .ivory, titleBar: .gray))
         #expect(controller.textView.backgroundColor == PaperTone.ivory.page)
         #expect(controller.header.tone == .ivory)
-        #expect(controller.panel.titlebarAppearsTransparent == true)
+        #expect(controller.panel.titleBar.tone == .gray)
         #expect(controller.panel.backgroundColor == PaperTone.gray.titleBar)
         controller.apply(PaperSettings())
-        #expect(controller.panel.titlebarAppearsTransparent == false)
-        #expect(controller.panel.backgroundColor == .windowBackgroundColor)
+        #expect(controller.panel.titleBar.tone == .white)
+        #expect(controller.panel.backgroundColor == PaperTone.white.titleBar)
     }
 
     @Test func savingWritesClearsAndHides() async {
@@ -258,12 +289,13 @@ struct CaptureControllerTests {
         }
         let bottom = frames()
         #expect(bottom.hint.maxY <= bottom.text.minY)
-        let header = controller.header.frame.height
-        #expect(header > 40)
+        // The title bar and the draft's title and properties are above the text.
+        let header = controller.header.frame.height + controller.panel.titleBar.frame.height
+        #expect(controller.header.frame.height > 40)
         #expect(bottom.text.maxY == content.bounds.maxY - header)
         controller.show(hints: .top)
         let top = frames()
-        #expect(top.hint.minY >= top.text.maxY + header)
+        #expect(top.hint.minY >= top.text.maxY + controller.header.frame.height)
         #expect(top.text.minY == 0)
         #expect(top.text.height == bottom.text.height)
         controller.show(hints: .hide)
@@ -360,7 +392,7 @@ struct CaptureControllerTests {
         let atCaret = NSRange(location: NSNotFound, length: 0)
         controller.textView.insertText("!", replacementRange: atCaret)
         controller.titleView.textView.insertText("!", replacementRange: atCaret)
-        controller.toggleChecklist()
+        controller.toggleList(.checkbox)
         controller.mentionBar.onRemove(Mention(kind: .tag, name: "kauf"))
         controller.cancel()
         #expect(controller.panel.isVisible == false)
@@ -573,10 +605,10 @@ struct CaptureControllerTests {
         let controller = self.make()
         controller.textView.string = "Milch\nBrot"
         controller.textView.setSelectedRange(NSRange(location: 8, length: 0))
-        controller.panel.onToggleChecklist()
+        controller.panel.onToggleList(.checkbox)
         #expect(controller.textView.string == "Milch\n- [ ] Brot")
         #expect(controller.textView.selectedRange() == NSRange(location: 14, length: 0))
-        controller.toggleChecklist()
+        controller.toggleList(.checkbox)
         #expect(controller.textView.string == "Milch\nBrot")
         #expect(controller.textView.selectedRange() == NSRange(location: 8, length: 0))
     }
@@ -585,8 +617,10 @@ struct CaptureControllerTests {
         let controller = self.make()
         controller.textView.string = "- [X] done"
         controller.textView.setSelectedRange(NSRange(location: 2, length: 0))
-        controller.toggleChecklist()
+        controller.toggleList(.checkbox)
         #expect(controller.textView.string == "done")
         #expect(controller.textView.selectedRange() == NSRange(location: 0, length: 0))
+        controller.toggleList(.item)
+        #expect(controller.textView.string == "- done")
     }
 }

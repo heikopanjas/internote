@@ -27,16 +27,23 @@ struct CapturePanelTests {
 
     @Test func commandKeysSaveAndToggle() throws {
         var saves = 0
-        var toggles = 0
+        var toggles: [ListItemEdit.Kind] = []
         var sources = 0
         self.panel.onSave = { saves += 1 }
-        self.panel.onToggleChecklist = { toggles += 1 }
+        self.panel.onToggleList = { toggles.append($0) }
         self.panel.onToggleSource = { sources += 1 }
         #expect(self.panel.performKeyEquivalent(with: try self.key("\r")) == true)
         #expect(self.panel.performKeyEquivalent(with: try self.key("\u{3}")) == true)
+        var links = 0
+        self.panel.onInsertLink()
+        self.panel.onInsertLink = { links += 1 }
         #expect(self.panel.performKeyEquivalent(with: try self.key("l")) == true)
+        #expect(links == 1)
+        // With Shift the character is a capital letter.
+        #expect(self.panel.performKeyEquivalent(with: try self.key("L", modifiers: [.command, .shift])) == true)
+        #expect(self.panel.performKeyEquivalent(with: try self.key("l", modifiers: [.command, .option])) == true)
         #expect(saves == 2)
-        #expect(toggles == 1)
+        #expect(toggles == [.checkbox, .item])
         #expect(self.panel.performKeyEquivalent(with: try self.key(".")) == true)
         #expect(sources == 1)
     }
@@ -88,7 +95,7 @@ struct CapturePanelTests {
     @Test func otherKeysPassThrough() throws {
         var calls = 0
         self.panel.onSave = { calls += 1 }
-        self.panel.onToggleChecklist = { calls += 1 }
+        self.panel.onToggleList = { _ in calls += 1 }
         #expect(self.panel.performKeyEquivalent(with: try self.key("q")) == false)
         #expect(self.panel.performKeyEquivalent(with: try self.key("\r", modifiers: [.command, .shift])) == false)
         #expect(self.panel.performKeyEquivalent(with: try self.key("\r", type: .keyUp)) == false)
@@ -103,9 +110,19 @@ struct CapturePanelTests {
         #expect(cancels == 2)
     }
 
+    /// AppKit puts the window buttons back whenever the panel gets or loses the keyboard. Called here, since tests may never get it.
+    @Test func theWindowButtonsStayInPlace() throws {
+        let button = try #require(self.panel.standardWindowButton(.closeButton))
+        for change in [self.panel.becomeKey, self.panel.resignKey] {
+            button.setFrameOrigin(.zero)
+            change()
+            #expect(button.frame.midX == WindowTitleBarView.windowButtonCenter)
+        }
+    }
+
     @Test func defaultCallbacksDoNothing() throws {
         _ = self.panel.performKeyEquivalent(with: try self.key("\r"))
-        _ = self.panel.performKeyEquivalent(with: try self.key("l"))
+        _ = self.panel.performKeyEquivalent(with: try self.key("l", modifiers: [.command, .option]))
         _ = self.panel.performKeyEquivalent(with: try self.key("."))
         self.panel.cancelOperation(nil)
         self.panel.toggleProperties(nil)

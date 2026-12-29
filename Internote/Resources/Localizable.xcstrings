@@ -75,6 +75,9 @@
     "%lld characters" : {
 
     },
+    "%lld headings" : {
+
+    },
     "%lld notes" : {
 
     },
@@ -82,6 +85,9 @@
 
     },
     "1 character" : {
+
+    },
+    "1 heading" : {
 
     },
     "1 note" : {
@@ -156,6 +162,9 @@
     "Automatically download and install updates" : {
 
     },
+    "Back" : {
+
+    },
     "Baskerville" : {
 
     },
@@ -207,6 +216,9 @@
     "Check for Updates…" : {
 
     },
+    "Checkbox" : {
+
+    },
     "Checkbox Size:" : {
 
     },
@@ -237,6 +249,9 @@
     "Compact" : {
 
     },
+    "Contents" : {
+
+    },
     "Contexts" : {
 
     },
@@ -250,6 +265,9 @@
 
     },
     "Couldn't be read: %@." : {
+
+    },
+    "Create Practice Note" : {
 
     },
     "Create “%@%@”" : {
@@ -334,6 +352,9 @@
     "Format" : {
 
     },
+    "Forward" : {
+
+    },
     "Full Width" : {
 
     },
@@ -347,6 +368,12 @@
 
     },
     "Gray" : {
+
+    },
+    "Headings in “%@”" : {
+
+    },
+    "Help" : {
 
     },
     "Hide" : {
@@ -391,6 +418,9 @@
     "Internote" : {
 
     },
+    "Internote Help" : {
+
+    },
     "Internote asks you before a link is read, except for public notes and the websites you always allow." : {
 
     },
@@ -404,6 +434,15 @@
 
     },
     "Internote couldn't change “%@”." : {
+
+    },
+    "Internote couldn't create the practice note." : {
+
+    },
+    "Internote couldn't keep your unsaved new note." : {
+
+    },
+    "Internote couldn't make this link." : {
 
     },
     "Internote couldn't open “%@”. %@" : {
@@ -517,7 +556,19 @@
     "Lining" : {
 
     },
+    "Link" : {
+
+    },
+    "Link to a note or a web address" : {
+
+    },
+    "Link…" : {
+
+    },
     "List Bullets:" : {
+
+    },
+    "List Item" : {
 
     },
     "Loading the models…" : {
@@ -589,6 +640,9 @@
     "No folder chosen" : {
 
     },
+    "No headings" : {
+
+    },
     "No key stored." : {
 
     },
@@ -610,6 +664,9 @@
     "Notes Folder:" : {
 
     },
+    "Notes and headings" : {
+
+    },
     "Nothing is sent yet." : {
 
     },
@@ -626,6 +683,12 @@
 
     },
     "Open in New Tab" : {
+
+    },
+    "Open the New Note panel and save it, or it will be lost." : {
+
+    },
+    "Page of the manual" : {
 
     },
     "Page:" : {
@@ -933,10 +996,16 @@
     "The lock beside a note’s title says whether the note may be shared: a public one may, a protected one only after you agree, a private one never. This is the choice for notes that don’t say." : {
 
     },
+    "The note has changed. Try again." : {
+
+    },
     "The notes folder can no longer be found." : {
 
     },
     "The properties show in the note header." : {
+
+    },
+    "The target of this link isn't in your notes." : {
 
     },
     "The unsaved text can't be kept elsewhere either and will be lost." : {
@@ -991,6 +1060,9 @@
 
     },
     "Type a name for a new tag" : {
+
+    },
+    "Type to find a note, or enter a web address" : {
 
     },
     "Typography" : {
@@ -1098,6 +1170,9 @@
     "“%@” is private." : {
 
     },
+    "“%@” isn't in this note." : {
+
+    },
     "• Bullet" : {
 
     },
@@ -1107,10 +1182,16 @@
     "‣ Triangle" : {
 
     },
+    "↩ Link   ⇥ Headings" : {
+
+    },
+    "↩ Link   ⇧⇥ Notes" : {
+
+    },
     "↩ Open   ⌘↩ Open in New Tab" : {
 
     },
-    "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close" : {
+    "⌘↩ Save   ⇧⌘L Checklist   ⌘L Link   ⌘. Source   @ Context   # Tag   Esc Close" : {
 
     },
     "▪ Square" : {

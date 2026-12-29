@@ -1,0 +1,26 @@
+#+TITLE: Contexts and tags
+#+LANGUAGE: en
+
+A context says where a note belongs, such as =@Home= or =@Work=. A tag says what it is about, such as =#recipe=. Both work the same way, and you can use as many as you like, or only one of the two.
+
+* Give a note a context or a tag
+
+Type =@= or =#= and a name, in the text or in the title. A list offers the names you already have. Choose one with Return, or finish typing a new one.
+
+The name then leaves the text and shows below the title. Click the × beside it to take it off again.
+
+If you want to keep a word like =#hashtag= or =@home= as ordinary text, press Escape while the list is open.
+
+A name can have letters, digits, and underscores, and Internote shows an underscore as a space. Capital letters make no difference.
+
+* In the sidebar
+
+Each context and each tag has an entry with its notes. A note with two tags is listed under both. Notes without a context are in *Inbox*.
+
+* Delete a note
+
+Select the note in the sidebar and press the Delete key. It moves to *Trash*, the last entry under Contexts.
+
+- The file stays in your folder and gets the tag =@Trash=. Emacs and other apps still see it.
+- Right-click the note in Trash and choose *Put Back* to restore it.
+- Delete it again in Trash, and the file moves to the Trash of your Mac.

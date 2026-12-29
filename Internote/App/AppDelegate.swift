@@ -16,12 +16,16 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     /// The AI models to choose from.
     internal let models: ModelCatalog
     internal let capture: CaptureController
+    internal let help: HelpWindowController
+    internal let draftKeeper: DraftKeeper
     /// True once a notes folder is available and the app is running normally.
     internal private(set) var isStarted = false
     /// What the window shows and every action works on; nil while the notes folder changes.
     internal private(set) var current: OpenLibrary?
     /// The latest library switch: shutting down the old library, then starting the new one.
     internal private(set) var libraryTask: Task<Void, Never>?
+    /// The latest link that was followed.
+    internal private(set) var linkTask: Task<Void, Never>?
     /// How many times a folder was opened, to tell the latest choice.
     private var folderChoices = 0
     /// Set until the first library restored the last session's tabs, and while a folder's tabs close or reopen, so the
@@ -55,7 +59,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let ai = AISettingsViewController(preferences: environment.preferences, catalog: self.models, keychain: environment.keychain)
         self.settingsWindow = SettingsWindowController(panes: [general, typography, paper, source, properties, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
+        self.help = HelpWindowController(manual: environment.manual, application: environment.application, settings: settings)
+        self.draftKeeper = DraftKeeper(file: environment.library.draftFile, interval: environment.library.recordInterval)
         super.init()
+        self.connectHelp()
+        self.connectDraft()
+        self.connectLinks()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
         self.capture.suggestions = { [unowned self] in
             return await self.mentionSuggestions()
@@ -112,8 +121,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.capture.onOpenLink = { [unowned self] destination in
             self.openLink(destination, from: nil)
         }
-        self.mainWindow.tabs.onOpenLink = { [unowned self] destination, note in
-            self.openLink(destination, from: note)
+        self.mainWindow.tabs.onOpenLink = { [unowned self] destination, note, inNewTab in
+            self.openLink(destination, from: note, inNewTab: inNewTab)
         }
         typography.onChange = { [unowned self] in
             self.applyTypography()
@@ -176,7 +185,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     }
 
     /// Quitting waits for a change of the notes folder and for a note that is being captured, then until every note with unsaved edits is
-    /// saved, and asks when one can't be. A failed capture keeps the app running with its draft.
+    /// saved and the draft of a new note is kept, and asks when that fails. A failed capture keeps the app running with its draft.
     internal func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard self.libraryTask != nil else {
             return .terminateNow
@@ -186,6 +195,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             var mayQuit = await self.capture.finishSaving()
             if mayQuit == true, let current = self.current {
                 mayQuit = await self.mayGiveUp(current.library, by: String(localized: "Quit Anyway"))
+                if mayQuit == true {
+                    mayQuit = await self.mayGiveUpDraft()
+                }
                 if mayQuit == true {
                     self.mainWindow.tabs.freeze()
                     await current.shutDown()
@@ -222,7 +234,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         if menuItem.action == #selector(self.checkForUpdates(_:)) {
             return self.environment.updater.canCheckForUpdates
         }
-        return self.isStarted
+        // The manual needs no notes folder.
+        let isForHelp = [#selector(self.find(_:)), #selector(self.closeTab(_:))].contains(menuItem.action) == true && self.help.isInFront() == true
+        return self.isStarted == true || isForHelp == true || menuItem.action == #selector(self.showManual(_:))
     }
 
     /// Checks for an update now. Sparkle shows the result and installs the update; quitting for it saves the notes like any other.
@@ -299,6 +313,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.tabs.library = current?.library
         self.mainWindow.folder = current?.library.folder
         self.mainWindow.store = current?.indexer?.store
+        self.capture.link.store = current?.indexer?.store
     }
 
     /// Waits until no library is being opened, also when another change of the folder starts meanwhile.
@@ -365,7 +380,72 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     /// Opens the main window with the focus in the search field.
     @objc internal func find(_ sender: Any?) -> Void {
-        self.mainWindow.focusSearch()
+        if self.help.isInFront() == true {
+            self.help.find()
+        }
+        else {
+            self.mainWindow.focusSearch()
+        }
+    }
+
+    /// Brings back the draft of the last session, which the panel shows when it opens, and keeps every change from now on.
+    private func connectDraft() -> Void {
+        if let draft = self.draftKeeper.kept() {
+            self.capture.show(draft)
+        }
+        self.draftKeeper.draft = { [unowned self] in
+            return self.capture.draft
+        }
+        self.capture.onDraftChange = { [unowned self] in
+            self.draftKeeper.changed()
+        }
+    }
+
+    /// Keeps the draft before the app quits. When that fails, the user decides whether to quit without it.
+    private func mayGiveUpDraft() async -> Bool {
+        self.capture.cancel()
+        if await self.draftKeeper.keep() == true {
+            return true
+        }
+        self.mainWindow.show()
+        let message = String(localized: "Internote couldn't keep your unsaved new note.")
+        let detail = String(localized: "Open the New Note panel and save it, or it will be lost.")
+        return await self.environment.alerts.show(message, detail: detail, buttons: [String(localized: "Cancel"), String(localized: "Quit Anyway")], in: self.mainWindow.window) == 1
+    }
+
+    private func connectHelp() -> Void {
+        if let frame = self.environment.preferences.helpWindowFrame {
+            self.help.restoreFrame(frame)
+        }
+        self.help.onFrameChange = { [unowned self] frame in
+            self.environment.preferences.helpWindowFrame = frame
+        }
+        self.help.onOpenLink = { [unowned self] url in
+            self.environment.urlOpener.open(url)
+        }
+    }
+
+    /// Opens the manual.
+    @objc internal func showManual(_ sender: Any?) -> Void {
+        self.help.show()
+    }
+
+    @objc internal func createPracticeNote(_ sender: Any?) -> Void {
+        Task {
+            await self.createPracticeNote()
+        }
+    }
+
+    /// Makes a note to try things out in, one more each time, and opens it in a new tab.
+    internal func createPracticeNote() async -> Void {
+        self.mainWindow.show()
+        if let page = self.environment.manual.page(Manual.practice), let url = await self.createNote(from: CaptureDraft(title: page.title, text: page.body)) {
+            await self.mainWindow.tabs.open(url, inNewTab: true).value
+        }
+        else {
+            let message = String(localized: "Internote couldn't create the practice note.")
+            _ = await self.environment.alerts.show(message, detail: "", buttons: [String(localized: "OK")], in: self.mainWindow.window)
+        }
     }
 
     /// Opens or closes the popup for structured queries over the main window.
@@ -492,35 +572,98 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
-    /// Opens a link: `id:` and `file:` links to notes in the editor, anything else in its default app. A path is relative to `note`, the
-    /// one the link is in; without one, as in the capture panel, to the notes folder, where the note will be.
-    internal func openLink(_ destination: String, from note: URL?) -> Void {
+    /// Opens a link: links to notes, headings, and other parts of notes in the editor, anything else in its default app. A path is relative to `note`,
+    /// the one the link is in; without one, as in the capture panel, to the notes folder, where the note will be. What isn't there gets a message.
+    internal func openLink(_ destination: String, from note: URL?, inNewTab: Bool = false) -> Void {
         guard let library = self.library else {
             return
         }
         let links = NoteLinks(library: library, store: self.indexer?.store)
-        if destination.hasPrefix(NoteLinks.idPrefix) == true {
-            Task {
-                if let url = await links.note(withIDIn: destination) {
-                    self.mainWindow.tabs.open(url)
+        self.linkTask = Task {
+            let tabs = self.mainWindow.tabs
+            switch await links.target(of: destination, from: note) {
+                case .note(let url, let place):
+                    await tabs.open(url, inNewTab: inNewTab, isLink: true, target: place).value
+                case .partMissing(let url, let name):
+                    await tabs.open(url, inNewTab: inNewTab, isLink: true).value
+                    self.notice(String(localized: "“\(name)” isn't in this note."))
+                case .missing:
+                    self.notice(String(localized: "The target of this link isn't in your notes."))
+                case .external(let url):
+                    self.environment.urlOpener.open(url)
+            }
+        }
+    }
+
+    /// Lets ⌘L in notes and in the New Note panel find headings, and writes the links that are chosen.
+    private func connectLinks() -> Void {
+        for popup in [self.mainWindow.link, self.capture.link] {
+            popup.headings = { [unowned self] path in
+                return self.library.map { $0.headings(of: $0.folder.appending(path: path)) } ?? []
+            }
+        }
+        self.mainWindow.link.onChoose = { [unowned self] choice in
+            if let editor = self.mainWindow.editor {
+                self.insertLink(to: choice, into: editor.textView, from: editor.url, in: self.mainWindow.window)
+            }
+        }
+        self.capture.link.onChoose = { [unowned self] choice in
+            self.insertLink(to: choice, into: self.capture.textView, from: nil, in: self.capture.panel)
+        }
+    }
+
+    /// Writes a link into a text. A heading gets its ID first, so there is never a link that leads nowhere.
+    private func insertLink(to choice: LinkChoice, into textView: MarkupTextView, from note: URL?, in window: NSWindow) -> Void {
+        guard let library = self.library else {
+            return
+        }
+        self.linkTask = Task {
+            do {
+                let target = try await self.target(of: choice, from: note, in: library)
+                if textView.insert(linkTo: target, title: choice.title) == false {
+                    NSSound.beep()
                 }
             }
-        }
-        else if destination.hasPrefix(NoteLinks.filePrefix) == true {
-            // Another file would only empty the tab.
-            if let url = links.note(atFile: destination, from: note) {
-                self.mainWindow.tabs.open(url)
+            catch {
+                let detail = (error as? LibraryError)?.reason ?? String(localized: "The note has changed. Try again.")
+                _ = await self.environment.alerts.show(String(localized: "Internote couldn't make this link."), detail: detail, buttons: [String(localized: "OK")], in: window)
             }
         }
-        else if let url = URL(string: destination), url.scheme != nil {
-            self.environment.urlOpener.open(url)
+    }
+
+    private func target(of choice: LinkChoice, from note: URL?, in library: NotesLibrary) async throws -> String {
+        switch choice {
+            case .address(let address):
+                return address
+            case .note(let found):
+                let url = library.folder.appending(path: found.path)
+                guard let target = library.linkTarget(to: url, from: note) else {
+                    throw LibraryError.unknownNote(url)
+                }
+                return target
+            case .heading(let heading, let found):
+                let url = library.folder.appending(path: found.path).standardizedFileURL
+                let id = try await library.makeID(for: heading, in: url)
+                // A note that is open shows the source without the ID until now, and a link in the same note is only written into the latest.
+                self.mainWindow.tabs.editor(of: url)?.followSource()
+                return NoteLinks.idPrefix + id
         }
+    }
+
+    /// Shows a message over the active note; without one there is only the sound.
+    private func notice(_ message: String) -> Void {
+        guard let editor = self.mainWindow.editor else {
+            NSSound.beep()
+            return
+        }
+        editor.notice.show(message)
     }
 
     private func applyPaper() -> Void {
         let paper = self.environment.preferences.paperSettings
         self.mainWindow.paper = paper
         self.capture.apply(paper)
+        self.help.apply(paper)
     }
 
     /// Gives the editor and the capture panel the Source settings.
@@ -536,6 +679,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.tabs.apply(settings)
         self.capture.apply(settings)
         self.mainWindow.aiQuery.apply(settings)
+        self.help.apply(settings)
         self.mainWindow.scheduleReload()
     }
 

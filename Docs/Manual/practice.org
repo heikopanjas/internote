@@ -1,0 +1,47 @@
+#+TITLE: Practice note
+#+LANGUAGE: en
+
+This is an ordinary note in your folder. Change anything you like, and delete it when you are done.
+
+* Checklist [0/3]
+
+- [ ] Click this box and watch the number in the heading
+- [ ] Press Return at the end of this line and write an item of your own
+- [ ] Put the caret in this line and press =⌥↑= to move it up
+
+Put the caret in this line and press =⇧⌘L= to add it to the list. Press it again to get the text back.
+
+* Fold this heading
+
+Put the caret in the heading above and press Tab. This text folds away. Press Tab again to get it back.
+
+** A smaller heading
+
+It folds together with the one above it.
+
+* Bold, italic, and code
+
+Put the caret in any word here and press =⌘B=. This sentence already has *bold*, /italic/, and ~code~ words in it. Press =⌘.= to see how the file has them, and again to come back.
+
+* A table
+
+Click the table to select all of it. To change it, press =⌘.= and edit the lines.
+
+| Fruit   | Price |
+|---------+-------|
+| Apples  |  2.50 |
+| Bananas |  1.80 |
+
+* A tag
+
+Type =#practice= and a space at the end of this line. The name moves up below the title. Click the × beside it to take it off again.
+
+* A link and the way back
+
+[[https://orgmode.org][The org website]] opens in your browser. Now open another note from the sidebar and press =⌘[= to come back here. The View menu shows the keys if your keyboard uses others.
+
+Put the caret at the end of this line and press =⌘L=. Press Tab to see the headings of this note, choose one, and press Return. Then click the new link.
+
+* Done
+
+Select this note in the sidebar and press the Delete key. It moves to Trash. Press =⌘?= for the manual, which explains the rest.

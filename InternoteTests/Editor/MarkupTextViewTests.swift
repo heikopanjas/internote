@@ -180,6 +180,56 @@ struct MarkupTextViewTests {
         #expect(insets.last == 29)
     }
 
+    @Test func linesBecomeListsInOneStep() throws {
+        try self.show("Ein Wort|\n")
+        let item = NSMenuItem(title: "", action: #selector(MarkupTextView.toggleList(_:)), keyEquivalent: "l")
+        item.representedObject = ListItemEdit.Kind.checkbox
+        #expect(self.textView.validateUserInterfaceItem(item) == true)
+        #expect(item.state == .off)
+        self.textView.toggleList(item)
+        #expect(self.textView.string == "- [ ] Ein Wort\n")
+        #expect(self.textView.selectedRange() == NSRange(location: 14, length: 0))
+        #expect(self.textView.validateUserInterfaceItem(item) == true)
+        #expect(item.state == .on)
+        self.textView.toggleList(item)
+        #expect(self.textView.string == "Ein Wort\n")
+        // Without a kind nothing happens, and a heading stays one.
+        self.textView.toggleList(nil)
+        try self.show("* Ko|pf\n")
+        self.textView.toggleList(item)
+        #expect(self.textView.string == "* Kopf\n")
+        // A title has no lists.
+        try self.show("Ein Wort|\n")
+        self.textView.takesFormats = false
+        #expect(self.textView.validateUserInterfaceItem(item) == false)
+        #expect(item.state == .off)
+        self.textView.toggleList(item)
+        #expect(self.textView.string == "Ein Wort\n")
+    }
+
+    @Test func aLinkIsAskedForAndWritten() throws {
+        try self.show("Ein |Wort| hier\n")
+        let item = NSMenuItem(title: "", action: #selector(MarkupTextView.insertLink(_:)), keyEquivalent: "l")
+        #expect(self.textView.validateUserInterfaceItem(item) == true)
+        self.textView.insertLink(nil)
+        var asked = 0
+        self.textView.onInsertLink = { asked += 1 }
+        self.textView.insertLink(nil)
+        #expect(asked == 1)
+        #expect(self.textView.insert(linkTo: "id:x", title: "T") == true)
+        #expect(self.textView.string == "Ein [[id:x][Wort]] hier\n")
+        #expect(self.textView.insert(linkTo: "a[1]", title: "T") == false)
+        // Where none can go nothing is asked.
+        try self.show("# Ein| Wort\n")
+        self.textView.insertLink(nil)
+        #expect(asked == 1)
+        try self.show("Ein| Wort\n")
+        self.textView.takesFormats = false
+        self.textView.insertLink(nil)
+        #expect(asked == 1)
+        #expect(self.textView.validateUserInterfaceItem(item) == false)
+    }
+
     /// The menu item of a format.
     func item(_ format: TextFormat) -> NSMenuItem {
         let item = NSMenuItem(title: format.displayName, action: #selector(MarkupTextView.toggleFormat(_:)), keyEquivalent: "")

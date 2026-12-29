@@ -52,6 +52,10 @@ targets:
     platform: macOS
     sources:
       - Internote
+      # The manual, as the folder Manual in the app's resources.
+      - path: Docs/Manual
+        type: folder
+        buildPhase: resources
     dependencies:
       - package: Intertext
         product: Intertext

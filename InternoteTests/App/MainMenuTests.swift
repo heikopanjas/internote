@@ -22,13 +22,14 @@ struct MainMenuTests {
     }
 
     @Test func menusAreInTheStandardOrder() {
-        #expect(self.host.mainMenu?.items.map(\.title) == ["Internote", "File", "Edit", "Format", "View", "Window"])
+        #expect(self.host.mainMenu?.items.map(\.title) == ["Internote", "File", "Edit", "Format", "View", "Window", "Help"])
         #expect(self.host.windowsMenu?.title == "Window")
+        #expect(self.host.helpMenu?.title == "Help")
     }
 
     @Test(arguments: [
         ("Settings…", ","), ("New Note", "n"), ("Save", "s"), ("Find…", "f"), ("Notes", "0"), ("Quit Internote", "q"), ("Close Tab", "w"),
-        ("New Tab", "t"), ("Show Source", "."), ("Copy", "c"), ("Paste", "v"), ("Select All", "a"), ("Undo", "z"), ("Minimize", "m")
+        ("New Tab", "t"), ("Show Source", "."), ("Internote Help", "?"), ("Copy", "c"), ("Paste", "v"), ("Select All", "a"), ("Undo", "z"), ("Minimize", "m")
     ])
     func itemHasItsKeyEquivalent(title: String, key: String) throws {
         let item = try #require(self.item(title))
@@ -63,6 +64,38 @@ struct MainMenuTests {
         #expect(item.action == (title == "Show Sidebar" ? #selector(MainWindowController.showOrHideSidebar(_:)) : #selector(MarkupTextView.toggleFormat(_:))))
     }
 
+    @Test(arguments: [("Back", "[", #selector(MainWindowController.goBack(_:))), ("Forward", "]", #selector(MainWindowController.goForward(_:)))])
+    func theHistoryIsInTheViewMenu(title: String, key: String, action: Selector) throws {
+        let item = try #require(self.item(title))
+        #expect(item.menu?.title == "View")
+        #expect(item.keyEquivalent == key)
+        #expect(item.keyEquivalentModifierMask == [.command])
+        // On keyboards where these keys can't be typed, such as the German one, macOS chooses others.
+        #expect(item.allowsAutomaticKeyEquivalentLocalization == true)
+        #expect(item.target == nil)
+        #expect(item.action == action)
+    }
+
+    @Test(arguments: [("List Item", ListItemEdit.Kind.item, NSEvent.ModifierFlags.option), ("Checkbox", .checkbox, .shift)])
+    func listsAreInTheFormatMenu(title: String, kind: ListItemEdit.Kind, modifier: NSEvent.ModifierFlags) throws {
+        let item = try #require(self.item(title))
+        #expect(item.menu?.title == "Format")
+        #expect(item.keyEquivalent == "l")
+        #expect(item.keyEquivalentModifierMask == [.command, modifier])
+        #expect(item.representedObject as? ListItemEdit.Kind == kind)
+        #expect(item.target == nil)
+        #expect(item.action == #selector(MarkupTextView.toggleList(_:)))
+    }
+
+    @Test func linksAreInTheFormatMenu() throws {
+        let item = try #require(self.item("Link…"))
+        #expect(item.menu?.title == "Format")
+        #expect(item.keyEquivalent == "l")
+        #expect(item.keyEquivalentModifierMask == [.command])
+        #expect(item.target == nil)
+        #expect(item.action == #selector(MarkupTextView.insertLink(_:)))
+    }
+
     @Test func propertiesAreInTheFileMenu() throws {
         let item = try #require(self.item("Properties…"))
         #expect(item.keyEquivalent == "p")
@@ -88,12 +121,16 @@ struct MainMenuTests {
     }
 
     @Test func appActionsTargetTheDelegate() throws {
-        for title in ["About Internote", "Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Structured Query…", "AI Query…", "Notes"] {
+        for title in [
+            "About Internote", "Check for Updates…", "Settings…", "New Note", "Save", "Find…", "Structured Query…", "AI Query…", "Notes", "Internote Help", "Create Practice Note"
+        ] {
             let item = try #require(self.item(title))
             #expect(item.target === self.actions)
             _ = NSApplication.shared.sendAction(try #require(item.action), to: item.target, from: item)
         }
         #expect(self.actions.checkForUpdatesCount == 1)
+        #expect(self.actions.showManualCount == 1)
+        #expect(self.actions.createPracticeNoteCount == 1)
         #expect(self.actions.showSettingsCount == 1)
         #expect(self.actions.showAboutCount == 1)
         #expect(self.actions.newNoteCount == 1)

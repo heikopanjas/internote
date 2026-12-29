@@ -68,6 +68,11 @@ internal struct OutlineLine {
         return space == 0x09 ? (column / 8 + 1) * 8 : column + 1
     }
 
+    /// Whether a line is a keyword, a comment, of a table, of fixed width, or of a drawer, so not text that org formats.
+    internal static func isMarkup(_ line: String) -> Bool {
+        return line.prefixMatch(of: /[ \t]*(?:#\+|#(?:\s|$)|:(?:\s|[\w@-]+:)|\|)/) != nil
+    }
+
     /// How far in the text starts.
     internal var column: Int {
         if case .heading = self.kind {

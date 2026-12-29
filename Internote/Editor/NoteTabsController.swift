@@ -19,14 +19,22 @@ internal final class NoteTabsController: NSViewController {
             }
         }
     }
-    /// Opens a link's destination from any tab, with the note the link is in.
-    internal var onOpenLink: (String, URL?) -> Void = { _, _ in }
+    /// Opens a link's destination from any tab, with the note the link is in, and with `true` in a new tab.
+    internal var onOpenLink: (String, URL?, Bool) -> Void = { _, _, _ in }
+    /// Called for ⌘L in the text of a tab.
+    internal var onInsertLink: (NoteEditorController) -> Void = { _ in }
+    /// Whether the current event is a click with ⌘ held, which opens a link in a new tab.
+    internal var isCommandClick: () -> Bool = {
+        return SidebarViewController.isCommandClick(NSApp.currentEvent)
+    }
     /// The contexts and tags to offer while typing in any tab.
     internal var mentionSuggestions: () async -> MentionSuggestions = { MentionSuggestions() }
     /// Called with the note of the tab that became active, or nil.
     internal var onActivate: (URL?) -> Void = { _ in }
     /// Called when the open notes or the active tab changed, so they can be restored at the next launch.
     internal var onChange: () -> Void = {}
+    /// Called with whether the active tab can go back, and forward.
+    internal var onHistoryChange: (Bool, Bool) -> Void = { _, _ in }
     private var settings: TypographySettings
     /// The look of the source, for every tab.
     internal var sourceSettings = SourceSettings(fontFamily: SourceSettings.systemMono) {
@@ -53,9 +61,9 @@ internal final class NoteTabsController: NSViewController {
             }
         }
     }
-    /// The tab the last open replaced the note of, the note it showed before, and when: the first click of a double-click
+    /// The tab the last open replaced the note of, the note it showed before with its history, and when: the first click of a double-click
     /// opens the note in the active tab, so the second gives that tab its note back and opens a new one.
-    private var lastReplacement: (editor: NoteEditorController, previous: URL?, time: ContinuousClock.Instant)?
+    private var lastReplacement: (editor: NoteEditorController, previous: NotePlace?, history: BrowsingHistory<NotePlace>, time: ContinuousClock.Instant)?
     /// How long after a replacement a request for a new tab takes it back; the clock is a seam for tests.
     internal var replacementWindow: Duration = .seconds(1)
     internal var now: () -> ContinuousClock.Instant = { ContinuousClock.now }
@@ -104,7 +112,12 @@ internal final class NoteTabsController: NSViewController {
         editor.header.propertiesDisplay = self.propertiesDisplay
         editor.apply(self.tone)
         editor.onOpenLink = { [weak self, weak editor] destination in
-            self?.onOpenLink(destination, editor?.url)
+            self?.onOpenLink(destination, editor?.url, self?.isCommandClick() == true)
+        }
+        editor.textView.onInsertLink = { [weak self, weak editor] in
+            if let editor = editor {
+                self?.onInsertLink(editor)
+            }
         }
         editor.suggestions = self.mentionSuggestions
         editor.onTitleChange = { [weak self] in
@@ -118,38 +131,89 @@ internal final class NoteTabsController: NSViewController {
     /// Shows the note in the active tab, or in a new one; a note open in another tab activates that tab instead. Without
     /// tabs, the note gets the first one. A new tab for the note the active tab got a moment ago, as from a double-click,
     /// gives the active tab its previous note back.
+    ///
+    /// The note it replaces becomes a step in the tab's history. A link can also lead to another tab, where that note then is the last step, or to
+    /// another part of the same note, `target`, a UTF-8 offset in its source.
     @discardableResult
-    internal func open(_ url: URL, inNewTab: Bool = false) -> Task<Void, Never> {
+    internal func open(_ url: URL, inNewTab: Bool = false, isLink: Bool = false, target: Int? = nil) -> Task<Void, Never> {
         _ = self.view
         let url = url.standardizedFileURL
+        let place = target.map { NotePlace(id: url, target: $0) }
         let replacement = self.lastReplacement
         self.lastReplacement = nil
         if inNewTab == true, let replacement = replacement, replacement.editor === self.activeEditor, replacement.editor.requestedURL == url,
             self.now() - replacement.time < self.replacementWindow
         {
             if let previous = replacement.previous {
-                replacement.editor.show(previous)
+                replacement.editor.history = replacement.history
+                replacement.editor.show(previous.id, at: previous)
             }
             else {
                 // The tab was empty: the note stays in it, which is a new tab already.
-                return self.refreshing(after: replacement.editor.show(url))
+                return self.refreshing(after: replacement.editor.show(url, at: place))
             }
         }
         if let index = self.editors.firstIndex(where: { $0.requestedURL == url }) {
+            if isLink == true, index != self.activeIndex || target != nil, let origin = self.activeEditor?.place {
+                self.editors[index].history.leave(origin, isOnlyStep: index != self.activeIndex)
+            }
             self.activate(index)
-            return self.refreshing(after: self.editors[index].show(url))
+            return self.refreshing(after: self.editors[index].show(url, at: place))
         }
-        let target: Int
-        if let active = self.activeIndex, inNewTab == false {
-            target = active
-            self.lastReplacement = (self.editors[active], self.editors[active].requestedURL, self.now())
+        if let editor = self.activeEditor, inNewTab == false {
+            let previous = editor.place
+            self.lastReplacement = (editor, previous, editor.history, self.now())
+            if let previous = previous {
+                editor.history.leave(previous)
+            }
+            return self.replacingNote(of: editor, with: url, at: place)
         }
-        else {
-            self.editors.append(self.makeEditor())
-            target = self.editors.count - 1
-            self.activate(target)
+        self.editors.append(self.makeEditor())
+        self.activate(self.editors.count - 1)
+        return self.refreshing(after: self.editors[self.editors.count - 1].show(url, at: place))
+    }
+
+    /// Shows another note in the active tab, and tells the owner, whose sidebar follows.
+    private func replacingNote(of editor: NoteEditorController, with url: URL, at place: NotePlace? = nil) -> Task<Void, Never> {
+        let task = editor.show(url, at: place)
+        self.onActivate(url)
+        return self.refreshing(after: task)
+    }
+
+    // MARK: - History
+
+    /// Goes one step back or forward from the active tab's note, to the place where the user left the other one; nothing without a step.
+    ///
+    /// A note is open in one tab only. If the other one is in a tab of its own, that becomes active, and the way back to this one starts there.
+    @discardableResult
+    internal func go(_ direction: BrowsingHistory<NotePlace>.Direction) -> Task<Void, Never>? {
+        guard let editor = self.activeEditor, let place = editor.history.take(direction) else {
+            return nil
         }
-        return self.refreshing(after: self.editors[target].show(url))
+        self.lastReplacement = nil
+        let index = self.editors.firstIndex { $0.requestedURL == place.id }
+        if let left = editor.place {
+            (index.map { self.editors[$0] } ?? editor).history.add(left, direction.opposite)
+        }
+        if let index = index {
+            self.activate(index)
+            // In another tab the user finds the note as it is there.
+            return self.refreshing(after: self.editors[index].show(place.id, at: self.editors[index] === editor ? place : nil))
+        }
+        return self.replacingNote(of: editor, with: place.id, at: place)
+    }
+
+    /// Takes a note that is gone out of every tab's history.
+    private func forget(_ url: URL) -> Void {
+        for editor in self.editors {
+            editor.history.forget(url, current: editor.requestedURL)
+        }
+        self.showHistory()
+    }
+
+    private func showHistory() -> Void {
+        let history = self.activeEditor?.history
+        self.onHistoryChange(history?.canGo(.back) == true, history?.canGo(.forward) == true)
     }
 
     /// Opens notes in tabs of their own, in order, and activates the one of `active`, else the last one, as at launch.
@@ -187,9 +251,10 @@ internal final class NoteTabsController: NSViewController {
         return closing
     }
 
-    /// Closes the note's tab, if it has one.
+    /// Closes the tab of a note that is being deleted, if it has one, and takes the note out of every history.
     @discardableResult
-    internal func close(_ url: URL) -> Task<Void, Never>? {
+    internal func closeDeleted(_ url: URL) -> Task<Void, Never>? {
+        self.forget(url.standardizedFileURL)
         return self.editors.firstIndex { $0.requestedURL == url.standardizedFileURL }.map { self.closeTab(at: $0) }
     }
 
@@ -242,7 +307,13 @@ internal final class NoteTabsController: NSViewController {
     /// Shows every tab's title and which one is active, and reports the change.
     internal func refresh() -> Void {
         self.tabBar.show(self.editors.map { $0.noteTitle ?? String(localized: "New Tab") }, active: self.activeIndex)
+        self.showHistory()
         self.onChange()
+    }
+
+    /// The editor of the tab with this note.
+    internal func editor(of url: URL) -> NoteEditorController? {
+        return self.editors.first { $0.url == url }
     }
 
     /// Finishes the names that are being typed, as before the user saves.
@@ -264,6 +335,9 @@ internal final class NoteTabsController: NSViewController {
     /// The tab of the note the event is about follows the library; a note removed from disk closes its tab. Other notes, such as every
     /// note of the folder during a scan, change nothing here.
     internal func handle(_ event: LibraryEvent) -> Void {
+        if case .removed(let url) = event {
+            self.forget(url)
+        }
         guard let index = self.editors.firstIndex(where: { $0.requestedURL == event.url }) else {
             return
         }

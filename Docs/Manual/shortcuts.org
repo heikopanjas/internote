@@ -1,0 +1,64 @@
+#+TITLE: All shortcuts
+#+LANGUAGE: en
+
+macOS uses other keys for some of these on keyboards where they can't be typed. The menus always show the right ones.
+
+* Notes
+
+| Shortcut | What it does |
+|----------+--------------|
+| =⌃⌥N= | New note, from any app |
+| =⌘N= | New note |
+| =⌘S= | Save now, which Internote also does by itself |
+| =⇧⌘P= | Show the note's properties |
+| =⌘P= | Print |
+| =⌘.= | Switch between the note and its source |
+
+* Find
+
+| Shortcut | What it does |
+|----------+--------------|
+| =⌘F= | Search all notes, or the page of this manual |
+| =⇧⌘F= | Structured query |
+| =⇧⌘I= | AI query |
+
+* Tabs and windows
+
+| Shortcut | What it does |
+|----------+--------------|
+| =⌘[= and =⌘]= | Back and forward |
+| =⌘T= | New tab |
+| =⌘W= | Close the tab |
+| =⇧⌘W= | Close the window |
+| =⌃⇥= and =⌃⇧⇥= | Next and previous tab |
+| =⇧⌘B= | Show or hide the sidebar |
+| =⌘0= | Bring back the main window |
+| =⌘M= | Minimize |
+
+* Write
+
+| Shortcut | What it does |
+|----------+--------------|
+| =⌘B=, =⌘I=, =⌘U= | Bold, italic, underline |
+| =⇧⌘X=, =⇧⌘C= | Strikethrough, code |
+| =⌥⌘L=, =⇧⌘L= | List item, checklist item |
+| =⌘L= | Insert a link |
+| =⌥↑=, =⌥↓= | Move a heading or list item up or down |
+| =⌥←=, =⌥→= | Move it one level out or in |
+| =Tab=, =⇧Tab= | On a heading, fold it or everything below it |
+| =⌘Z=, =⇧⌘Z= | Undo, redo |
+| =⌘X=, =⌘C=, =⌘V= | Cut, copy, paste |
+| =⌥⇧⌘V= | Paste without the look of the copied text |
+| =⌘A= | Select everything |
+
+The New Note panel and the popup for AI queries have a few of their own. You find them on the pages [[file:new-notes.org][New notes]] and [[file:ai-queries.org][AI queries]].
+
+* The app
+
+| Shortcut | What it does |
+|----------+--------------|
+| =⌘?= | Open this manual |
+| =⌘,= | Settings |
+| =⌘H= | Hide Internote |
+| =⌥⌘H= | Hide the other apps |
+| =⌘Q= | Quit |

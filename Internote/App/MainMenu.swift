@@ -1,18 +1,23 @@
 import AppKit
 
-/// Builds the AppKit menus: Internote, File, Edit, Format, View, and Window.
+/// Builds the AppKit menus: Internote, File, Edit, Format, View, Window, and Help.
 @MainActor
 internal enum MainMenu {
     internal static func install(in host: any MainMenuHosting, actions: any AppMenuActions) -> Void {
         let windowMenu = Self.windowMenu(actions: actions)
+        let helpMenu = Self.helpMenu(actions: actions)
         let mainMenu = NSMenu()
-        for menu in [Self.appMenu(actions: actions), Self.fileMenu(actions: actions), Self.editMenu(actions: actions), Self.formatMenu(), Self.viewMenu(), windowMenu] {
+        let menus = [
+            Self.appMenu(actions: actions), Self.fileMenu(actions: actions), Self.editMenu(actions: actions), Self.formatMenu(), Self.viewMenu(), windowMenu, helpMenu
+        ]
+        for menu in menus {
             let item = NSMenuItem(title: menu.title, action: nil, keyEquivalent: "")
             item.submenu = menu
             mainMenu.addItem(item)
         }
         host.mainMenu = mainMenu
         host.windowsMenu = windowMenu
+        host.helpMenu = helpMenu
     }
 
     private static func appMenu(actions: any AppMenuActions) -> NSMenu {
@@ -91,6 +96,14 @@ internal enum MainMenu {
             item.representedObject = format
             menu.addItem(item)
         }
+        menu.addItem(.separator())
+        for kind in ListItemEdit.Kind.allCases {
+            let item = Self.item(kind.displayName, action: #selector(MarkupTextView.toggleList(_:)), key: "l", modifiers: kind == .item ? [.command, .option] : [.command, .shift])
+            item.representedObject = kind
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        menu.addItem(Self.item(String(localized: "Link…"), action: #selector(MarkupTextView.insertLink(_:)), key: "l"))
         return menu
     }
 
@@ -111,6 +124,9 @@ internal enum MainMenu {
 
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu(title: String(localized: "View"))
+        menu.addItem(Self.item(String(localized: "Back"), action: #selector(MainWindowController.goBack(_:)), key: "["))
+        menu.addItem(Self.item(String(localized: "Forward"), action: #selector(MainWindowController.goForward(_:)), key: "]"))
+        menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Show Sidebar"), action: #selector(MainWindowController.showOrHideSidebar(_:)), key: "b", modifiers: [.command, .shift]))
         menu.addItem(Self.item(String(localized: "Show Source"), action: #selector(MainWindowController.toggleSource(_:)), key: "."))
         return menu
@@ -130,6 +146,13 @@ internal enum MainMenu {
         menu.addItem(Self.item(String(localized: "Notes"), action: #selector(AppMenuActions.showMainWindow(_:)), key: "0", target: actions))
         menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Bring All to Front"), action: #selector(NSApplication.arrangeInFront(_:)), key: ""))
+        return menu
+    }
+
+    private static func helpMenu(actions: any AppMenuActions) -> NSMenu {
+        let menu = NSMenu(title: String(localized: "Help"))
+        menu.addItem(Self.item(String(localized: "Internote Help"), action: #selector(AppMenuActions.showManual(_:)), key: "?", target: actions))
+        menu.addItem(Self.item(String(localized: "Create Practice Note"), action: #selector(AppMenuActions.createPracticeNote(_:)), key: "", target: actions))
         return menu
     }
 

@@ -1,0 +1,28 @@
+#+TITLE: New notes
+#+LANGUAGE: en
+
+Press =⌃⌥N= in any app and the New Note panel opens on top of it, full-screen apps included. The app you were in stays active and has the keyboard again when the panel closes. *File › New Note* opens the same panel.
+
+If another app uses =⌃⌥N= already, record a different shortcut in *Settings › General*.
+
+* In the panel
+
+| Shortcut | What it does |
+|----------+--------------|
+| =⌘↩= | Save the note and close the panel |
+| =⇧⌘L= | Turn the line into a checklist item, or back |
+| =⌥⌘L= | Turn the line into a list item, or back |
+| =⌘L= | Insert a link to a note, a heading, or a website |
+| =⌘.= | Show the text as org source, or as a note again |
+| =⇧⌘P= | Open the properties, where you can set the sharing |
+| =Esc= | Close the panel and keep what you typed |
+
+Escape loses nothing. The next time you open the panel, your draft is still there, also after you quit Internote. Only saving empties the panel.
+
+Type =@Home= or =#shopping= to give the note a [[file:contexts-and-tags.org][context or a tag]] right away.
+
+* The title
+
+The title is optional. Without one, Internote uses the first line of the text as the note's name.
+
+The row with the shortcuts can go above or below the text, or away. Choose that in *Settings › General* under Shortcuts in New Note.

@@ -1,0 +1,38 @@
+#+TITLE: Writing
+#+LANGUAGE: en
+
+Org marks headings with stars and bold text with asterisks. Internote hides these signs and shows what they mean. Press =⌘.= to see the real text of the file, and again to go back.
+
+* Headings
+
+Type a star and a space at the start of a line. Two stars make a heading one level lower, and so on.
+
+Backspace at the start of a heading turns it into ordinary text.
+
+* Bold, italic, and more
+
+Select some text and press a shortcut, or press it first and then type. Without a selection, the shortcut changes the word at the caret.
+
+| Format | Shortcut | In the file |
+|--------+----------+-------------|
+| *Bold* | =⌘B= | =*bold*= |
+| /Italic/ | =⌘I= | =/italic/= |
+| _Underline_ | =⌘U= | =_underline_= |
+| +Strikethrough+ | =⇧⌘X= | =+strikethrough+= |
+| ~Code~ | =⇧⌘C= | =~code~= |
+
+You can also type the signs yourself. They disappear as soon as the closing one is there.
+
+* Fold a long note
+
+Put the caret in a heading and press Tab. Its text folds away, and the heading gets a small badge. Press Tab again, or click the badge, to open it.
+
+=⇧Tab= does the same with everything below the heading at once. Folding never changes the file, and the note opens unfolded the next time you start Internote.
+
+* Move things around
+
+With the caret in a heading or a list item, press =⌥↑= or =⌥↓= to move it past its neighbor. Everything below it comes along. =⌥→= moves it one level in, =⌥←= one level out.
+
+* Undo
+
+Each note has its own undo history, which lasts until you leave the note. Its source has another one. A look at the source changes nothing, but once you edit there, the steps from before are gone.

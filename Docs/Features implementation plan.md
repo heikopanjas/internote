@@ -56,6 +56,16 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 36 | Paper tones and contrast | §7.4 | Done, 0.40.0; two more tones since 0.40.2 |
 | 37 | Pages for print | §7.4 | Done, 0.41.0 |
 | 38 | Print and export as PDF | §7.4 | Done, 0.41.0; to be tried by the maintainer |
+| **M** | **Finding the way** | | |
+| 39 | Back and forward | | Done, 0.42.0; to be tried by the maintainer |
+| 40 | Help window | | Done, 0.43.0; to be tried by the maintainer |
+| 41 | The pages of the manual | | Done, 0.43.0; to be read by the maintainer |
+| 42 | Practice note | | Done, 0.44.0; to be tried by the maintainer |
+| **N** | **Lists and links** | | |
+| 43 | List items and checkboxes from the keyboard | | Done, 0.45.0; to be tried by the maintainer |
+| 44 | Following links to headings | | Done, 0.46.0; to be tried by the maintainer |
+| 45 | Drawers below headings | | Done, 0.47.0; to be tried by the maintainer |
+| 46 | Link field, ⌘L | | Done, 0.48.0; to be tried by the maintainer |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -99,6 +109,13 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 21 | 36 | What about dark mode? | Decided: it isn't supported. The app is always light, and the lighter text in dark mode is dropped |
 | 22 | 37 | What is on a printed page besides the text? | Decided: title and header line on the first page, without the sharing, a small title on the others, and the page number |
 | 23 | 38 | May a private note be printed? | Decided: yes, after a question each time |
+| 24 | 39 | Is there a way back from a link? | Decided: yes, before the manual. Each tab has a history of every note it showed, with two arrows before the tabs |
+| 25 | 40 | Where does the manual show? | Decided: in a Help window of its own, only to read. Its org files ship in the app and never get into the notes folder |
+| 26 | 42 | Can people try things out? | Decided: yes, with a practice note that is only made when someone asks for it |
+| 27 | 43 | Which keys make lists? | Decided: ⌥⌘L a list item and ⇧⌘L a checkbox. ⌘I stays italic and ⇧⌘I the AI query |
+| 28 | 46 | How are links written? | Decided: by ID; to a note without one by its file name, so that file isn't changed |
+| 29 | 46 | When does a heading get an ID? | Decided: when something links to it, not when it is created |
+| 30 | 44 | What if a link's target is gone? | Decided: a short message says so, and the note opens at its top as far as the link still names one |
 
 ---
 
@@ -462,13 +479,66 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 **Done when** a note looks as good on paper as in the window.
 
+## M. Finding the way
+
+### Step 39: Back and forward
+
+- [x] `BrowsingHistory`, which notes and the pages of the manual share, and a history for each tab
+- [x] Two arrows before the tabs, and Back and Forward in the View menu
+- [x] A note comes back with its caret, its place on the screen, and its folds, also from another tab
+- [x] ⌘-click opens a link in a new tab
+
+**Done when** no link leads to a place without a way back.
+
+### Step 40: Help window
+
+- [x] `Docs/Manual/` in the app, and a Help menu with Internote Help (⌘?)
+- [x] A window only to read, with back, forward, contents, and a search in the page
+
+### Step 41: The pages of the manual
+
+- [x] A main page with links to a short page for each task
+- [x] Tests that every link leads somewhere, and that every shortcut of the menus is in the manual
+
+**Done when** the manual explains every feature, and works without a notes folder and without a network.
+
+### Step 42: Practice note
+
+- [x] Help › Create Practice Note, an ordinary note made on request
+
+**Done when** everything the note tells people to try works in it.
+
+## N. Lists and links
+
+### Step 43: List items and checkboxes from the keyboard
+
+- [x] `ListItemEdit`, for one line or several, there and back
+- [x] ⌥⌘L and ⇧⌘L in notes, their source, and the New Note panel, and both in the Format menu
+
+### Step 44: Following links to headings
+
+- [x] `::*Heading`, `::#custom-id`, `::name`, a heading's own ID, and links within a note
+- [x] Back and forward within a note, and a message for a target that is gone
+
+### Step 45: Drawers below headings
+
+- [x] Hidden in the note, kept in the file, and moved with their heading
+- [x] No second heading with the same ID after pasting
+
+### Step 46: Link field
+
+- [x] ⌘L opens it at the caret; it finds notes, their headings, and takes web addresses
+- [x] A heading gets an ID with the first link to it
+
+**Done when** nobody has to type a link's brackets, ID, or file name.
+
 ---
 
 ## Later
 
 Not scheduled yet. These are the other parts of §7; the first two would add the most.
 
-- **§7.3** Quieter tags and counters in headings, quotes, code blocks; footnotes, images, and math
+- **§7.3** Quieter tags and counters in headings, quotes, code blocks; footnotes, images, and math. Together with **example blocks** (the maintainer, 2026-12-29), which existing org files have: Intertext doesn't know `#+BEGIN_EXAMPLE` and reads the text in it as org, so tables are drawn and links hidden there. It has to read them like source blocks, and they get the look of code blocks
 - **Tables**: editing in a drawn one (Tab to the next cell, new rows), aligning the source, and formulas, which show as ordinary `#+TBLFM:` lines
 - **§7.2** Quotes and dashes by language, drawn only; the language found per note; line breaks, OpenType features, optical sizes
 
@@ -477,4 +547,5 @@ Not scheduled yet. These are the other parts of §7; the first two would add the
 
 Found on the way:
 
+- **Typing in a heading of a very long note is slow**, 0.13 s for a letter with 100 KiB and 100 headings (debug build, 2026-12-29). Intertext reads much of the note again. In ordinary text it is 4 ms
 - **Typing in one very long list is slow**, 0.12 s for a keystroke in an unbroken list of 100 KiB (debug build, 2026-12-27). Intertext replaces a list as a whole. Lists up to about 10 KiB, and notes with many lists, are fine

@@ -1,0 +1,42 @@
+#+TITLE: Checklists and tables
+#+LANGUAGE: en
+
+* Lists
+
+Press =⌥⌘L= to turn a line into a list item, and again to turn it back into text. With several lines selected, all of them change together.
+
+You can also start a line with a hyphen and a space, or with =1.= and a space. Return adds the next item. Return in an empty item ends the list.
+
+* Checklists
+
+Press =⇧⌘L= to turn a line into a checklist item, or type =- [ ]= and a space. It looks like this, with one item done:
+
+- [X] Bread
+- [ ] Milk
+- [ ] Apples
+
+Click a checkbox in a note to tick it. The checkboxes on this page are only examples, so they don't react.
+
+Put =[/]= or =[%]= in the heading above a checklist, or in an item that has other items below it. Once you tick something, it counts the items that are done, such as =[1/3]=.
+
+* Tables
+
+A table is a few lines with =|= between the cells:
+
+#+BEGIN_SRC org
+| Item   | Price |
+|--------+-------|
+| Bread  |  3.20 |
+| Apples |  2.50 |
+#+END_SRC
+
+Internote draws it like this:
+
+| Item   | Price |
+|--------+-------|
+| Bread  |  3.20 |
+| Apples |  2.50 |
+
+You can type a table in the note. It shows as text until the caret leaves it. To change a finished one, press =⌘.= and edit the source.
+
+A click selects the whole table, so you can copy or delete it. Emacs can work out formulas in a table. Internote can't.

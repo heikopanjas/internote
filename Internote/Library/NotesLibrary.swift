@@ -297,6 +297,17 @@ internal final class NotesLibrary {
         return nil
     }
 
+    /// Indexes the edits that aren't indexed yet, so headings and IDs are found where they are now.
+    internal func indexEdits() -> Void {
+        self.live.updateIndex()
+    }
+
+    /// Whether a note or a heading of the folder has this ID, with the edits that aren't saved yet.
+    internal func isKnownID(_ id: String) -> Bool {
+        self.indexEdits()
+        return self.live.workspace.index.resolve(.id(id), from: FileKey(root: "", path: "")).target != .unresolved(.notFound)
+    }
+
     // MARK: - Ticking
 
     /// Ticks the checkbox at `offset` of an open note, with its parents and counters, as one undoable edit, and saves at once.
@@ -352,27 +363,43 @@ internal final class NotesLibrary {
 
     /// Puts the note into the Trash, a context of its own, or takes it out again, and saves at once.
     internal func setTrashed(_ isTrashed: Bool, in url: URL) async throws -> Void {
-        try await self.changeHeader(of: url) { source in
+        try await self.change(url) { source in
             return isTrashed == true ? NoteFileTags.adding(NoteTrash.mention, to: source) : NoteFileTags.removing(NoteTrash.mention, from: source)
         }
     }
 
     /// Gives a note this sharing, or takes its own away for nil, and saves at once.
     internal func setSharing(_ sharing: NoteSharing?, in url: URL) async throws -> Void {
-        try await self.changeHeader(of: url) { NoteKeywords.setting(NoteSharing.keyword, to: sharing?.rawValue, in: $0) }
+        try await self.change(url) { NoteKeywords.setting(NoteSharing.keyword, to: sharing?.rawValue, in: $0) }
     }
 
-    /// Changes the header of a note that may be closed. As for ticking, an open note gets one undoable edit, and a closed one is written
+    /// Gives a heading of a note an ID, if it has none, saves at once, and returns the ID.
+    /// - Throws: `LibraryError.noteChanged` when the note doesn't have this heading anymore, and what changing a closed note throws.
+    internal func makeID(for heading: NoteHeading, in url: URL) async throws -> String {
+        var id: String?
+        try await self.change(url) { _ in
+            let found = self.headingID(heading, in: url.standardizedFileURL)
+            id = found?.id
+            return found?.edits ?? []
+        }
+        guard let id = id else {
+            throw LibraryError.noteChanged(url)
+        }
+        return id
+    }
+
+    /// Changes a note that may be closed. As for ticking, an open note gets one undoable edit, and a closed one is written
     /// only while it is at the version that was read.
     /// - Throws: `LibraryError.unknownNote` for a note the library doesn't have, `LibraryError.unreadable` for one it can't read,
     ///   and the errors of applying or writing the change.
-    private func changeHeader(of url: URL, _ edits: (String) -> [TextReplacement]) async throws -> Void {
+    private func change(_ url: URL, _ edits: (String) -> [TextReplacement]) async throws -> Void {
         let url = url.standardizedFileURL
         guard let key = self.live.fileKey(for: url) else {
             throw LibraryError.unknownNote(url)
         }
         try await self.inTurn(for: url) {
             if let document = self.live.session.documents[url] {
+                self.indexEdits()
                 let replacements = edits(document.text.string)
                 if replacements.isEmpty == false {
                     _ = try self.live.apply([Transaction(document: url, expectedRevision: document.revision, replacements: replacements)])

@@ -108,6 +108,6 @@ internal struct EmphasisEdit {
     /// Whether a line holds text org formats: no blank line, keyword, comment, table, or fixed-width line, and no drawer.
     private func isText(_ line: NSRange) -> Bool {
         let string = self.text.substring(with: line)
-        return string.allSatisfy(\.isWhitespace) == false && string.prefixMatch(of: /[ \t]*(?:#\+|#(?:\s|$)|:(?:\s|[\w@-]+:)|\|)/) == nil
+        return string.allSatisfy(\.isWhitespace) == false && OutlineLine.isMarkup(string) == false
     }
 }

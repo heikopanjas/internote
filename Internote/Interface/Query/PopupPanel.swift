@@ -1,6 +1,6 @@
 import AppKit
 
-/// A panel that hangs from a button of a window by a triangle, as popovers do.
+/// A panel that hangs from a button of a window by a triangle, as popovers do, or from a place in its text, above which it can stand too.
 ///
 /// It isn't an `NSPopover`, which would center itself under the button and so reach far out of the window.
 ///
@@ -26,8 +26,14 @@ internal class PopupPanel: NSPanel {
     /// ⇧⌘↩
     internal var onShiftCommandReturn: () -> Void = {}
     private let background = NSVisualEffectView()
-    /// What the triangle points at.
-    private weak var anchor: NSView?
+    /// What the triangle points at, on the screen.
+    private var target: () -> NSRect? = { nil }
+    /// Whether the panel stands above its target.
+    internal private(set) var isAbove = false
+    /// The most height the content had since the panel opened above its target. It stays that high, or what is on top would move with every change.
+    private var highest: CGFloat = 0
+    private var headTop = NSLayoutConstraint()
+    private var contentBottom = NSLayoutConstraint()
     private let width: CGFloat
     private let headHeight: CGFloat
     internal var contentHeight: CGFloat {
@@ -67,11 +73,12 @@ internal class PopupPanel: NSPanel {
                 view.trailingAnchor.constraint(equalTo: background.trailingAnchor)
             ])
         }
+        self.headTop = self.head.topAnchor.constraint(equalTo: background.topAnchor, constant: Self.arrowSize.height)
+        self.contentBottom = self.content.bottomAnchor.constraint(equalTo: background.bottomAnchor)
         NSLayoutConstraint.activate([
-            self.head.topAnchor.constraint(equalTo: background.topAnchor, constant: Self.arrowSize.height),
+            self.headTop, self.contentBottom,
             self.head.heightAnchor.constraint(equalToConstant: headHeight),
-            self.content.topAnchor.constraint(equalTo: self.head.bottomAnchor),
-            self.content.bottomAnchor.constraint(equalTo: background.bottomAnchor)
+            self.content.topAnchor.constraint(equalTo: self.head.bottomAnchor)
         ])
         self.contentView = background
     }
@@ -89,40 +96,49 @@ internal class PopupPanel: NSPanel {
     }
 
     /// Where the panel goes: with the tip of its triangle at the bottom of the anchor, along the left side of the window, and inside the
-    /// visible part of the screen, for which its content gets less high. Without a screen, nothing limits it.
+    /// visible part of the screen, for which its content gets less high. Without a screen, nothing limits it. `isAbove` puts it on top of the anchor.
     internal static func frame(
-        width: CGFloat, headHeight: CGFloat, contentHeight: CGFloat, under anchor: NSRect, over window: NSRect, in visibleFrame: NSRect?
+        width: CGFloat, headHeight: CGFloat, contentHeight: CGFloat, under anchor: NSRect, over window: NSRect, in visibleFrame: NSRect?, isAbove: Bool = false
     ) -> NSRect {
         let visibleFrame = visibleFrame ?? .infinite
         let fixedHeight = Self.arrowSize.height + headHeight
-        let room = max(anchor.minY - visibleFrame.minY - fixedHeight, 0)
+        let room = max((isAbove == true ? visibleFrame.maxY - anchor.maxY : anchor.minY - visibleFrame.minY) - fixedHeight, 0)
         let height = fixedHeight + min(contentHeight, room)
         let x = max(min(window.minX + Self.inset, visibleFrame.maxX - width), visibleFrame.minX)
-        return NSRect(x: x, y: anchor.minY - height, width: width, height: height).integral
+        return NSRect(x: x, y: isAbove == true ? anchor.maxY : anchor.minY - height, width: width, height: height).integral
     }
 
     /// Puts the panel under its anchor, also after the window changed its size.
     internal func place() -> Void {
-        guard let parent = self.parent, let anchor = self.anchor else {
+        guard let parent = self.parent, let target = self.target() else {
             return
         }
-        let target = parent.convertToScreen(anchor.convert(anchor.bounds, to: nil))
+        self.highest = max(self.highest, self.contentHeight)
         let frame = Self.frame(
-            width: self.width, headHeight: self.headHeight, contentHeight: self.contentHeight, under: target, over: parent.frame, in: parent.screen?.visibleFrame)
-        self.background.maskImage = Self.mask(size: frame.size, arrowAt: target.midX - frame.minX)
+            width: self.width, headHeight: self.headHeight, contentHeight: self.isAbove == true ? self.highest : self.contentHeight, under: target, over: parent.frame,
+            in: parent.screen?.visibleFrame,
+            isAbove: self.isAbove)
+        self.background.maskImage = Self.mask(size: frame.size, arrowAt: target.midX - frame.minX, isAbove: self.isAbove)
         self.setFrame(frame, display: true)
         self.invalidateShadow()
     }
 
     /// The shape of the panel: a rounded rectangle with a triangle on top, whose tip is this far from the left. It has the panel's size,
     /// since a visual effect view doesn't stretch an image with a triangle correctly.
-    internal static func mask(size: NSSize, arrowAt tip: CGFloat) -> NSImage {
+    internal static func mask(size: NSSize, arrowAt tip: CGFloat, isAbove: Bool = false) -> NSImage {
         let radius = Self.cornerRadius
         let arrow = Self.arrowSize
         let half = arrow.width / 2
         let tip = min(max(tip, radius + half), size.width - radius - half)
         return NSImage(size: size, flipped: false) { rect in
             let top = rect.maxY - arrow.height
+            if isAbove == true {
+                // The same shape upside down.
+                let transform = NSAffineTransform()
+                transform.translateX(by: 0, yBy: rect.height)
+                transform.scaleX(by: 1, yBy: -1)
+                transform.concat()
+            }
             NSColor.black.setFill()
             NSBezierPath(roundedRect: NSRect(x: 0, y: 0, width: rect.width, height: top), xRadius: radius, yRadius: radius).fill()
             // The sides rise from the edge in a curve and meet in a round tip.
@@ -141,7 +157,27 @@ internal class PopupPanel: NSPanel {
 
     /// Opens the panel under a view of the window.
     internal func show(over window: NSWindow, under anchor: NSView) -> Void {
-        self.anchor = anchor
+        self.show(over: window, isAbove: false) { [weak window, weak anchor] in
+            return window.flatMap { window in anchor.map { window.convertToScreen($0.convert($0.bounds, to: nil)) } }
+        }
+    }
+
+    /// Opens the panel at a place on the screen, which can move with the window. It stands above it when there is more room, and not enough below for
+    /// this much content. It stays on that side while it shows.
+    internal func show(over window: NSWindow, at place: @escaping () -> NSRect?, needing height: CGFloat) -> Void {
+        let needed = Self.arrowSize.height + self.headHeight + height
+        let isAbove = place().flatMap { target in
+            return window.screen.map { target.minY - $0.visibleFrame.minY < min(needed, $0.visibleFrame.maxY - target.maxY) }
+        }
+        self.show(over: window, isAbove: isAbove == true, at: place)
+    }
+
+    private func show(over window: NSWindow, isAbove: Bool, at place: @escaping () -> NSRect?) -> Void {
+        self.target = place
+        self.isAbove = isAbove
+        self.highest = 0
+        self.headTop.constant = isAbove == true ? 0 : Self.arrowSize.height
+        self.contentBottom.constant = isAbove == true ? -Self.arrowSize.height : 0
         window.addChildWindow(self, ordered: .above)
         // A window that just opened hasn't placed its views yet.
         window.layoutIfNeeded()
@@ -186,8 +222,11 @@ internal class PopupPanel: NSPanel {
 
     /// The formats of the Format menu would go to the note behind the panel, so they stop here, where they are never enabled.
     @objc internal func toggleFormat(_ sender: Any?) -> Void {}
+    @objc internal func toggleList(_ sender: Any?) -> Void {}
+    @objc internal func insertLink(_ sender: Any?) -> Void {}
 
     override internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        return menuItem.action == #selector(self.toggleFormat(_:)) ? false : super.validateMenuItem(menuItem)
+        return [#selector(self.toggleFormat(_:)), #selector(self.toggleList(_:)), #selector(self.insertLink(_:))].contains(menuItem.action) == true
+            ? false : super.validateMenuItem(menuItem)
     }
 }

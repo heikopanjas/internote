@@ -1,0 +1,66 @@
+#+TITLE: Links and tabs
+#+LANGUAGE: en
+
+* Follow a link
+
+Click a link to follow it. A link to another note opens it in the same tab, a web address opens your browser. Hold =⌘= while you click to open the note in a new tab.
+
+Rest the pointer on a link to see where it leads.
+
+* Go back
+
+Press =⌘[= or click the left arrow at the top. The note comes back where you left it, with the same headings folded. This also works for links within a note. =⌘]= and the right arrow go forward again.
+
+On some keyboards, such as the German one, macOS uses other keys for this. The *View* menu shows which.
+
+Each tab remembers the notes it showed, whether you came to them by a link, from the sidebar, or from a search. It forgets them when you close the tab.
+
+* Make a link
+
+Press =⌘L= in the text. A field opens at the caret:
+
+- Type a few words to find a note, and press Return to link to it. Choose another one with the arrow keys.
+- Press Tab to see the headings of the selected note, and link to one of those instead. =⇧Tab= goes back to the notes.
+- Type or paste a web address, such as =orgmode.org=, and press Return.
+- Escape closes the field and changes nothing.
+
+Before you type, the open note is at the top, so you can link to one of its own headings.
+
+If you select some text first, it becomes the text of the link. Otherwise the link shows the title of the note or heading. With the caret in a link, =⌘L= gives that link another target and keeps its text.
+
+A heading you link to gets an ID in its note, so the link still works after you rename the heading.
+
+* What a link looks like in the file
+
+A link has the address first and then the text to show:
+
+#+BEGIN_SRC org
+[[https://orgmode.org][The org website]]
+[[file:20261220T152700-weekend-shopping.org][Weekend shopping]]
+[[id:3b6f0c2e-9a41-4d7b-8c15-2e7f4a9b6d10][Weekend shopping]]
+#+END_SRC
+
+A link with =file:= needs the name of the other note's file. Open that note's [[file:properties-and-sharing.org][properties]] to see it. Changing a note's title doesn't rename its file, so the link keeps working.
+
+A link with =id:= also works after you rename the file. You find a note's ID at the top of its source, which =⌘.= shows.
+
+* Links to headings from other apps
+
+In files from Emacs a link can also name a heading by its text, with =::*= in front of it. Within the same note, the star and the text are enough:
+
+#+BEGIN_SRC org
+[[file:20261220T152700-weekend-shopping.org::*Bakery][What to get at the bakery]]
+[[*Bakery][Further up]]
+#+END_SRC
+
+Internote opens the note with that heading at the top. Capital letters and counters such as =[1/3]= make no difference. Org's other ways to do this work too: a =CUSTOM_ID= after =::#=, a =#+NAME:=, and a heading's own ID.
+
+If the heading isn't there anymore, the note opens at its start and a short message says so.
+
+* Tabs
+
+A click in the sidebar opens a note in the current tab. =⌘=-click or double-click opens it in a new one.
+
+=⌘T= adds an empty tab and =⌘W= closes the current one. =⌃⇥= and =⌃⇧⇥= go through them. A note is open in one tab at most, so opening it a second time takes you to that tab.
+
+Internote opens the same tabs again the next time you start it.

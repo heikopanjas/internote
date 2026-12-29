@@ -503,14 +503,18 @@ internal struct NoteStyler {
         text.addAttribute(.paragraphStyle, value: style, range: heading)
     }
 
-    /// The blank lines right before a line's start, and the line with text before them.
+    /// The blank lines right before a line's start, and the line with text before them. Drawers below headings don't count, since a note hides them.
     private static func lines(before location: Int, in string: NSString) -> (blank: Int, text: NSRange?) {
         var blank = 0
         var location = location
         while location > 0 {
             let line = string.paragraphRange(for: NSRange(location: location - 1, length: 0))
             guard Self.isBlank(line, in: string) == true else {
-                return (blank, line)
+                guard let drawer = HeadingDrawers.drawer(endingAt: location, in: string) else {
+                    return (blank, line)
+                }
+                location = drawer.hidden.location
+                continue
             }
             blank += 1
             location = line.location
@@ -525,7 +529,11 @@ internal struct NoteStyler {
         while location < string.length {
             let line = string.paragraphRange(for: NSRange(location: location, length: 0))
             guard Self.isBlank(line, in: string) == true else {
-                return (blank, line)
+                guard let drawer = HeadingDrawers.drawer(startingAt: location, in: string) else {
+                    return (blank, line)
+                }
+                location = drawer.hidden.upperBound
+                continue
             }
             blank += 1
             location = line.upperBound

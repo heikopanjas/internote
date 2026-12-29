@@ -1,0 +1,22 @@
+#+TITLE: Printing and PDF
+#+LANGUAGE: en
+
+Press =⌘P= to print the open note. *File › Export as PDF…* saves it as a file.
+
+The first page has the title and the properties you show above the text. The other pages have a small title, and every page has its number. The sharing is never printed.
+
+Pages use the font and spacing from your [[file:look.org][settings]], in a smaller size that suits paper. A heading always stays with the text below it.
+
+* What is left out
+
+Lines that start with =#= and a space are comments in org, and Internote doesn't print them. The same goes for the lines at the top of the file with the title, the tags, and the ID.
+
+Folded headings are printed with all their text.
+
+* Private notes
+
+Internote asks before it prints or exports a note that is [[file:properties-and-sharing.org][private]]. On paper or as a PDF, others can read it.
+
+* Links
+
+Web links in a PDF can be clicked. Links to other notes are plain text there, since the other notes don't come along.

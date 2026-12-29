@@ -22,6 +22,7 @@ internal struct AppEnvironment {
     /// Whether the updater runs. Debug builds never check, so a development build doesn't replace itself with a release.
     internal let updatesEnabled: Bool
     internal let info: AppInfo
+    internal let manual: Manual
     internal let fontChooser: any FontChoosing
     internal let keychain: SecItemAPI
     /// For AI providers.
@@ -49,6 +50,7 @@ internal struct AppEnvironment {
             updater: SPUStandardUpdaterController(startingUpdater: Self.startsUpdater, updaterDelegate: nil, userDriverDelegate: nil).updater,
             updatesEnabled: Self.startsUpdater,
             info: AppInfo(bundle: .main),
+            manual: .live,
             fontChooser: FontPanelChooser(),
             keychain: .live,
             // Nothing that is sent or received is written to disk.

@@ -10,8 +10,8 @@ internal final class FieldPopupPanel: PopupPanel {
     /// The field's own editor, so it can be followed while the user types.
     internal let editor = NSTextView(usingTextLayoutManager: true)
 
-    internal init(title: String, symbol: String, contentHeight: CGFloat) {
-        super.init(title: title, width: Self.width, headHeight: Self.fieldHeight, contentHeight: contentHeight)
+    internal init(title: String, symbol: String, contentHeight: CGFloat, isFloating: Bool = false) {
+        super.init(title: title, width: Self.width, headHeight: Self.fieldHeight, contentHeight: contentHeight, isFloating: isFloating)
         self.editor.isFieldEditor = true
         self.editor.isRichText = false
         // A correction would change names and operators.
@@ -50,6 +50,11 @@ internal final class FieldPopupPanel: PopupPanel {
     /// Selects the whole text of the field, so typing starts over and an arrow key keeps it.
     override internal func show(over window: NSWindow, under anchor: NSView) -> Void {
         super.show(over: window, under: anchor)
+        self.field.selectText(nil)
+    }
+
+    override internal func show(over window: NSWindow, at place: @escaping () -> NSRect?, needing height: CGFloat) -> Void {
+        super.show(over: window, at: place, needing: height)
         self.field.selectText(nil)
     }
 }

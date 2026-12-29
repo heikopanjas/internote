@@ -13,7 +13,7 @@ internal final class TitleBarButton: NSButton {
     }
     private let symbol: String
 
-    /// `symbol` is one of the system's or of the asset catalog, which also has to have it with `.fill`.
+    /// `symbol` is one of the system's or of the asset catalog, which also has to have it with `.fill` if the button is ever filled.
     internal init(symbol: String, label: String) {
         self.symbol = symbol
         super.init(frame: NSRect(origin: .zero, size: Self.size))

@@ -58,11 +58,12 @@ struct MainWindowControllerTests {
         controller.window.contentView?.layoutSubtreeIfNeeded()
         let bar = controller.titleBar
         // A symbol's own margins move its button by a fraction of a point.
-        for (button, center) in zip([bar.sidebarButton, bar.propertiesButton, bar.queryButton, bar.aiQueryButton], [101, 131, 161, 191]) {
+        let buttons = [bar.sidebarButton, bar.propertiesButton, bar.queryButton, bar.aiQueryButton, bar.backButton, bar.forwardButton]
+        for (button, center) in zip(buttons, [101, 131, 161, 191, 221, 251]) {
             #expect(abs(button.frame.midX - CGFloat(center)) <= 0.5)
         }
-        #expect([bar.sidebarButton, bar.propertiesButton, bar.queryButton, bar.aiQueryButton].allSatisfy { $0.image != nil && $0.accessibilityLabel() == $0.toolTip } == true)
-        #expect(bar.tabBar.frame.minX == 216)
+        #expect(buttons.allSatisfy { $0.image != nil && $0.accessibilityLabel() == $0.toolTip } == true)
+        #expect(bar.tabBar.frame.minX == 276)
         #expect(TitleBarView(coder: NSCoder()) == nil)
         #expect(controller.sidebar.searchField.delegate === controller)
         #expect(controller.sidebar.searchField.superview === controller.sidebar.view)
@@ -384,6 +385,34 @@ struct MainWindowControllerTests {
         sidebarItem.isCollapsed = false
         #expect(controller.titleBar.sidebarButton.isFilled == true)
         #expect(button.image?.tiffRepresentation == filled)
+    }
+
+    @Test func theArrowsAndTheirMenuItemsFollowTheHistory() async throws {
+        let notes = try NoteFolder()
+        let recovery = try TemporaryFolder()
+        let first = try notes.write("a.org", "Eins\n")
+        let second = try notes.write("b.org", "Zwei\n")
+        let library = NotesLibrary(folder: notes.url, configuration: .testing(recovery: recovery.url))
+        await library.scan()
+        let controller = self.make()
+        controller.tabs.library = library
+        let items = [#selector(MainWindowController.goBack(_:)), #selector(MainWindowController.goForward(_:))].map { NSMenuItem(title: "", action: $0, keyEquivalent: "") }
+        /// Whether back and forward are possible, in the title bar and in the menu.
+        func possible() -> [[Bool]] {
+            return [[controller.titleBar.backButton, controller.titleBar.forwardButton].map(\.isEnabled), items.map(controller.validateMenuItem)]
+        }
+        #expect(possible() == [[false, false], [false, false]])
+        await controller.tabs.open(first).value
+        await controller.tabs.open(second).value
+        #expect(possible() == [[true, false], [true, false]])
+        controller.titleBar.backButton.performClick(nil)
+        await controller.editor?.switchTask?.value
+        #expect(controller.editor?.url == first)
+        #expect(possible() == [[false, true], [false, true]])
+        controller.titleBar.forwardButton.performClick(nil)
+        await controller.editor?.switchTask?.value
+        #expect(controller.editor?.url == second)
+        await controller.tabs.closeAll()
     }
 
     func click(at time: TimeInterval) -> NSEvent? {

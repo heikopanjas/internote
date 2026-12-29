@@ -3,21 +3,22 @@ import AppKit
 /// The floating capture panel. It never activates the app, so the app the user was in keeps focus and gets it back when the
 /// panel closes; it joins every space, full-screen ones included.
 ///
-/// ⌘↩ saves, ⌘L toggles a checklist line, ⌘. switches between the note and its source, and Escape or the close button cancel.
+/// ⌘↩ saves, ⇧⌘L turns lines into a checklist and ⌥⌘L into a list, and ⌘L opens the link field, all also from the title, ⌘. switches between the note and its source, and Escape or the close button cancel.
 @MainActor
 internal final class CapturePanel: NSPanel {
     internal static let size = NSSize(width: 1120, height: 640)
 
     internal var onSave: () -> Void = {}
     internal var onCancel: () -> Void = {}
-    internal var onToggleChecklist: () -> Void = {}
+    internal var onToggleList: (ListItemEdit.Kind) -> Void = { _ in }
+    internal var onInsertLink: () -> Void = {}
     internal var onToggleSource: () -> Void = {}
     internal var onSetSharing: (NoteSharing?) -> Void = { _ in }
     internal var onToggleProperties: () -> Void = {}
     /// Called when the panel gets the keyboard.
     internal var onBecomeKey: () -> Void = {}
-    /// Opens the draft's properties; beside the window buttons, as in the main window.
-    internal let propertiesButton = TitleBarButton.properties()
+    /// Drawn like the main window's, and part of the panel's content.
+    internal let titleBar = CaptureTitleBarView()
     /// The draft's own sharing, for the check mark in File › Sharing.
     internal var sharing: NoteSharing?
     /// Whether the text shows as source, for the title of View › Show Source.
@@ -33,14 +34,8 @@ internal final class CapturePanel: NSPanel {
         self.becomesKeyOnlyIfNeeded = false
         self.isReleasedWhenClosed = false
         self.title = String(localized: "New Note")
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.layoutAttribute = .leading
-        let view = NSView(frame: NSRect(origin: .zero, size: TitleBarButton.size))
-        self.propertiesButton.frame = view.bounds
-        self.propertiesButton.autoresizingMask = [.height]
-        view.addSubview(self.propertiesButton)
-        accessory.view = view
-        self.addTitlebarAccessoryViewController(accessory)
+        CaptureTitleBarView.prepare(self)
+        self.setContentSize(Self.size)
     }
 
     override internal var canBecomeKey: Bool {
@@ -49,11 +44,22 @@ internal final class CapturePanel: NSPanel {
 
     override internal func becomeKey() {
         super.becomeKey()
+        CaptureTitleBarView.placeButtons(of: self)
         self.onBecomeKey()
     }
 
+    override internal func resignKey() {
+        super.resignKey()
+        CaptureTitleBarView.placeButtons(of: self)
+    }
+
     override internal func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard event.type == .keyDown, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command else {
+        let modifiers = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if event.type == .keyDown, event.charactersIgnoringModifiers?.lowercased() == "l", modifiers == [.command, .option] || modifiers == [.command, .shift] {
+            self.onToggleList(modifiers.contains(.option) == true ? .item : .checkbox)
+            return true
+        }
+        guard event.type == .keyDown, modifiers == .command else {
             return super.performKeyEquivalent(with: event)
         }
         switch event.charactersIgnoringModifiers {
@@ -61,7 +67,7 @@ internal final class CapturePanel: NSPanel {
                 self.onSave()
                 return true
             case "l":
-                self.onToggleChecklist()
+                self.onInsertLink()
                 return true
             case ".":
                 self.onToggleSource()

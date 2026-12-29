@@ -4,6 +4,122 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.48.0, link field 19:13)
+
+- wish of the maintainer: command l opens a field, like the one for structured queries, that finds notes while typing and makes a link at the caret. also from the format menu, and in the new note panel
+- return links to the selected note and tab shows its headings. a web address, also without https, comes first in the list. a selection becomes the text of the link, and a link that is there gets another target
+- decisions by the maintainer: the field opens at the caret, and links name notes by id. a note without one is linked by its file name and stays as it is; a heading gets an id with the first link to it
+- the popup opens above the line when there is no room below it, and keeps its height there, so the field doesn't move while typing
+- links made this way were followed with org 9.8.7 in emacs
+- the list of the structured query is a view of its own now, which both popups share
+- forty-sixth step of the features implementation plan, which finishes its part n
+- version bump: 0.47.1 to 0.48.0 (minor - new feature)
+
+### 2026-12-29 (v0.47.1, undo after a look at the source 18:59)
+
+- fixed: a look at the source emptied the undo history of the note, as the maintainer found while checking a pasted heading there. the note and its source now each keep their own, and it comes back as long as nothing changed in between
+- after an edit in the other view it starts over as before, since the steps wouldn't fit the text
+- version bump: 0.47.0 to 0.47.1 (patch - bug fix)
+
+### 2026-12-29 (v0.47.0, drawers below headings 18:49)
+
+- the property drawer below a heading, or below its planning line, doesn't show in the note anymore, only in the source. links to headings will write ids there, and notes from org-roam are full of them
+- a drawer stays right below its heading, whatever is typed or deleted beside it, and goes only with it. return at the end of a heading goes on below the drawer. one without a heading shows as text, so nothing gets lost out of sight
+- a pasted copy of a heading has no id when the original is still there, since a link couldn't tell the two apart. what was cut and pasted keeps it
+- the space around headings is the same with a drawer and without, and a heading with only a drawer has nothing to fold
+- fixed: return at the start of a heading's text left the star on a line of its own; the new line now goes above the heading, as it was meant to
+- found on the way: letters typed into a heading of a very long note take intertext 0.1 s in a debug build, with or without drawers
+- forty-fifth step of the features implementation plan
+- version bump: 0.46.0 to 0.47.0 (minor - new feature)
+
+### 2026-12-29 (v0.46.0, links to headings 18:30)
+
+- links to a heading open the note there, with the heading at the top and nothing folded over it. until now they opened the note at its start or did nothing, though existing org files have them
+- it finds what org finds: the text of a heading, a custom id, a name, a target in angle brackets, a heading's own id, and all of these after the id of a note, which emacs writes since org 9.7. as in org, capital letters, counters, and priorities make no difference
+- links within a note work too, and back and forward go through the places in it
+- decision by the maintainer: when the target is gone, a short message over the text says so, and the note opens at its start as far as the link names one
+- a file link to a note that doesn't exist now gets the message too, instead of an empty tab
+- for ai models a link to a heading counts as one to its note, so a private note stays closed
+- forty-fourth step of the features implementation plan
+- version bump: 0.45.0 to 0.46.0 (minor - new feature)
+
+### 2026-12-29 (v0.45.0, shortcuts for lists 18:10)
+
+- wish of the maintainer: shortcuts for list items and checkboxes. option command l turns lines into list items and shift command l into checkboxes, also from the format menu, in notes, their source, and the new note panel
+- decision by the maintainer: a line with text turns into an item, and the same key turns it back. several selected lines change together
+- decision by the maintainer: command i stays italic and shift command i the ai query, so the lists got other keys. shift command l is the checklist in apple notes too
+- in the new note panel command l made a checklist item until now; it is free for links, which come next
+- headings, tables, keywords, and the text of blocks stay as they are, and so does an item that org would read as something else without its bullet
+- forty-third step of the features implementation plan, in its new part n
+- version bump: 0.44.1 to 0.45.0 (minor - new feature)
+
+### 2026-12-29 (v0.44.1, drafts survive quitting 17:47)
+
+- the draft in the new note panel was lost when internote quit, without a warning. it is now kept in a file with its title, text, contexts, tags, and sharing, at most a second behind the typing, so it also survives a crash
+- the panel shows it the next time it opens, as after escape; saving the note or emptying the panel removes the file
+- if the draft can't be kept, quitting asks first
+- decision by the maintainer: example blocks have to show as existing org files mean them, and are done together with 7.3, which gives code blocks their look
+- version bump: 0.44.0 to 0.44.1 (patch - bug fix)
+
+### 2026-12-29 (v0.44.0, no lines about stale files 17:29)
+
+- build.sh leaves out what xcode says about stale files: tests and debug builds go to different folders, and each build named every file of the other one, more than a hundred lines that hid real warnings
+- everything else xcode says stays, and a build that fails still fails, which was tried with a stand-in for xcodebuild
+- no version bump: the app is the same
+
+### 2026-12-29 (v0.44.0, practice note 17:22)
+
+- help > create practice note makes a note with a checklist, headings to fold, formats, a table, a tag to type, and a link, and says what to try with each
+- decision by the maintainer: only on request, never at the first start, so nobody finds a note they didn't ask for
+- it is an ordinary note, made like any new one. choosing the item again makes another one and leaves the first alone
+- its text is practice.org beside the pages of the manual, whose first steps mention it
+- forty-second step of the features implementation plan, which finishes its part m
+- version bump: 0.43.1 to 0.44.0 (minor - new feature)
+
+### 2026-12-29 (v0.43.1, margin of the title in the manual 17:18)
+
+- the title of a page had no margin when the lines are longer than the help window is wide, as the maintainer saw. it follows the margin of the text, but was told only about changes, and the first one came too early
+- version bump: 0.43.0 to 0.43.1 (patch - bug fix)
+
+### 2026-12-29 (v0.43.0, manual in the app 17:11)
+
+- help > internote help, command ?, opens a manual of 14 short pages with links between them. the pages are org files in docs/manual, which the app ships, so they work offline, fit the installed version, and can be read on github too
+- decision by the maintainer: a window of its own, only to read. the pages never get into the notes folder, where they would show up in searches, counts, and ai queries and get out of date
+- the window has the title bar of the other windows with contents, back, and forward, follows the settings for typography and paper, and opens before a notes folder is chosen. command f searches the page
+- its text has no hidden markup, like a printed note, so a search doesn't find what doesn't show
+- tests follow every link and compare the page with the shortcuts with the menus, so neither can fall behind
+- found on the way: intertext doesn't know example blocks and reads their text as org, also in notes. the manual uses source blocks for its examples
+- fortieth and forty-first step of the features implementation plan
+- version bump: 0.42.1 to 0.43.0 (minor - new feature)
+
+### 2026-12-29 (v0.42.1, title bar of the new note panel 16:45)
+
+- wish of the maintainer: the new note panel has the same title bar as the main window, in height, color, hairline, and the places of its buttons, instead of the lower one of the system
+- the name new note stays, in the middle and in the font of the tabs
+- on white paper the rows around the draft have the color of the title bar too, instead of the darker gray of system windows; the other papers had that already
+- both title bars share one class now, so they can't drift apart
+- version bump: 0.42.0 to 0.42.1 (patch - another look)
+
+### 2026-12-29 (v0.42.0, back and forward 16:39)
+
+- a link in a note replaced the note in the tab, or brought another tab to the front, and there was no way back; the first note then opened at its top. the maintainer noticed it while planning the manual, which teaches people to follow links
+- each tab now has a history, with two arrows before the tabs and back and forward in the view menu, command [ and command ]. a note comes back with its caret, its place on the screen, and its folds
+- decisions by the maintainer: this comes before the manual, the arrows are always there and dimmed without a step, and every note shown in a tab is a step, not only links
+- after a link to a note in another tab, back returns to the first tab
+- command click opens a link in a new tab, as it does in the sidebar
+- the sidebar now also marks the note a link opened in the same tab
+- undo doesn't come back with a note, since leaving it saves and closes it, and the history ends with the tab
+- the tabs start 60 points further right to make room for the arrows
+- thirty-ninth step of the features implementation plan, the first of its new part m
+- version bump: 0.41.0 to 0.42.0 (minor - new feature)
+
+### 2026-12-29 (v0.41.0, readme after the release 16:21)
+
+- the readme was compared with the app after the release of 0.41.0; nothing in it was wrong, but three things were missing
+- it now says that a deleted note stays in the folder with the tag trash and can be put back, since people expect the file to be gone, and that deleting it again there moves the file to the trash of the mac
+- it names the menu item for the pdf export, which has no shortcut, and says beside the sharing that private notes also ask before they are printed or exported
+- no version bump: only documentation
+
 ### 2026-12-29 (v0.41.0, printing and pdf export 14:19)
 
 - file > print with command p, and file > export as pdf, for the note of the active tab with its latest edits, in the font and the spacings of the typography settings

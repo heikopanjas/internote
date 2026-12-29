@@ -1,0 +1,32 @@
+#+TITLE: Search
+#+LANGUAGE: en
+
+* Quick search
+
+Press =⌘F= and type. The sidebar then shows only the notes that match, in every entry. Internote looks for words that start with what you type, so =shop= also finds shopping.
+
+* Structured queries
+
+Press =⇧⌘F= to combine contexts, tags, and words:
+
+#+BEGIN_SRC org
+@Home and (#shopping or milk) not "oat milk"
+#+END_SRC
+
+This finds notes with the context Home that have the tag shopping or the word milk, but not the words "oat milk".
+
+| Type | To find |
+|------+---------|
+| =milk= | Words that start with milk |
+| ="oat milk"= | Exactly these words |
+| =@Home= | Notes with this context |
+| =#shopping= | Notes with this tag |
+| =a b= or =a and b= | Notes with both |
+| =a or b= | Notes with at least one of them |
+| =not a= | Notes without it |
+
+=and= binds closer than =or=. Use parentheses when you want it the other way round. Put a word in quotes if you want to search for "and", "or", or "not" itself.
+
+Results appear while you type. Choose one with the arrow keys, open it with Return, or open it in a new tab with =⌘↩=.
+
+Structured queries leave out notes in the Trash. The quick search finds them too, but lists them only under *Trash*.
