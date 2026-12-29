@@ -52,8 +52,8 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 33 | Where contexts and tags show | | Done, 0.37.0; part of step 34 since 0.38.0 |
 | 34 | A place for every property | | Done, 0.38.0; the sharing in the line of the others since 0.38.1 |
 | **L** | **Reading as a whole** | | |
-| 35 | Typography presets | §7.4 | Done, 0.39.0; to be tried by the maintainer |
-| 36 | Paper tones and contrast | §7.4 | |
+| 35 | Typography presets | §7.4 | Done, 0.39.0 |
+| 36 | Paper tones and contrast | §7.4 | Done, 0.40.0; to be tried by the maintainer |
 | 37 | Pages for print | §7.4 | |
 | 38 | Print and export as PDF | §7.4 | |
 
@@ -447,9 +447,9 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 ### Step 36: Paper tones and contrast
 
-- [ ] White, Ivory, Sepia, and Gray for the whole window, or for page, title bar, and sidebar on their own, in a tab Paper
-- [ ] Contrast: soft, normal, or strong
-- [ ] The app is always light, also when macOS is dark
+- [x] White, Eggshell, Ivory, Sepia, Blue, and Gray for the whole window, or for page, title bar, and sidebar on their own, in a tab Paper
+- [x] Contrast: soft, normal, or strong
+- [x] The app is always light, also when macOS is dark
 
 ### Step 37: Pages for print
 

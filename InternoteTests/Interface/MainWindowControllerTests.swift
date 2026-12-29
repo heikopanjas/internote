@@ -296,25 +296,32 @@ struct MainWindowControllerTests {
         defaults.onFrameChange("x")
     }
 
-    @Test func theTitleBarIsRexsGrayInLightModeAndDarkInDarkMode() throws {
-        var colors: [String: (CGFloat, CGFloat)] = [:]
-        for name in [NSAppearance.Name.aqua, .darkAqua] {
-            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
-                colors[name.rawValue] = (
-                    (TitleBarView.backgroundColor.usingColorSpace(.sRGB)?.redComponent ?? -1) * 255,
-                    (TitleBarView.separatorColor.usingColorSpace(.sRGB)?.redComponent ?? -1) * 255
-                )
-            }
-        }
-        #expect(colors[NSAppearance.Name.aqua.rawValue]?.0 == 0xF8)
-        #expect(colors[NSAppearance.Name.aqua.rawValue]?.1 == 0xE7)
-        #expect(colors[NSAppearance.Name.darkAqua.rawValue]?.0 == 0x2B)
-        #expect(colors[NSAppearance.Name.darkAqua.rawValue]?.1 == 0x10)
+    @Test func eachAreaHasItsPaper() {
+        let controller = self.make()
+        controller.paper = PaperSettings(isWholeWindow: false, page: .ivory, titleBar: .gray, sidebar: .sepia)
+        #expect(controller.titleBar.paper == controller.paper)
+        #expect(controller.titleBar.tabBar.paper == controller.paper)
+        #expect(controller.sidebar.tone == .sepia)
+        #expect(controller.tabs.tone == .ivory)
+        let box = controller.sidebar.view.subviews(of: NSBox.self).first
+        #expect(box?.isHidden == false)
+        #expect(box?.fillColor == PaperTone.sepia.sidebar)
+        #expect(controller.window.backgroundColor == PaperTone.sepia.sidebar)
+        // White is the system's material.
+        controller.paper = PaperSettings()
+        #expect(box?.isHidden == true)
+        #expect(controller.window.backgroundColor == .windowBackgroundColor)
+    }
+
+    @Test func theTitleBarIsDrawnInItsTone() throws {
         let bar = TitleBarView(tabBar: NoteTabBarView())
         bar.wantsLayer = true
         #expect(bar.wantsUpdateLayer == true)
         bar.updateLayer()
-        #expect(bar.layer?.backgroundColor != nil)
+        #expect(bar.layer?.backgroundColor == PaperTone.white.titleBar.cgColor)
+        bar.paper = PaperSettings(page: .sepia)
+        bar.updateLayer()
+        #expect(bar.layer?.backgroundColor == PaperTone.sepia.titleBar.cgColor)
         #expect(bar.mouseDownCanMoveWindow == false)
         let separator = TitleBarSeparatorView()
         separator.wantsLayer = true

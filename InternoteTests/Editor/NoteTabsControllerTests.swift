@@ -27,6 +27,24 @@ struct NoteTabsControllerTests {
         return self.tabs.tabBar.tabs.map(\.titleLabel.stringValue)
     }
 
+    /// Tabs that open later have it too, and the pane without tabs.
+    @Test func everyTabIsOnThePaper() async throws {
+        self.tabs.tone = .ivory
+        self.tabs.loadViewIfNeeded()
+        #expect(self.tabs.view.layer?.backgroundColor == PaperTone.ivory.page.cgColor)
+        self.tabs.newTab()
+        let editor = try #require(self.tabs.activeEditor)
+        #expect(editor.textView.backgroundColor == PaperTone.ivory.page)
+        #expect(editor.textView.enclosingScrollView?.backgroundColor == PaperTone.ivory.page)
+        #expect(editor.header.tone == .ivory)
+        self.tabs.tone = .gray
+        #expect(editor.textView.enclosingScrollView?.backgroundColor == PaperTone.gray.page)
+        self.tabs.tone = .white
+        #expect(editor.textView.backgroundColor == .textBackgroundColor)
+        #expect(self.tabs.view.layer?.backgroundColor == nil)
+        await self.tabs.closeAll()
+    }
+
     @Test func withoutTabsThePaneIsEmpty() {
         self.tabs.loadViewIfNeeded()
         #expect(self.tabs.view.subviews.isEmpty == true)
@@ -293,20 +311,20 @@ struct NoteTabBarViewTests {
         #expect(closed == [1])
     }
 
-    @Test func colorsAreRexsGraysInSRGB() throws {
-        func components(_ color: NSColor, _ name: NSAppearance.Name) throws -> (CGFloat, CGFloat) {
-            var result: (CGFloat, CGFloat) = (-1, -1)
-            try #require(NSAppearance(named: name)).performAsCurrentDrawingAppearance {
-                let srgb = color.usingColorSpace(.sRGB)
-                result = ((srgb?.redComponent ?? -1) * 255, srgb?.alphaComponent ?? -1)
-            }
-            return result
-        }
-        #expect(try components(NoteTabBarView.trackColor, .aqua).0 == 0xEE)
-        #expect(try components(NoteTabBarView.trackColor, .darkAqua).0 == 0x3A)
-        #expect(try components(NoteTabBarView.tabEdgeColor, .aqua).0 == 0xE2)
-        #expect(try components(NoteTabBarView.dimmedTextColor, .aqua) == (0, 0.635))
-        #expect(try components(NoteTabBarView.dimmedTextColor, .darkAqua) == (255, 0.635))
+    @Test func theActiveTabHasThePagesColor() {
+        let bar = NoteTabBarView()
+        bar.paper = PaperSettings(isWholeWindow: false, page: .ivory, titleBar: .gray)
+        bar.show(["Eins"], active: 0)
+        let tab = bar.tabs[0]
+        #expect(tab.paper == bar.paper)
+        tab.updateLayer()
+        #expect(tab.layer?.backgroundColor == PaperTone.ivory.page.cgColor)
+        #expect(tab.layer?.borderColor == PaperTone.gray.tabEdge.cgColor)
+        bar.updateLayer()
+        #expect(bar.layer?.backgroundColor == PaperTone.gray.tabTrack.cgColor)
+        bar.paper = PaperSettings(page: .sepia)
+        tab.updateLayer()
+        #expect(tab.layer?.backgroundColor == PaperTone.sepia.page.cgColor)
     }
 
     @Test func tabsShowTheirCloseButtonAndAFillUnderThePointer() throws {

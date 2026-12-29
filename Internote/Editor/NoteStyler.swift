@@ -51,7 +51,8 @@ internal struct NoteStyler {
     /// The note's `#+LANGUAGE:`, for hyphenation.
     internal var language: String?
 
-    internal init(settings: TypographySettings, typography: NotesTypography = NotesTypography(), language: String? = nil) {
+    internal init(settings: TypographySettings, language: String? = nil) {
+        let typography = NotesTypography(contrast: settings.contrast)
         self.typography = typography
         self.theme = NotesTheme.make(from: settings)
         self.bullets = settings.bullets

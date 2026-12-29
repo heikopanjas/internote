@@ -182,7 +182,6 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         previewScroll.hasVerticalScroller = true
         previewScroll.borderType = .lineBorder
         previewScroll.drawsBackground = true
-        previewScroll.backgroundColor = .textBackgroundColor
         self.previewView.autoresizingMask = [.width]
         self.previewView.isEditable = false
         self.previewView.margins = SettingsLayout.previewInset
@@ -237,7 +236,8 @@ internal final class TypographySettingsViewController: NSViewController, Setting
         self.checkboxSizePopUp.isEnabled = settings.checkboxes != .asTyped
         self.hyphenationCheckbox.state = (settings.hyphenation == true) ? .on : .off
         self.ligaturesCheckbox.state = (settings.ligatures == true) ? .on : .off
-        self.restoreDefaultsButton.isEnabled = settings != .standard
+        self.restoreDefaultsButton.isEnabled = settings != TypographySettings(contrast: settings.contrast)
+        SettingsLayout.show(self.preferences.paperSettings.page, behind: self.previewView)
         self.previewView.textStorage?.setAttributedString(Self.preview(settings))
     }
 
@@ -259,7 +259,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
             }
         }
         let saved = self.preferences.typographySettings
-        var settings = TypographySettings()
+        var settings = TypographySettings(contrast: saved.contrast)
         settings.readingFont = Self.choice(in: self.readingFontPopUp, saved: saved.readingFont)
         settings.textSize = Self.choice(in: self.textSizePopUp, saved: saved.textSize)
         settings.figures = Self.choice(in: self.figuresPopUp, saved: saved.figures)
@@ -391,7 +391,7 @@ internal final class TypographySettingsViewController: NSViewController, Setting
     }
 
     @objc internal func restoreDefaults(_ sender: Any?) -> Void {
-        self.save(.standard)
+        self.save(TypographySettings(contrast: self.preferences.typographySettings.contrast))
     }
 
     /// The sample note as the editor shows it with these settings.

@@ -15,6 +15,8 @@ internal struct SourceSettings: Equatable, Sendable {
     internal var lineSpacing: LineSpacing = .normal
     internal var paragraphSpacing: ParagraphSpacingLevel = .normal
     internal var characterSpacing: CharacterSpacing = .normal
+    /// The notes' one, chosen with the paper.
+    internal var contrast: TextContrast = .normal
 
     /// Triplicate A Code where it is installed, else SF Mono, at the medium size and normal spacings.
     internal static func standard(families: [String] = SourceSettings.monospacedFamilies()) -> SourceSettings {
@@ -35,7 +37,7 @@ internal struct SourceSettings: Equatable, Sendable {
         return NotesFontProvider.shared.font(family: self.fontFamily, size: Double(Self.baseSize * self.textSize.scale))
     }
 
-    /// The attributes of a line of source: the font, the label color, the character spacing, and the line spacing.
+    /// The attributes of a line of source: the font, the text color, the character spacing, and the line spacing.
     @MainActor
     internal var attributes: [NSAttributedString.Key: Any] {
         return self.attributes(isBlank: false)
@@ -71,7 +73,7 @@ internal struct SourceSettings: Equatable, Sendable {
         paragraph.lineHeightMultiple = self.lineSpacing.lineHeightMultiple
         paragraph.paragraphSpacing = isBlank == true ? self.blankLineSpacing : 0
         return [
-            .font: font, .foregroundColor: NSColor.labelColor, .paragraphStyle: paragraph, .kern: self.characterSpacing.em * font.pointSize
+            .font: font, .foregroundColor: self.contrast.textColor, .paragraphStyle: paragraph, .kern: self.characterSpacing.em * font.pointSize
         ]
     }
 }

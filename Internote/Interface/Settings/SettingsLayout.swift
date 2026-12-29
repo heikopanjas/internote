@@ -48,6 +48,12 @@ internal enum SettingsLayout {
         grid.row(at: index).topPadding = Self.groupSpacing
     }
 
+    /// Puts a preview's text on the paper of notes.
+    internal static func show(_ tone: PaperTone, behind preview: NSTextView) -> Void {
+        preview.backgroundColor = tone.page
+        preview.enclosingScrollView?.backgroundColor = tone.page
+    }
+
     internal static func label(_ text: String) -> NSTextField {
         return NSTextField(labelWithString: text)
     }

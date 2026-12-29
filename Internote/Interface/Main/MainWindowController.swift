@@ -42,6 +42,16 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     }
     internal private(set) var reloadTask: Task<Void, Never>?
     private var reloadCount = 0
+    /// The paper tones of the title bar, the sidebar, and the notes.
+    internal var paper = PaperSettings() {
+        didSet {
+            self.titleBar.paper = self.paper
+            self.sidebar.tone = self.paper.sidebar
+            self.tabs.tone = self.paper.page
+            // It shows in the gap between the sidebar and the page.
+            self.window.backgroundColor = self.paper.sidebar.sidebar ?? .windowBackgroundColor
+        }
+    }
     /// The notes folder, to find a tab's note in the sidebar.
     internal var folder: URL?
     /// Called with the window's frame, as `frameDescriptor` writes it, whenever it moved or resized.

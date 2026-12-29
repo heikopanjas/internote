@@ -3,7 +3,7 @@ import AppKit
 /// The window's title bar, drawn by the app to Rex's measurements, since a toolbar can't match them: a standard toolbar is
 /// 38 points high and dims its content in inactive windows.
 ///
-/// The bar is 38.5 points of #F8F8F8 with a 0.5-point #E7E7E7 hairline below. It holds the button that shows and hides the
+/// The bar is 38.5 points of #F8F8F8 with a 0.5-point #E7E7E7 hairline below, or another paper tone (`PaperTone`). It holds the button that shows and hides the
 /// sidebar, where Rex has its stacked-window symbol, centered 101 points from the window's left edge, the buttons for a note's
 /// properties and for structured and AI queries to its right, and the tab track, as far from the last button as Rex's is from its symbol and 4 points from the
 /// top. The window buttons are placed by `MainWindowController`, centered 19.75
@@ -20,11 +20,6 @@ internal final class TitleBarView: NSView {
     /// The center of the window buttons, from the window's top and left edges; they are 20 points apart.
     internal static let windowButtonCenter: CGFloat = 19.75
 
-    /// Rex's #F8F8F8 in light mode.
-    internal static let backgroundColor = NoteTabBarView.gray(light: 0xF8, dark: 0x2B)
-    /// Rex's #E7E7E7 hairline in light mode.
-    internal static let separatorColor = NoteTabBarView.gray(light: 0xE7, dark: 0x10)
-
     /// Filled while the sidebar shows.
     internal let sidebarButton = TitleBarButton(symbol: "square.stack.3d.up", label: String(localized: "Show or Hide the Sidebar"))
     /// Filled while its popup shows, like the two for queries.
@@ -32,6 +27,14 @@ internal final class TitleBarView: NSView {
     internal let queryButton = TitleBarButton(symbol: "rectangle.stack", label: String(localized: "Structured Queries"))
     internal let aiQueryButton = TitleBarButton(symbol: "sparkles.rectangle.stack", label: String(localized: "AI Queries"))
     internal let tabBar: NoteTabBarView
+    private let separator = TitleBarSeparatorView()
+    internal var paper = PaperSettings() {
+        didSet {
+            self.needsDisplay = true
+            self.separator.tone = self.paper.titleBar
+            self.tabBar.paper = self.paper
+        }
+    }
     /// Moves the window with the mouse; a seam so tests never start the system's drag loop.
     internal var drag: (NSEvent) -> Void = { event in
         event.window?.performDrag(with: event)
@@ -46,7 +49,7 @@ internal final class TitleBarView: NSView {
         super.init(frame: NSRect(x: 0, y: 0, width: 600, height: Self.height + Self.separatorHeight))
         self.wantsLayer = true
         self.sidebarButton.isFilled = true
-        let separator = TitleBarSeparatorView()
+        let separator = self.separator
         let buttons = [self.sidebarButton, self.propertiesButton, self.queryButton, self.aiQueryButton]
         for view in buttons + [tabBar, separator] {
             view.translatesAutoresizingMaskIntoConstraints = false
@@ -81,7 +84,7 @@ internal final class TitleBarView: NSView {
     }
 
     override internal func updateLayer() {
-        self.layer?.backgroundColor = Self.backgroundColor.cgColor
+        self.layer?.backgroundColor = self.paper.titleBar.titleBar.cgColor
     }
 
     /// The bar handles its own clicks, so it can tell a drag from a double-click.
@@ -108,11 +111,17 @@ internal final class TitleBarView: NSView {
 /// The hairline below the title bar.
 @MainActor
 internal final class TitleBarSeparatorView: NSView {
+    internal var tone = PaperTone.white {
+        didSet {
+            self.needsDisplay = true
+        }
+    }
+
     override internal var wantsUpdateLayer: Bool {
         return true
     }
 
     override internal func updateLayer() {
-        self.layer?.backgroundColor = TitleBarView.separatorColor.cgColor
+        self.layer?.backgroundColor = self.tone.hairline.cgColor
     }
 }

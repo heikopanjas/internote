@@ -216,6 +216,18 @@ struct CaptureControllerTests {
         controller.cancel()
     }
 
+    @Test func theDraftIsOnThePaperOfNotes() {
+        let controller = self.make()
+        controller.apply(PaperSettings(isWholeWindow: false, page: .ivory, titleBar: .gray))
+        #expect(controller.textView.backgroundColor == PaperTone.ivory.page)
+        #expect(controller.header.tone == .ivory)
+        #expect(controller.panel.titlebarAppearsTransparent == true)
+        #expect(controller.panel.backgroundColor == PaperTone.gray.titleBar)
+        controller.apply(PaperSettings())
+        #expect(controller.panel.titlebarAppearsTransparent == false)
+        #expect(controller.panel.backgroundColor == .windowBackgroundColor)
+    }
+
     @Test func savingWritesClearsAndHides() async {
         let controller = self.make()
         var saved: [CaptureDraft] = []

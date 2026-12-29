@@ -102,7 +102,6 @@ internal final class SourceSettingsViewController: NSViewController, SettingsPan
         self.previewView.textContainer?.containerSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         previewScroll.borderType = .lineBorder
         previewScroll.drawsBackground = true
-        previewScroll.backgroundColor = .textBackgroundColor
         self.previewView.autoresizingMask = [.width]
         self.previewView.isEditable = false
         self.previewView.textContainerInset = SettingsLayout.previewInset
@@ -128,7 +127,10 @@ internal final class SourceSettingsViewController: NSViewController, SettingsPan
         self.lineSpacingPopUp.selectItem(at: Self.index(of: settings.lineSpacing, in: LineSpacing.allCases))
         self.paragraphSpacingPopUp.selectItem(at: Self.index(of: settings.paragraphSpacing, in: ParagraphSpacingLevel.allCases))
         self.characterSpacingPopUp.selectItem(at: Self.index(of: settings.characterSpacing, in: CharacterSpacing.allCases))
-        self.restoreDefaultsButton.isEnabled = settings != SourceSettings.standard(families: self.families)
+        var standard = SourceSettings.standard(families: self.families)
+        standard.contrast = settings.contrast
+        self.restoreDefaultsButton.isEnabled = settings != standard
+        SettingsLayout.show(self.preferences.paperSettings.page, behind: self.previewView)
         let preview = NSMutableAttributedString(string: Self.sampleSource)
         settings.style(preview, in: NSRange(location: 0, length: preview.length))
         self.previewView.textStorage?.setAttributedString(preview)

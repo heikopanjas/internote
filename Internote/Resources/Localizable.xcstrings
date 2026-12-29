@@ -141,6 +141,9 @@
     "App Icon" : {
 
     },
+    "Apply To:" : {
+
+    },
     "As Typed" : {
 
     },
@@ -154,6 +157,9 @@
 
     },
     "Baskerville" : {
+
+    },
+    "Blue" : {
 
     },
     "Bold" : {
@@ -292,6 +298,9 @@
     "Effort:" : {
 
     },
+    "Eggshell" : {
+
+    },
     "Example: @Home and (#shopping or milk) not \"oat milk\"" : {
 
     },
@@ -329,6 +338,9 @@
 
     },
     "Georgia" : {
+
+    },
+    "Gray" : {
 
     },
     "Hide" : {
@@ -432,6 +444,9 @@
 
     },
     "Its file no longer exists." : {
+
+    },
+    "Ivory" : {
 
     },
     "Justified" : {
@@ -604,7 +619,13 @@
     "Open in New Tab" : {
 
     },
+    "Page:" : {
+
+    },
     "Palatino" : {
+
+    },
+    "Paper" : {
 
     },
     "Paragraph Spacing:" : {
@@ -735,6 +756,9 @@
         }
       }
     },
+    "Sepia" : {
+
+    },
     "Set in the note’s source" : {
 
     },
@@ -777,10 +801,19 @@
     "Show or Hide the Sidebar" : {
 
     },
+    "Sidebar:" : {
+
+    },
+    "Single Areas" : {
+
+    },
     "Size:" : {
 
     },
     "Small" : {
+
+    },
+    "Soft" : {
 
     },
     "Something else is in the place of its file." : {
@@ -834,6 +867,9 @@
     "Strikethrough" : {
 
     },
+    "Strong" : {
+
+    },
     "Structured Queries" : {
 
     },
@@ -849,10 +885,16 @@
     "Tags:" : {
 
     },
+    "Text Contrast:" : {
+
+    },
     "Text Size in Popup:" : {
 
     },
     "Text Size:" : {
+
+    },
+    "The Whole Window" : {
 
     },
     "The answer from %@ became too long and stops here." : {
@@ -918,6 +960,12 @@
     "Title" : {
 
     },
+    "Title Bar:" : {
+
+    },
+    "Tone:" : {
+
+    },
     "Top" : {
 
     },
@@ -977,6 +1025,9 @@
 
     },
     "Welcome to Internote" : {
+
+    },
+    "White" : {
 
     },
     "Wide" : {

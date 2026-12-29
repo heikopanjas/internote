@@ -47,12 +47,13 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let general = GeneralSettingsViewController(
             notesFolder: self.notesFolder, chooser: environment.folderChooser, preferences: environment.preferences)
         let typography = TypographySettingsViewController(preferences: environment.preferences, fontChooser: environment.fontChooser)
+        let paper = PaperSettingsViewController(preferences: environment.preferences)
         let source = SourceSettingsViewController(preferences: environment.preferences)
         self.about = AboutSettingsViewController(info: environment.info, updater: environment.updater, updatesEnabled: environment.updatesEnabled)
         self.models = ModelCatalog(listings: ProviderID.allCases.map { Self.client(for: $0, in: environment) })
         let properties = PropertiesSettingsViewController(preferences: environment.preferences)
         let ai = AISettingsViewController(preferences: environment.preferences, catalog: self.models, keychain: environment.keychain)
-        self.settingsWindow = SettingsWindowController(panes: [general, typography, source, properties, ai, self.about], application: environment.application)
+        self.settingsWindow = SettingsWindowController(panes: [general, typography, paper, source, properties, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         super.init()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
@@ -121,6 +122,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.connectAIQuery(settings: ai)
         self.mainWindow.aiQuery.apply(settings)
         self.applySource()
+        self.applyPaper()
+        paper.onChange = { [unowned self] in
+            self.applyPaper()
+            self.applyTypography()
+            self.applySource()
+        }
         source.onChange = { [unowned self] in
             self.applySource()
         }
@@ -502,6 +509,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         else if let url = URL(string: destination), url.scheme != nil {
             self.environment.urlOpener.open(url)
         }
+    }
+
+    private func applyPaper() -> Void {
+        let paper = self.environment.preferences.paperSettings
+        self.mainWindow.paper = paper
+        self.capture.apply(paper)
     }
 
     /// Gives the editor and the capture panel the Source settings.

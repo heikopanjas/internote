@@ -261,6 +261,8 @@ internal struct TypographySettings: Equatable, Sendable {
     internal var bullets = BulletStyle.bullet
     internal var checkboxes = CheckboxStyle.square
     internal var checkboxSize = CheckboxSize.medium
+    /// Chosen with the paper, not in the Typography tab.
+    internal var contrast = TextContrast.normal
     internal var customFont: CustomFont?
     /// In points.
     internal var customTextSize: Double?

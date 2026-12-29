@@ -327,6 +327,14 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.updateTypingAttributes()
     }
 
+    /// Puts the draft on the paper of notes; the title bar and the rows around the text have the main window's title bar tone.
+    internal func apply(_ paper: PaperSettings) -> Void {
+        self.header.tone = paper.page
+        self.textView.tone = paper.page
+        self.panel.titlebarAppearsTransparent = paper.titleBar != .white
+        self.panel.backgroundColor = paper.titleBar == .white ? .windowBackgroundColor : paper.titleBar.titleBar
+    }
+
     /// Follows the Source settings.
     internal func apply(source settings: SourceSettings) -> Void {
         self.sourceSettings = settings

@@ -4,6 +4,26 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.40.2, eggshell paper 14:08)
+
+- wish of the maintainer: a sixth paper tone, eggshell, with #f8f6f0 for the page, between white and ivory. the title bar, the tabs, and the sidebar have matching steps of it
+- version bump: 0.40.1 to 0.40.2 (patch - one more color)
+
+### 2026-12-29 (v0.40.1, blue paper 14:07)
+
+- wish of the maintainer: a fifth paper tone, blue, with #e7eefd for the page. the title bar, the tabs, and the sidebar have matching steps of it, as in the other tones
+- version bump: 0.40.0 to 0.40.1 (patch - one more color)
+
+### 2026-12-29 (v0.40.0, paper tones and text contrast 13:45)
+
+- a new tab paper in the settings: white, ivory, sepia, or gray, and how dark the text is, with a small window as a preview
+- decision by the maintainer: one tone for the whole window, or one each for page, title bar, and sidebar. single areas start from the tone the window had
+- white is exactly the look before, so the title bar still matches rex
+- decision by the maintainer: there is no dark mode. the app is now always light; until now it followed a dark system, which would have put white text on tinted paper. the dark colors are gone from the code
+- ordinary text keeps a contrast of at least 7 to 1 on every tone, which a test checks
+- thirty-sixth step of the features implementation plan
+- version bump: 0.39.0 to 0.40.0 (minor - new feature)
+
 ### 2026-12-29 (v0.39.0, typography presets 13:36)
 
 - a menu preset at the top of the typography tab with standard, book, modern, and compact, each a font with size, figures, spacings, alignment, and line length that fit each other. good defaults do more for most people than many controls

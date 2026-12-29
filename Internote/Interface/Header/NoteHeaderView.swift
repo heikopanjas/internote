@@ -20,6 +20,12 @@ internal final class NoteHeaderView: NSView {
             self.propertyLine.shown = Set(NoteProperty.allCases.filter { $0 != .mentions && self.propertiesDisplay[$0].isInHeader == true })
         }
     }
+    /// The paper behind the title.
+    internal var tone = PaperTone.white {
+        didSet {
+            self.needsDisplay = true
+        }
+    }
     /// The space at both sides, which follows the text's.
     internal var inset: CGFloat {
         didSet {
@@ -70,7 +76,7 @@ internal final class NoteHeaderView: NSView {
     }
 
     override internal func draw(_ dirtyRect: NSRect) {
-        NSColor.textBackgroundColor.setFill()
+        self.tone.page.setFill()
         self.bounds.fill()
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: 0, width: self.bounds.width, height: 1).fill()

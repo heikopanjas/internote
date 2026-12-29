@@ -44,6 +44,15 @@ internal final class NoteTabsController: NSViewController {
             }
         }
     }
+    /// The paper of every tab's note, and of the pane without one, which is the window's color in white.
+    internal var tone = PaperTone.white {
+        didSet {
+            self.showTone()
+            for editor in self.editors {
+                editor.apply(self.tone)
+            }
+        }
+    }
     /// The tab the last open replaced the note of, the note it showed before, and when: the first click of a double-click
     /// opens the note in the active tab, so the second gives that tab its note back and opens a new one.
     private var lastReplacement: (editor: NoteEditorController, previous: URL?, time: ContinuousClock.Instant)?
@@ -62,6 +71,8 @@ internal final class NoteTabsController: NSViewController {
 
     override internal func loadView() {
         self.view = NSView()
+        self.view.wantsLayer = true
+        self.showTone()
         self.tabBar.onSelect = { [weak self] index in
             self?.activate(index)
         }
@@ -69,6 +80,10 @@ internal final class NoteTabsController: NSViewController {
             self?.closeTab(at: index)
         }
         self.refresh()
+    }
+
+    private func showTone() -> Void {
+        self.viewIfLoaded?.layer?.backgroundColor = self.tone == .white ? nil : self.tone.page.cgColor
     }
 
     /// The active tab's editor; nil without tabs.
@@ -87,6 +102,7 @@ internal final class NoteTabsController: NSViewController {
         editor.library = self.library
         editor.sourceSettings = self.sourceSettings
         editor.header.propertiesDisplay = self.propertiesDisplay
+        editor.apply(self.tone)
         editor.onOpenLink = { [weak self, weak editor] destination in
             self?.onOpenLink(destination, editor?.url)
         }

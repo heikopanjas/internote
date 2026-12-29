@@ -328,6 +328,12 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
     }
 
+    /// Puts the title and the text on this paper.
+    internal func apply(_ tone: PaperTone) -> Void {
+        self.header.tone = tone
+        self.textView.tone = tone
+    }
+
     /// Restyles the open note after the Typography settings changed. Another line length only moves the column, so a slider can set it.
     internal func apply(_ settings: TypographySettings) -> Void {
         var previous = self.settings

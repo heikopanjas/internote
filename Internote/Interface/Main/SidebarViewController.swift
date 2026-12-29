@@ -46,6 +46,14 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
             }
         }
     }
+    /// The paper of the sidebar; white is the system's material.
+    internal var tone = PaperTone.white {
+        didSet {
+            self.showTone()
+        }
+    }
+    /// Covers the material with a paper tone.
+    private let paper = NSBox()
     private var selectedKey = "entry:\(NoteFilter.all)"
     /// Set while the tree is replaced, so the selection it restores isn't reported, nor are the entries it opens.
     private var isReloading = false
@@ -87,6 +95,12 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         let view = NSVisualEffectView()
         view.material = .sidebar
         view.blendingMode = .behindWindow
+        self.paper.boxType = .custom
+        self.paper.borderWidth = 0
+        self.paper.autoresizingMask = [.width, .height]
+        self.paper.frame = view.bounds
+        view.addSubview(self.paper)
+        self.showTone()
         for subview in [self.searchField, scrollView] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
@@ -101,6 +115,11 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         self.view = view
+    }
+
+    private func showTone() -> Void {
+        self.paper.isHidden = self.tone.sidebar == nil
+        self.paper.fillColor = self.tone.sidebar ?? .clear
     }
 
     /// Shows new content, keeping open entries and the selection; a selected entry that is gone gives way to All Notes.

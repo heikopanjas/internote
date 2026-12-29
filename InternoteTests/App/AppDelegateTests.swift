@@ -296,6 +296,20 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    @Test func thePaperReachesEveryWindowAtOnce() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        self.test.preferences.paperSettings = PaperSettings(page: .sepia)
+        self.test.preferences.typographySettings.contrast = .strong
+        try #require(delegate.settingsWindow.panes.compactMap { $0 as? PaperSettingsViewController }.first).onChange()
+        #expect(delegate.mainWindow.paper == PaperSettings(page: .sepia))
+        #expect([editor.textView, delegate.capture.textView].allSatisfy { $0.backgroundColor == PaperTone.sepia.page } == true)
+        #expect(delegate.mainWindow.tabs.sourceSettings.contrast == .strong)
+        #expect(editor.titleView.textView.typingAttributes[.foregroundColor] as? NSColor == TextContrast.strong.textColor)
+        await self.finish(delegate)
+    }
+
     @Test func theSettingsSayWhereTheSharingShows() async throws {
         let (delegate, url) = try await self.launchWithNote()
         let window = delegate.mainWindow
@@ -762,7 +776,7 @@ struct AppDelegateTests {
 
     @Test func sourceChangesReachEveryTabAndTheCapturePanel() async throws {
         let (delegate, _) = try await self.launchWithNote()
-        let pane = try #require(delegate.settingsWindow.panes[2] as? SourceSettingsViewController)
+        let pane = try #require(delegate.settingsWindow.panes[3] as? SourceSettingsViewController)
         _ = pane.view
         pane.textSizePopUp.selectItem(withTitle: "Large")
         pane.settingChanged(nil)
@@ -797,7 +811,7 @@ struct AppDelegateTests {
         let (delegate, _) = try await self.launchWithNote()
         delegate.showSettings(nil)
         #expect(delegate.settingsWindow.window.isVisible == true)
-        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Source", "Properties", "AI", "About"])
+        #expect(delegate.settingsWindow.panes.map(\.paneTitle) == ["General", "Typography", "Paper", "Source", "Properties", "AI", "About"])
         delegate.showAbout(nil)
         #expect(delegate.settingsWindow.window.title == "About")
         await self.finish(delegate)

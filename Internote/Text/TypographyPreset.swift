@@ -46,12 +46,14 @@ internal enum TypographyPreset: String, CaseIterable, Sendable {
         return settings
     }
 
-    /// The settings with this look. Bullets and checkboxes stay: they are a matter of taste in every look.
+    /// The settings with this look. Bullets and checkboxes stay: they are a matter of taste in every look. So does the contrast, which
+    /// belongs to the paper.
     internal func applied(to settings: TypographySettings) -> TypographySettings {
         var changed = self.settings
         changed.bullets = settings.bullets
         changed.checkboxes = settings.checkboxes
         changed.checkboxSize = settings.checkboxSize
+        changed.contrast = settings.contrast
         return changed
     }
 

@@ -109,6 +109,7 @@ internal final class NoteTitleView: NSView, NSTextViewDelegate {
         let heading = NoteStyler(settings: settings).styled("* x").attribute(.font, at: 2, effectiveRange: nil) as? NSFont
         let font = heading.flatMap { NSFont(descriptor: $0.fontDescriptor, size: $0.pointSize * Self.scale) }
         self.attributes[.font] = font
+        self.attributes[.foregroundColor] = settings.contrast.textColor
         self.placeholder.font = font
         self.arrange()
     }
