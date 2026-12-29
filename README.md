@@ -8,7 +8,7 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 
 ## Features
 
-- **Quick capture.** A floating panel opens over the app you are in, full-screen apps included, and gives the focus back when you save. You can change the shortcut in the settings.
+- **Quick capture.** A floating panel opens over the app you are in, full-screen apps included, and gives the focus back when you save. A note you didn't finish is still there the next time, also after you quit Internote. You can change the shortcut in the settings.
 - **Contexts and tags.** Type `@Home` or `#shopping` in a note. The name leaves the text and becomes an org file tag. A note can have as many as you like.
 - **No markup in the way.** Headings, *emphasis*, and links look like what they are, without org's stars, slashes, and brackets. Show the source to see them.
 - **Tables.** Org tables show with aligned columns and wrapped text. Change them in the source view.

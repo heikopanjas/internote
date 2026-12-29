@@ -32,10 +32,15 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal var mentionBar: MentionBarView {
         return self.header.mentionBar
     }
-    internal private(set) var mentions: [Mention] = []
+    internal private(set) var mentions: [Mention] = [] {
+        didSet {
+            self.onDraftChange()
+        }
+    }
     /// The draft's own sharing; without one the setting counts.
     internal private(set) var sharing: NoteSharing? {
         didSet {
+            self.onDraftChange()
             self.header.sharingBadge.own = self.sharing
             self.panel.sharing = self.sharing
             self.properties.reload()
@@ -51,6 +56,8 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal var onSave: (CaptureDraft) async -> Bool = { _ in false }
     /// Opens a link's destination.
     internal var onOpenLink: (String) -> Void = { _ in }
+    /// Called with every change of the draft.
+    internal var onDraftChange: () -> Void = {}
     internal private(set) var saveTask: Task<Void, Never>?
 
     private let screens: any ScreenLocating
@@ -82,6 +89,9 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.configure()
         self.restyle()
         self.titleView.apply(settings)
+        self.titleView.onChange = { [weak self] _ in
+            self?.onDraftChange()
+        }
         self.titleView.onCancel = { [weak self] in
             self?.cancel()
             return true
@@ -228,18 +238,23 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         return self.hasFailed == false
     }
 
-    /// Starts a new draft, and hides the panel unless it was opened for one meanwhile.
-    private func clear() -> Void {
-        self.titleView.show("")
-        self.textView.string = ""
-        self.mentions = []
-        self.sharing = nil
-        self.header.show([])
+    /// Shows another draft, as one that nothing was changed in yet.
+    internal func show(_ draft: CaptureDraft) -> Void {
+        self.titleView.show(draft.title)
+        self.textView.string = draft.body
+        self.mentions = draft.mentions
+        self.sharing = draft.sharing
+        self.showMentions()
         self.header.propertyLine.noteChanged(nil)
         self.textView.undoManager?.removeAllActions()
-        self.panel.makeFirstResponder(self.titleView.textView)
-        self.panel.isShowingSource = false
         self.restyle()
+    }
+
+    /// Starts a new draft, and hides the panel unless it was opened for one meanwhile.
+    private func clear() -> Void {
+        self.panel.isShowingSource = false
+        self.show(CaptureDraft())
+        self.panel.makeFirstResponder(self.titleView.textView)
         if self.isReopened == false {
             self.hide()
         }
@@ -292,10 +307,14 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             return
         }
         self.mentions = isOn == true ? self.mentions + [mention] : self.mentions.filter { $0.isSame(as: mention) == false }
-        self.header.show(ShownMention.unique(self.mentions.map { ShownMention(mention: $0, isRemovable: true) }))
+        self.showMentions()
         self.textView.undoManager?.registerUndo(withTarget: self) { controller in
             controller.set(mention, isOn: isOn == false)
         }
+    }
+
+    private func showMentions() -> Void {
+        self.header.show(ShownMention.unique(self.mentions.map { ShownMention(mention: $0, isRemovable: true) }))
     }
 
     /// Gives the draft this sharing, or none of its own for nil, as a change to undo.
@@ -369,6 +388,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     internal func textDidChange(_ notification: Notification) {
         self.restyle()
+        self.onDraftChange()
         self.mentionPicker.textDidChange()
         self.header.propertyLine.noteChanged(nil)
     }

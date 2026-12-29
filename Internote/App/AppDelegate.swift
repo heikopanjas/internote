@@ -17,6 +17,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal let models: ModelCatalog
     internal let capture: CaptureController
     internal let help: HelpWindowController
+    internal let draftKeeper: DraftKeeper
     /// True once a notes folder is available and the app is running normally.
     internal private(set) var isStarted = false
     /// What the window shows and every action works on; nil while the notes folder changes.
@@ -57,8 +58,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.settingsWindow = SettingsWindowController(panes: [general, typography, paper, source, properties, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         self.help = HelpWindowController(manual: environment.manual, application: environment.application, settings: settings)
+        self.draftKeeper = DraftKeeper(file: environment.library.draftFile, interval: environment.library.recordInterval)
         super.init()
         self.connectHelp()
+        self.connectDraft()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
         self.capture.suggestions = { [unowned self] in
             return await self.mentionSuggestions()
@@ -179,7 +182,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     }
 
     /// Quitting waits for a change of the notes folder and for a note that is being captured, then until every note with unsaved edits is
-    /// saved, and asks when one can't be. A failed capture keeps the app running with its draft.
+    /// saved and the draft of a new note is kept, and asks when that fails. A failed capture keeps the app running with its draft.
     internal func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard self.libraryTask != nil else {
             return .terminateNow
@@ -189,6 +192,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             var mayQuit = await self.capture.finishSaving()
             if mayQuit == true, let current = self.current {
                 mayQuit = await self.mayGiveUp(current.library, by: String(localized: "Quit Anyway"))
+                if mayQuit == true {
+                    mayQuit = await self.mayGiveUpDraft()
+                }
                 if mayQuit == true {
                     self.mainWindow.tabs.freeze()
                     await current.shutDown()
@@ -376,6 +382,31 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         else {
             self.mainWindow.focusSearch()
         }
+    }
+
+    /// Brings back the draft of the last session, which the panel shows when it opens, and keeps every change from now on.
+    private func connectDraft() -> Void {
+        if let draft = self.draftKeeper.kept() {
+            self.capture.show(draft)
+        }
+        self.draftKeeper.draft = { [unowned self] in
+            return self.capture.draft
+        }
+        self.capture.onDraftChange = { [unowned self] in
+            self.draftKeeper.changed()
+        }
+    }
+
+    /// Keeps the draft before the app quits. When that fails, the user decides whether to quit without it.
+    private func mayGiveUpDraft() async -> Bool {
+        self.capture.cancel()
+        if await self.draftKeeper.keep() == true {
+            return true
+        }
+        self.mainWindow.show()
+        let message = String(localized: "Internote couldn't keep your unsaved new note.")
+        let detail = String(localized: "Open the New Note panel and save it, or it will be lost.")
+        return await self.environment.alerts.show(message, detail: detail, buttons: [String(localized: "Cancel"), String(localized: "Quit Anyway")], in: self.mainWindow.window) == 1
     }
 
     private func connectHelp() -> Void {

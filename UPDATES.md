@@ -4,6 +4,14 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.44.1, drafts survive quitting 17:47)
+
+- the draft in the new note panel was lost when internote quit, without a warning. it is now kept in a file with its title, text, contexts, tags, and sharing, at most a second behind the typing, so it also survives a crash
+- the panel shows it the next time it opens, as after escape; saving the note or emptying the panel removes the file
+- if the draft can't be kept, quitting asks first
+- decision by the maintainer: example blocks have to show as existing org files mean them, and are done together with 7.3, which gives code blocks their look
+- version bump: 0.44.0 to 0.44.1 (patch - bug fix)
+
 ### 2026-12-29 (v0.44.0, no lines about stale files 17:29)
 
 - build.sh leaves out what xcode says about stale files: tests and debug builds go to different folders, and each build named every file of the other one, more than a hundred lines that hid real warnings

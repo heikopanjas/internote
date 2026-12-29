@@ -1036,6 +1036,53 @@ struct AppDelegateTests {
         self.close(delegate)
     }
 
+    @Test func aDraftSurvivesQuitting() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        delegate.capture.show()
+        delegate.capture.titleView.show("Idee")
+        delegate.capture.textView.insertText("Noch nicht fertig", replacementRange: NSRange(location: 0, length: 0))
+        delegate.capture.set(Mention(kind: .tag, name: "kauf"), isOn: true)
+        delegate.capture.set(sharing: .private)
+        let draft = delegate.capture.draft
+        // Also without quitting, as before a crash.
+        #expect(await waitUntil { delegate.draftKeeper.kept() == draft })
+        delegate.capture.textView.insertText("!", replacementRange: NSRange(location: NSNotFound, length: 0))
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [true] })
+        #expect(delegate.capture.panel.isVisible == false)
+        self.close(delegate)
+        let next = self.launch()
+        await next.libraryTask?.value
+        #expect(next.capture.panel.isVisible == false)
+        #expect(next.capture.draft.title == "Idee")
+        #expect(next.capture.draft.body == "Noch nicht fertig!")
+        #expect(next.capture.draft.mentions.map(\.orgTag) == ["kauf"])
+        #expect(next.capture.header.mentions.count == 1)
+        #expect(next.capture.draft.sharing == .private)
+        #expect(next.capture.textView.undoManager?.canUndo != true)
+        // Once it is a note, it doesn't come back.
+        next.capture.save()
+        await next.capture.saveTask?.value
+        #expect(next.capture.draft == CaptureDraft())
+        #expect(await waitUntil { next.draftKeeper.kept() == nil })
+        await self.finish(next)
+    }
+
+    @Test func quittingAsksWhenTheDraftCantBeKept() async throws {
+        try Data().write(to: self.test.library.draftFile.deletingLastPathComponent())
+        let (delegate, _) = try await self.launchWithNote()
+        delegate.capture.textView.string = "Neu"
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [false] })
+        #expect(self.test.alerts.messages == ["Internote couldn't keep your unsaved new note."])
+        #expect(self.test.alerts.buttons == [["Cancel", "Quit Anyway"]])
+        #expect(delegate.capture.draft.body == "Neu")
+        self.test.alerts.answer = 1
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        #expect(await waitUntil { self.test.terminator.replies == [false, true] })
+        self.close(delegate)
+    }
+
     @Test func aFailedCaptureKeepsTheAppRunning() async throws {
         let (delegate, url) = try await self.launchWithNote()
         let folder = url.deletingLastPathComponent().path(percentEncoded: false)

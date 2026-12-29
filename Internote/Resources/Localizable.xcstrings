@@ -427,6 +427,9 @@
     "Internote couldn't create the practice note." : {
 
     },
+    "Internote couldn't keep your unsaved new note." : {
+
+    },
     "Internote couldn't open “%@”. %@" : {
       "localizations" : {
         "en" : {
@@ -647,6 +650,9 @@
 
     },
     "Open in New Tab" : {
+
+    },
+    "Open the New Note panel and save it, or it will be lost." : {
 
     },
     "Page of the manual" : {

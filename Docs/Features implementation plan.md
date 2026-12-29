@@ -505,7 +505,7 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 Not scheduled yet. These are the other parts of §7; the first two would add the most.
 
-- **§7.3** Quieter tags and counters in headings, quotes, code blocks; footnotes, images, and math
+- **§7.3** Quieter tags and counters in headings, quotes, code blocks; footnotes, images, and math. Together with **example blocks** (the maintainer, 2026-12-29), which existing org files have: Intertext doesn't know `#+BEGIN_EXAMPLE` and reads the text in it as org, so tables are drawn and links hidden there. It has to read them like source blocks, and they get the look of code blocks
 - **Tables**: editing in a drawn one (Tab to the next cell, new rows), aligning the source, and formulas, which show as ordinary `#+TBLFM:` lines
 - **§7.2** Quotes and dashes by language, drawn only; the language found per note; line breaks, OpenType features, optical sizes
 
@@ -514,5 +514,4 @@ Not scheduled yet. These are the other parts of §7; the first two would add the
 
 Found on the way:
 
-- **Example blocks**: Intertext doesn't know `#+BEGIN_EXAMPLE` and reads the text in it as org, so tables are drawn and links hidden there. That needs a change in Intertext
 - **Typing in one very long list is slow**, 0.12 s for a keystroke in an unbroken list of 100 KiB (debug build, 2026-12-27). Intertext replaces a list as a whole. Lists up to about 10 KiB, and notes with many lists, are fine

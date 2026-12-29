@@ -15,7 +15,7 @@ If another app uses =⌃⌥N= already, record a different shortcut in *Settings 
 | =⇧⌘P= | Open the properties, where you can set the sharing |
 | =Esc= | Close the panel and keep what you typed |
 
-Escape loses nothing. The next time you open the panel, your draft is still there. Save it before you quit Internote, though, since the panel is empty after that.
+Escape loses nothing. The next time you open the panel, your draft is still there, also after you quit Internote. Only saving empties the panel.
 
 Type =@Home= or =#shopping= to give the note a [[file:contexts-and-tags.org][context or a tag]] right away.
 
