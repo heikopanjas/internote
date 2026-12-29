@@ -159,7 +159,7 @@ struct NoteIndexerTests {
     func contents(of url: URL) throws -> [String] {
         let connection = try SQLiteConnection(url: url)
         return try [
-            "SELECT path || '|' || ifnull(id, '-') || '|' || title || '|' || disk_version || '|' || is_trashed FROM notes",
+            "SELECT path || '|' || ifnull(id, '-') || '|' || title || '|' || disk_version || '|' || is_trashed || '|' || ifnull(sharing, '-') FROM notes",
             "SELECT path || '|' || key || '|' || name FROM note_tags", "SELECT path || '|' || key || '|' || name FROM note_contexts",
             "SELECT path || '|' || title || '|' || body || '|' || tags FROM notes_fts"
         ].flatMap { sql in
@@ -195,6 +195,16 @@ struct NoteIndexerTests {
         #expect(try await self.isUpToDate(indexer) == true)
         try await library.setTrashed(true, in: list)
         #expect(try await self.isUpToDate(indexer) == true)
+
+        // The strictest of several counts, and what isn't known is private.
+        for (source, expected) in [("#+INTERNOTE_SHARING: public\n", NoteSharing.public), ("#+INTERNOTE_SHARING: public\n#+INTERNOTE_SHARING: pubic\n", .private)] {
+            try self.notes.write("sharing.org", source)
+            await library.scan()
+            #expect(try await self.isUpToDate(indexer) == true)
+            #expect(try await indexer.store.notes(in: .all).first { $0.path == "sharing.org" }?.sharing == expected)
+        }
+        try self.notes.remove("sharing.org")
+        await library.scan()
 
         // Taking the file in a conflict.
         let view = try await library.openView(on: url)

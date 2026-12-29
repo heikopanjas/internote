@@ -397,6 +397,24 @@ struct NotesLibraryTests {
         await library.closeView(view)
     }
 
+    @Test func aClosedNoteGetsASharingAndLosesIt() async throws {
+        let url = try self.notes.write("a.org", Self.drawer + "#+TITLE: Einkauf\n\nMilch\n")
+        let library = self.makeLibrary()
+        await library.scan()
+        try await library.setSharing(.private, in: url)
+        #expect(try self.notes.read("a.org") == Self.drawer + "#+TITLE: Einkauf\n#+INTERNOTE_SHARING: private\n\nMilch\n")
+        #expect(self.recorder.events.last == .indexed(url))
+        try await library.setSharing(.public, in: url)
+        #expect(try self.notes.read("a.org").contains("#+INTERNOTE_SHARING: public\n") == true)
+        try await library.setSharing(nil, in: url)
+        #expect(try self.notes.read("a.org") == Self.drawer + "#+TITLE: Einkauf\n\nMilch\n")
+        // Without anything to change, a note doesn't even get its ID.
+        let plain = try self.notes.write("b.org", "Text\n")
+        await library.scan()
+        try await library.setSharing(nil, in: plain)
+        #expect(try self.notes.read("b.org") == "Text\n")
+    }
+
     @Test func theFirstTickOrDeletionBringsAnID() async throws {
         let library = self.makeLibrary()
         let list = try self.notes.write("list.org", "- [ ] eins\n- [ ] zwei\n")

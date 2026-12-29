@@ -38,8 +38,12 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         didSet {
             self.header.sharingBadge.own = self.sharing
             self.panel.sharing = self.sharing
+            self.properties.reload()
         }
     }
+    /// The draft's properties. They hang from a floating panel, so the app the user is in stays active.
+    internal let properties = PropertiesController(isFloating: true)
+    internal let popups: PopupSwitcher
     internal let statusLabel = NSTextField(labelWithString: "")
     /// The keyboard shortcuts, above or below the text, or not shown.
     internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⌘L Checklist   ⌘. Source   @ Context   # Tag   Esc Close"))
@@ -58,6 +62,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         didSet {
             self.textView.isEditable = self.isSaving == false
             self.titleView.textView.isEditable = self.isSaving == false
+            self.properties.reload()
         }
     }
     /// Whether the last save failed.
@@ -72,6 +77,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.styler = NoteStyler(settings: settings)
         self.mentionPicker = MentionPicker(textView: self.textView)
         self.header = NoteHeaderView(inset: 0, body: self.textView)
+        self.popups = PopupSwitcher(popups: [self.properties])
         super.init()
         self.configure()
         self.restyle()
@@ -91,12 +97,10 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.mentionBar.onRemove = { [weak self] mention in
             self?.set(mention, isOn: false)
         }
-        self.header.sharingBadge.onChoose = { [weak self] sharing in
-            self?.set(sharing: sharing)
-        }
         self.panel.onSetSharing = { [weak self] sharing in
             self?.set(sharing: sharing)
         }
+        self.connectProperties()
         self.panel.onSave = { [weak self] in
             self?.save()
         }
@@ -109,6 +113,47 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.panel.onToggleSource = { [weak self] in
             self?.toggleSource()
         }
+    }
+
+    private func connectProperties() -> Void {
+        let properties = { [weak self] () -> NoteProperties? in
+            return self.map { controller in
+                return NoteProperties(
+                    file: nil, sharing: controller.sharing, mentions: controller.header.mentions, isEditable: controller.isSaving == false, created: nil,
+                    text: controller.styler.snapshot(of: controller.textView.string).content.plainText)
+            }
+        }
+        self.properties.properties = properties
+        self.header.propertyLine.note = properties
+        self.properties.onSetSharing = { [weak self] sharing in
+            self?.set(sharing: sharing)
+        }
+        self.properties.onRemoveMention = { [weak self] mention in
+            self?.set(mention, isOn: false)
+        }
+        self.header.sharingBadge.onChoose = { [weak self] sharing in
+            self?.set(sharing: sharing)
+        }
+        self.properties.onVisibilityChange = { [weak self] isVisible in
+            self?.panel.propertiesButton.isFilled = isVisible
+        }
+        self.panel.propertiesButton.onPress(self, #selector(self.clickedPropertiesButton(_:)))
+        self.panel.onToggleProperties = { [weak self] in
+            self?.toggleProperties()
+        }
+        self.panel.onBecomeKey = { [weak self] in
+            self?.popups.windowDidBecomeKey()
+        }
+    }
+
+    private func toggleProperties() -> Void {
+        self.popups.toggle(self.properties) {
+            self.properties.show(over: self.panel, under: self.panel.propertiesButton)
+        }
+    }
+
+    @objc internal func clickedPropertiesButton(_ sender: Any?) -> Void {
+        self.popups.clicked(self.properties, toggle: self.toggleProperties)
     }
 
     /// The panel's current content.
@@ -189,19 +234,25 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.mentions = []
         self.sharing = nil
         self.header.show([])
+        self.header.propertyLine.noteChanged(nil)
         self.textView.undoManager?.removeAllActions()
         self.panel.makeFirstResponder(self.titleView.textView)
         self.panel.isShowingSource = false
         self.restyle()
         if self.isReopened == false {
-            self.panel.orderOut(nil)
+            self.hide()
         }
+    }
+
+    private func hide() -> Void {
+        self.popups.close()
+        self.panel.orderOut(nil)
     }
 
     /// Hides the panel and keeps the draft.
     internal func cancel() -> Void {
         self.finishMentions()
-        self.panel.orderOut(nil)
+        self.hide()
     }
 
     /// Takes names that are still being typed out of the text and the title.
@@ -276,6 +327,14 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.updateTypingAttributes()
     }
 
+    /// Puts the draft on the paper of notes; the title bar and the rows around the text have the main window's title bar tone.
+    internal func apply(_ paper: PaperSettings) -> Void {
+        self.header.tone = paper.page
+        self.textView.tone = paper.page
+        self.panel.titlebarAppearsTransparent = paper.titleBar != .white
+        self.panel.backgroundColor = paper.titleBar == .white ? .windowBackgroundColor : paper.titleBar.titleBar
+    }
+
     /// Follows the Source settings.
     internal func apply(source settings: SourceSettings) -> Void {
         self.sourceSettings = settings
@@ -310,6 +369,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal func textDidChange(_ notification: Notification) {
         self.restyle()
         self.mentionPicker.textDidChange()
+        self.header.propertyLine.noteChanged(nil)
     }
 
     internal func textViewDidChangeSelection(_ notification: Notification) {

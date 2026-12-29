@@ -16,6 +16,9 @@
     "%@ by default" : {
 
     },
+    "%@ characters" : {
+
+    },
     "%@ couldn't handle the request." : {
 
     },
@@ -56,6 +59,9 @@
     "%@ wanted to read more links than one question may have. Ask about fewer of them." : {
 
     },
+    "%@ words" : {
+
+    },
     "%@, and %lld more" : {
       "localizations" : {
         "en" : {
@@ -75,7 +81,13 @@
     "0 means no limit. The same height in both is an exact one." : {
 
     },
+    "1 character" : {
+
+    },
     "1 note" : {
+
+    },
+    "1 word" : {
 
     },
     "A name is missing after this sign." : {
@@ -129,6 +141,9 @@
     "App Icon" : {
 
     },
+    "Apply To:" : {
+
+    },
     "As Typed" : {
 
     },
@@ -144,7 +159,13 @@
     "Baskerville" : {
 
     },
+    "Blue" : {
+
+    },
     "Bold" : {
+
+    },
+    "Book" : {
 
     },
     "Bottom" : {
@@ -219,6 +240,9 @@
     "Contexts" : {
 
     },
+    "Contexts and Tags:" : {
+
+    },
     "Copy" : {
 
     },
@@ -237,6 +261,12 @@
           }
         }
       }
+    },
+    "Created %@" : {
+
+    },
+    "Created:" : {
+
     },
     "Custom" : {
 
@@ -268,7 +298,16 @@
     "Effort:" : {
 
     },
+    "Eggshell" : {
+
+    },
     "Example: @Home and (#shopping or milk) not \"oat milk\"" : {
+
+    },
+    "Export" : {
+
+    },
+    "Export as PDF…" : {
 
     },
     "Extra High" : {
@@ -284,6 +323,9 @@
 
     },
     "File" : {
+
+    },
+    "File:" : {
 
     },
     "Find…" : {
@@ -302,6 +344,9 @@
 
     },
     "Georgia" : {
+
+    },
+    "Gray" : {
 
     },
     "Hide" : {
@@ -326,6 +371,15 @@
 
     },
     "Hyphenation" : {
+
+    },
+    "In both" : {
+
+    },
+    "In the note header" : {
+
+    },
+    "In the popup" : {
 
     },
     "Inbox" : {
@@ -398,6 +452,9 @@
     "Its file no longer exists." : {
 
     },
+    "Ivory" : {
+
+    },
     "Justified" : {
 
     },
@@ -437,6 +494,9 @@
 
     },
     "Ligatures" : {
+
+    },
+    "Like the Sidebar" : {
 
     },
     "Line Height" : {
@@ -499,6 +559,15 @@
     "Model’s Default" : {
 
     },
+    "Modern" : {
+
+    },
+    "Modified %@" : {
+
+    },
+    "Modified:" : {
+
+    },
     "Narrow" : {
 
     },
@@ -550,13 +619,22 @@
     "Old-Style" : {
 
     },
+    "On paper or as a PDF, others can read it." : {
+
+    },
     "Open Notes" : {
 
     },
     "Open in New Tab" : {
 
     },
+    "Page:" : {
+
+    },
     "Palatino" : {
+
+    },
+    "Paper" : {
 
     },
     "Paragraph Spacing:" : {
@@ -571,7 +649,16 @@
     "Paste and Match Style" : {
 
     },
+    "Preset:" : {
+
+    },
     "Preview" : {
+
+    },
+    "Print" : {
+
+    },
+    "Print…" : {
 
     },
     "Private" : {
@@ -581,6 +668,12 @@
 
     },
     "Private, not sent: %@." : {
+
+    },
+    "Properties" : {
+
+    },
+    "Properties…" : {
 
     },
     "Protected" : {
@@ -678,6 +771,9 @@
         }
       }
     },
+    "Sepia" : {
+
+    },
     "Set in the note’s source" : {
 
     },
@@ -685,6 +781,9 @@
 
     },
     "Sharing" : {
+
+    },
+    "Sharing:" : {
 
     },
     "Sharing: %@" : {
@@ -708,10 +807,28 @@
     "Show Source" : {
 
     },
+    "Show a lock beside marked notes in the sidebar" : {
+
+    },
+    "Show in Finder" : {
+
+    },
     "Show or Hide the Sidebar" : {
 
     },
+    "Sidebar:" : {
+
+    },
+    "Single Areas" : {
+
+    },
+    "Size:" : {
+
+    },
     "Small" : {
+
+    },
+    "Soft" : {
 
     },
     "Something else is in the place of its file." : {
@@ -750,6 +867,9 @@
     "Square" : {
 
     },
+    "Standard" : {
+
+    },
     "Stop  esc" : {
 
     },
@@ -760,6 +880,9 @@
 
     },
     "Strikethrough" : {
+
+    },
+    "Strong" : {
 
     },
     "Structured Queries" : {
@@ -774,7 +897,19 @@
     "Tags" : {
 
     },
+    "Tags:" : {
+
+    },
+    "Text Contrast:" : {
+
+    },
+    "Text Size in Popup:" : {
+
+    },
     "Text Size:" : {
+
+    },
+    "The Whole Window" : {
 
     },
     "The answer from %@ became too long and stops here." : {
@@ -799,6 +934,9 @@
 
     },
     "The notes folder can no longer be found." : {
+
+    },
+    "The properties show in the note header." : {
 
     },
     "The unsaved text can't be kept elsewhere either and will be lost." : {
@@ -837,6 +975,12 @@
     "Title" : {
 
     },
+    "Title Bar:" : {
+
+    },
+    "Tone:" : {
+
+    },
     "Top" : {
 
     },
@@ -867,6 +1011,9 @@
     "Use Default" : {
 
     },
+    "Use Default (%@)" : {
+
+    },
     "Use the File" : {
 
     },
@@ -893,6 +1040,9 @@
 
     },
     "Welcome to Internote" : {
+
+    },
+    "White" : {
 
     },
     "Wide" : {
@@ -943,6 +1093,9 @@
 
     },
     "– Dash" : {
+
+    },
+    "“%@” is private." : {
 
     },
     "• Bullet" : {

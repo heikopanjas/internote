@@ -51,7 +51,8 @@ internal struct NoteStyler {
     /// The note's `#+LANGUAGE:`, for hyphenation.
     internal var language: String?
 
-    internal init(settings: TypographySettings, typography: NotesTypography = NotesTypography(), language: String? = nil) {
+    internal init(settings: TypographySettings, language: String? = nil) {
+        let typography = NotesTypography(contrast: settings.contrast)
         self.typography = typography
         self.theme = NotesTheme.make(from: settings)
         self.bullets = settings.bullets
@@ -91,9 +92,13 @@ internal struct NoteStyler {
 
     /// Styles all of a text that is no note of the library yet, such as a draft.
     internal func style(_ text: NSMutableAttributedString) {
+        self.style(text, in: NSRange(location: 0, length: text.length), bodyStart: 0, snapshot: self.snapshot(of: text.string))
+    }
+
+    /// The presentation of a text that is no note of the library yet.
+    internal func snapshot(of text: String) -> PresentationSnapshot {
         let identity = SourceIdentity(uri: URL(filePath: "/draft.org"), format: .org, language: nil)
-        let document = SourceDocument(identity: identity, text: TextSnapshot(text.string))
-        self.style(text, in: NSRange(location: 0, length: text.length), bodyStart: 0, snapshot: DocumentAnalyzer(theme: self.theme).analyze(document))
+        return DocumentAnalyzer(theme: self.theme).analyze(SourceDocument(identity: identity, text: TextSnapshot(text)))
     }
 
     /// Styles the paragraphs `range` touches in `text`, which shows the snapshot's source from `bodyStart` on. `blocks` are

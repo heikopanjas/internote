@@ -22,6 +22,7 @@ internal final class NoteIndexer {
         let url: URL
         let path: String
         let document: Document
+        let sharing: NoteSharing?
         let version: DiskVersion
     }
 
@@ -81,7 +82,7 @@ internal final class NoteIndexer {
             // This ID is only the workspace's until the note is edited; the file has none.
             document.id = nil
         }
-        self.work.yield(.store(Snapshot(url: url, path: key.path, document: document, version: version)))
+        self.work.yield(.store(Snapshot(url: url, path: key.path, document: document, sharing: NoteSharing(source: file.tree.source), version: version)))
     }
 
     /// Waits until every queued event is applied. Returns at once after `shutDown()`, when nothing is queued anymore.
@@ -120,7 +121,8 @@ internal final class NoteIndexer {
         for snapshot in waiting.values.filter({ $0.path != snapshot.path }) + [snapshot] {
             do {
                 if let dates = await NoteFiles.dates(of: snapshot.url) {
-                    try await self.store.upsert(NoteRecord(path: snapshot.path, document: snapshot.document, dates: dates, diskVersion: snapshot.version.value))
+                    try await self.store.upsert(
+                        NoteRecord(path: snapshot.path, document: snapshot.document, sharing: snapshot.sharing, dates: dates, diskVersion: snapshot.version.value))
                 }
             }
             catch {

@@ -65,7 +65,7 @@ internal final class AIQueryView: NSView {
         self.linksLabel.isHidden = true
         self.questionLabel.font = NSFont.systemFont(ofSize: NSFont.systemFontSize)
         self.questionLabel.isSelectable = false
-        self.questionLabel.preferredMaxLayoutWidth = PopupPanel.width - 2 * Self.inset
+        self.questionLabel.preferredMaxLayoutWidth = FieldPopupPanel.width - 2 * Self.inset
         self.questionRow.setViews([self.questionLabel], in: .leading)
         self.questionRow.edgeInsets = NSEdgeInsets(top: 12, left: Self.inset, bottom: 12, right: Self.inset)
         self.question = nil

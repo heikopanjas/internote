@@ -4,6 +4,113 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.41.0, printing and pdf export 14:19)
+
+- file > print with command p, and file > export as pdf, for the note of the active tab with its latest edits, in the font and the spacings of the typography settings
+- decision by the maintainer: the title and the line of the note header are on the first page, without the sharing, the title is small on the others, and every page has its number
+- decision by the maintainer: a private note asks each time before it is printed or exported
+- a heading stays with the two lines after it, and no single line of a paragraph is left alone on a page
+- a pdf has real text with its fonts, and no hidden markup, link targets, ids, or comments that could be copied out of it by accident; web links can be clicked
+- the app makes the pages itself, since the text system in use has none and the older one is ruled out. a trial showed first that it works; only checkboxes needed another way of drawing
+- thirty-seventh and thirty-eighth step of the features implementation plan, which finishes its part l
+- version bump: 0.40.2 to 0.41.0 (minor - new feature)
+
+### 2026-12-29 (v0.40.2, eggshell paper 14:08)
+
+- wish of the maintainer: a sixth paper tone, eggshell, with #f8f6f0 for the page, between white and ivory. the title bar, the tabs, and the sidebar have matching steps of it
+- version bump: 0.40.1 to 0.40.2 (patch - one more color)
+
+### 2026-12-29 (v0.40.1, blue paper 14:07)
+
+- wish of the maintainer: a fifth paper tone, blue, with #e7eefd for the page. the title bar, the tabs, and the sidebar have matching steps of it, as in the other tones
+- version bump: 0.40.0 to 0.40.1 (patch - one more color)
+
+### 2026-12-29 (v0.40.0, paper tones and text contrast 13:45)
+
+- a new tab paper in the settings: white, ivory, sepia, or gray, and how dark the text is, with a small window as a preview
+- decision by the maintainer: one tone for the whole window, or one each for page, title bar, and sidebar. single areas start from the tone the window had
+- white is exactly the look before, so the title bar still matches rex
+- decision by the maintainer: there is no dark mode. the app is now always light; until now it followed a dark system, which would have put white text on tinted paper. the dark colors are gone from the code
+- ordinary text keeps a contrast of at least 7 to 1 on every tone, which a test checks
+- thirty-sixth step of the features implementation plan
+- version bump: 0.39.0 to 0.40.0 (minor - new feature)
+
+### 2026-12-29 (v0.39.0, typography presets 13:36)
+
+- a menu preset at the top of the typography tab with standard, book, modern, and compact, each a font with size, figures, spacings, alignment, and line length that fit each other. good defaults do more for most people than many controls
+- decision by the maintainer: these four. bullets and checkboxes stay as chosen, and any other change shows custom
+- book has compact line spacing instead of the planned relaxed one, since iowan old style brings much space between its lines already and looked double-spaced
+- decisions by the maintainer for the next steps: paper tones for the whole window or for page, title bar, and sidebar on their own; no dark mode; printed pages with title and header line; private notes ask before they are printed
+- thirty-fifth step of the features implementation plan, in its new part l
+- version bump: 0.38.3 to 0.39.0 (minor - new feature)
+
+### 2026-12-29 (v0.38.3, no text without a note 13:15)
+
+- wish of the maintainer: without an open note the window no longer says no note selected, neither without tabs nor in an empty tab. a note that can't be opened still says why
+- the popup for properties keeps the text, since it would be empty without a note
+- version bump: 0.38.2 to 0.38.3 (patch - a text removed)
+
+### 2026-12-29 (v0.38.2, show in finder beside the file 12:56)
+
+- wish of the maintainer: in the popup for properties the button show in finder is right after the file name instead of below it. a path that is too long for both is cut in the middle, and its tooltip has all of it
+- version bump: 0.38.1 to 0.38.2 (patch - another look)
+
+### 2026-12-29 (v0.38.1, the sharing in the line of the properties 12:47)
+
+- wish of the maintainer: in the note header the sharing is no longer a lock at the upper right, but the first item of the line with the other properties, before the creation date
+- it is the lock and its word, such as public, in the look of the line, dimmer where the setting for unmarked notes decides. a click still offers the other choices, also in the new note panel
+- the title has the whole width again, and the line only breaks between two properties
+- version bump: 0.38.0 to 0.38.1 (patch - another place in the header)
+
+### 2026-12-29 (v0.38.0, a place for every property 12:39)
+
+- wish of the maintainer: for each property of a note the settings say whether it shows in the popup, in the note header, or in both. this replaces the checkboxes for the sharing from 0.36.0 and the menu for contexts and tags from 0.37.0
+- at first everything is where it was: contexts and tags in the header, the rest in the popup. choices made with 0.36.0 and 0.37.0 are not taken over, since neither was released
+- decision by the maintainer: the dates, the file, and the size are one quiet line in the header, below the title and the chips; the sharing stays a lock and contexts and tags stay chips
+- decision by the maintainer: the lock in the sidebar keeps a checkbox of its own
+- the words above the text are counted only when the typing pauses, so typing in long notes stays as fast as it was
+- version bump: 0.37.0 to 0.38.0 (minor - new feature)
+
+### 2026-12-29 (v0.37.0, a place for contexts and tags 12:27)
+
+- wish of the maintainer: the properties tab in the settings says where a note's tags show: in the note header, as before, in the popup for properties, or in both; also in the new note panel
+- contexts and tags stay together, since they are one row of chips. there is no choice for neither: a name that is typed leaves the text for them and would seem lost
+- in the popup they are the same chips as in the header, in the size of its text, and can be taken out of the note there
+- version bump: 0.36.0 to 0.37.0 (minor - new feature)
+
+### 2026-12-29 (v0.36.0, settings for properties 12:19)
+
+- wish of the maintainer: a tab properties in the settings, between source and ai, with the size of the text in the popup and the places where a note's sharing shows
+- the text size is like the sidebar, as before, or small, medium, or large, the sidebar's three sizes
+- the sharing shows in any combination of the popup, the sidebar, and the upper right of the note, where the lock was until 0.34; at first only in the popup, as before. all of them can be off, since file > sharing always works
+- decisions by the maintainer: in the sidebar only notes with a sharing of their own have a lock, so the list stays quiet, and the context menu there has a menu for the sharing, also for closed notes
+- the sidebar reads the sharing from the index, which is built anew once. what may be sent is still decided only by the note itself
+- version bump: 0.35.1 to 0.36.0 (minor - new feature)
+
+### 2026-12-29 (v0.35.1, more room in the popup for properties 12:08)
+
+- wish of the maintainer: the popup for a note's properties is bigger, 480 instead of 380 points wide, with wider margins and more space between the properties, since they stood too close together
+- it has the font of the sidebar, which follows the sidebar size in the system settings, and its two controls have the size that goes with it; also in the new note panel
+- version bump: 0.35.0 to 0.35.1 (patch - another look)
+
+### 2026-12-29 (v0.35.0, popup for a note's properties 12:05)
+
+- decision by the maintainer: a button between the ones for the sidebar and for structured queries opens a popup with the note's properties, and the choice of the sharing moves there from the lock beside the title, which is gone. one symbol beside the title had no room for more properties
+- the popup shows the sharing, the dates, the file with a button for the finder, and the number of words and characters. contexts and tags are left out, since they are below the title
+- the new note panel has the button in its title bar and a popup of its own for the draft, with the sharing and the size
+- shortcut shift command p, and file > properties. file > sharing stays, and now also works while this popup shows
+- the maintainer chose the symbol interface.window.stack, which only macos 27 has, so it is in the asset catalog, exported from the sf symbols app. the export came out as a black blob, since it doesn't say which shapes cut into others; the outline and a filled version were computed from its shapes
+- the tabs start 30 points further right to make room for the button
+- inside, the popups are split into a panel, one with a field, and a switcher that both windows use
+- thirty-first step of the features implementation plan, in its new part k
+- version bump: 0.34.0 to 0.35.0 (minor - new feature)
+
+### 2026-12-28 (v0.34.0, more time for the test of long tables 22:56)
+
+- laying out a table of 500 rows may take 3 s in its test instead of 1.5 s. a slow runner on github took 1.59 s, which stopped the first run of the release 0.34.0; the same code passed before and after
+- decision by the maintainer: a limit leaves room for slow runners and is there to catch a serious slowdown
+- no version bump: only a test
+
 ### 2026-12-28 (v0.34.0, a test for macos 26 19:59)
 
 - the first run on github of 0.34.0 failed in one new test, which opened a popup over a window that was never shown; macos 26 doesn't attach it then. the app always shows its window first, and so does the test now

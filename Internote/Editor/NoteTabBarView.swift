@@ -1,7 +1,7 @@
 import AppKit
 
 /// The tabs of the open notes in the title bar, drawn to Rex's measurements: a capsule track 32 points high holding the
-/// tabs side by side without gaps, the active one a white capsule with a hairline edge and a soft shadow, the others flat
+/// tabs side by side without gaps, the active one a capsule in the color of the page with a hairline edge and a soft shadow, the others flat
 /// until the pointer is over them. Each tab shows its symbol in a small badge and its 13-point title, which fades out
 /// where it doesn't fit.
 @MainActor
@@ -17,6 +17,14 @@ internal final class NoteTabBarView: NSView {
     internal private(set) var tabs: [NoteTabView] = []
     private let stack = NSStackView()
     private var preferredWidth: NSLayoutConstraint?
+    internal var paper = PaperSettings() {
+        didSet {
+            self.needsDisplay = true
+            for tab in self.tabs {
+                tab.paper = self.paper
+            }
+        }
+    }
 
     internal init() {
         super.init(frame: NSRect(x: 0, y: 0, width: Self.tabWidth, height: Self.height))
@@ -54,26 +62,11 @@ internal final class NoteTabBarView: NSView {
 
     override internal func updateLayer() {
         self.layer?.cornerRadius = Self.height / 2
-        self.layer?.backgroundColor = Self.trackColor.cgColor
+        self.layer?.backgroundColor = self.paper.titleBar.tabTrack.cgColor
     }
 
-    /// The track, Rex's #EEEEEE on its #F8F8F8 title bar; lighter than the title bar in dark mode.
-    internal static let trackColor = NoteTabBarView.gray(light: 0xEE, dark: 0x3A)
-    /// The edge of the active tab, between Rex's #E3E3E3 at the top and #DFDFDF at the bottom.
-    internal static let tabEdgeColor = NoteTabBarView.gray(light: 0xE2, dark: 0x55)
-    /// Inactive titles and the title bar's symbol: #575757 on the track in light mode.
-    internal static let dimmedTextColor = NSColor(name: nil) { appearance in
-        let isDark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        return NSColor(srgbRed: isDark ? 1 : 0, green: isDark ? 1 : 0, blue: isDark ? 1 : 0, alpha: 0.635)
-    }
-
-    /// An opaque sRGB gray, given as 0–255 for light and dark mode, so colors match Rex's to the pixel.
-    internal static func gray(light: Int, dark: Int) -> NSColor {
-        return NSColor(name: nil) { appearance in
-            let value = CGFloat(appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light) / 255
-            return NSColor(srgbRed: value, green: value, blue: value, alpha: 1)
-        }
-    }
+    /// Inactive titles and the title bar's symbols: #575757 on the white tone's track.
+    internal static let dimmedTextColor = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 0.635)
 
     /// Shows these tabs; `active` is nil without an active tab. Without tabs the bar has no width. The views stay as far as they can, so
     /// a click on a tab or its close button is not lost when a title changes in the middle of it.
@@ -83,6 +76,7 @@ internal final class NoteTabBarView: NSView {
         }
         for index in self.tabs.count ..< max(titles.count, self.tabs.count) {
             let tab = NoteTabView(title: titles[index], isActive: false)
+            tab.paper = self.paper
             tab.onSelect = { [weak self] in
                 self?.onSelect(index)
             }
@@ -109,6 +103,11 @@ internal final class NoteTabView: NSView {
     internal let closeButton = NSButton()
     internal let badge = NoteTabBadgeView()
     internal private(set) var isActive = false
+    internal var paper = PaperSettings() {
+        didSet {
+            self.needsDisplay = true
+        }
+    }
     internal var onSelect: () -> Void = {}
     internal var onClose: () -> Void = {}
     internal private(set) var isHovered = false {
@@ -190,19 +189,19 @@ internal final class NoteTabView: NSView {
         return true
     }
 
-    /// The active tab is a white capsule with a hairline edge and a soft shadow, offset down; the others are flat, with
+    /// The active tab is a capsule in the page's color with a hairline edge and a soft shadow, offset down; the others are flat, with
     /// a light fill under the pointer.
     override internal func updateLayer() {
         let layer = self.layer
         layer?.cornerRadius = self.bounds.height / 2
         layer?.masksToBounds = false
         layer?.borderWidth = self.isActive == true ? 0.5 : 0
-        layer?.borderColor = NoteTabBarView.tabEdgeColor.cgColor
+        layer?.borderColor = self.paper.titleBar.tabEdge.cgColor
         layer?.shadowColor = NSColor.black.cgColor
         layer?.shadowRadius = 1.5
         layer?.shadowOffset = CGSize(width: 0, height: -0.5)
         layer?.shadowOpacity = self.isActive == true ? 0.07 : 0
-        let fill = self.isActive == true ? NSColor.textBackgroundColor : (self.isHovered == true ? NoteTabBarView.trackColor : NSColor.clear)
+        let fill = self.isActive == true ? self.paper.page.page : (self.isHovered == true ? self.paper.titleBar.tabTrack : NSColor.clear)
         layer?.backgroundColor = fill.cgColor
     }
 
@@ -245,14 +244,14 @@ internal final class NoteTabView: NSView {
 internal final class NoteTabBadgeView: NSView {
     internal static let size = NSSize(width: 19, height: 17)
     internal static let radius: CGFloat = 4.5
-    internal static let rimTop = NoteTabBarView.gray(light: 0xDA, dark: 0x20)
-    internal static let rimBottom = NoteTabBarView.gray(light: 0xD0, dark: 0x18)
-    internal static let highlightColor = NoteTabBarView.gray(light: 0xF7, dark: 0x6A)
-    internal static let edgeTop = NoteTabBarView.gray(light: 0xD9, dark: 0x3A)
-    internal static let edgeBottom = NoteTabBarView.gray(light: 0xC9, dark: 0x2E)
-    internal static let topColor = NoteTabBarView.gray(light: 0xE8, dark: 0x58)
-    internal static let bottomColor = NoteTabBarView.gray(light: 0xDB, dark: 0x48)
-    internal static let glyphColor = NoteTabBarView.gray(light: 0x60, dark: 0xD8)
+    internal static let rimTop = PaperTone.color(0xDADADA)
+    internal static let rimBottom = PaperTone.color(0xD0D0D0)
+    internal static let highlightColor = PaperTone.color(0xF7F7F7)
+    internal static let edgeTop = PaperTone.color(0xD9D9D9)
+    internal static let edgeBottom = PaperTone.color(0xC9C9C9)
+    internal static let topColor = PaperTone.color(0xE8E8E8)
+    internal static let bottomColor = PaperTone.color(0xDBDBDB)
+    internal static let glyphColor = PaperTone.color(0x606060)
 
     internal init() {
         super.init(frame: NSRect(origin: .zero, size: Self.size))

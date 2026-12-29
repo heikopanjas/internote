@@ -17,9 +17,12 @@ Press ⌃⌥N in any app, type, press ⌘↩, and the note is a file in a folder
 - **Full-text search.** Results appear while you type.
 - **Structured queries.** Combine contexts, tags, words, and phrases, such as `@Home and (#shopping or milk) not "oat milk"`.
 - **Tabs.** Each note keeps its own caret, scroll position, and undo history.
+- **Properties.** One click shows a note's dates, file, and length, and whether it may be shared. For each of them, and for contexts and tags, you choose in Settings > Properties whether it shows there, around the note's title, or in both places.
 - **AI queries, if you want them.** Ask Claude or OpenAI about a selection, a note, or all notes with a context or tag, with your own API key. The answer can become a note. It can also read linked notes and web pages, and asks you before each one, except for public notes and websites you always allow. Nothing leaves your Mac until you ask, and the popup shows first what goes along.
-- **You decide which notes may be shared.** Mark a note as public, protected, or private with the lock beside its title. For now this counts for AI queries, the only thing that sends notes anywhere. Protected notes are sent only after you agree, private ones never. Notes without a mark count as protected, which you can change in Settings > AI.
-- **Typography.** Text keeps a comfortable line length in the middle of the window. Choose the font, size, and spacing for your notes, from a list or with values of your own, the look of bullets and checkboxes, and a separate monospaced font for the source view.
+- **You decide which notes may be shared.** Mark a note as public, protected, or private in its properties, or with a right-click in the sidebar. If you like, the sidebar shows a lock beside marked notes. For now this counts for AI queries, the only thing that sends notes anywhere. Protected notes are sent only after you agree, private ones never. Notes without a mark count as protected, which you can change in Settings > AI.
+- **Typography.** Text keeps a comfortable line length in the middle of the window. Pick one of four complete looks, such as Book or Compact, or choose the font, size, and spacing for your notes, from a list or with values of your own, the look of bullets and checkboxes, and a separate monospaced font for the source view.
+- **Paper.** Read on white, eggshell, ivory, sepia, blue, or gray paper, for the whole window or only parts of it, with softer or stronger text. Internote always has a light look.
+- **Print and PDF.** Notes look as good on paper as on the screen, with page breaks that keep headings with their text. Private notes ask first.
 - **Safe with other editors.** If another app changes a note while you edit it, Internote asks which version to keep. Text you hadn't saved comes back after a crash.
 
 ## Install
@@ -42,6 +45,8 @@ The prereleases on the [releases page](https://github.com/heikopanjas/internote/
 | ⌘↩ | Save the new note |
 | ⌘L | Turn a line of the new note into a checklist item, and back |
 | ⌘F | Search |
+| ⌘P | Print the note |
+| ⇧⌘P | Open or close the popup with the note's properties |
 | ⇧⌘F | Open or close the popup for structured queries |
 | ⇧⌘I | Open or close the popup for AI queries |
 | ⌘↩, ⌘D | In the popup for AI queries: allow or refuse a link the model wants to read, or send protected notes or leave them out |

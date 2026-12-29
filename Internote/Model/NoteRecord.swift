@@ -16,6 +16,8 @@ internal struct NoteRecord: Equatable, Sendable {
     internal let tags: [String]
     /// Whether the note is deleted: its file has the file tag `@Trash`.
     internal let isTrashed: Bool
+    /// What the note says about its sharing, only for lists: whatever sends a note reads it from the note itself.
+    internal let sharing: NoteSharing?
     /// The reader's text of the note, for search.
     internal let body: String
 }

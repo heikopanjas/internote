@@ -5,15 +5,17 @@ import IntertextStyle
 
 /// Turns Intertext's resolved styles into AppKit attributes, as Interdict's `Typography.attributes(for:)` does for its roles.
 ///
-/// Colors stay in the app: body text is `labelColor`, links are `controlAccentColor`, and raw source is `secondaryLabelColor`.
+/// Colors stay in the app: body text has the color of the chosen contrast, links are `controlAccentColor`, and raw source is `secondaryLabelColor`.
 @MainActor
 internal struct NotesTypography {
     internal static let languageAttribute = NSAttributedString.Key(kCTLanguageAttributeName as String)
 
     internal let fonts: NotesFontProvider
+    private let textColor: NSColor
 
-    internal init(fonts: NotesFontProvider = .shared) {
+    internal init(fonts: NotesFontProvider = .shared, contrast: TextContrast = .normal) {
         self.fonts = fonts
+        self.textColor = contrast.textColor
     }
 
     internal func font(_ style: TextStyle) -> NSFont {
@@ -43,7 +45,7 @@ internal struct NotesTypography {
     internal func attributes(text style: TextStyle, block: BlockStyle, language: String?) -> [NSAttributedString.Key: Any] {
         let font = self.font(style)
         var attributes: [NSAttributedString.Key: Any] = [
-            .font: font, .foregroundColor: NSColor.labelColor, .ligature: style.ligatures == true ? 1 : 0,
+            .font: font, .foregroundColor: self.textColor, .ligature: style.ligatures == true ? 1 : 0,
             .paragraphStyle: Self.paragraphStyle(block, text: style)
         ]
         if style.italic == true, NotesFontProvider.isItalic(font) == false {

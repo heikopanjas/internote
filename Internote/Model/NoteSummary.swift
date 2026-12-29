@@ -11,6 +11,8 @@ internal struct NoteSummary: Equatable, Sendable {
     internal let contexts: [String]
     internal let tags: [String]
     internal let modified: Date
+    /// What the note says about its sharing, when it was indexed.
+    internal let sharing: NoteSharing?
     /// The search snippet with its matches marked, or the first line of the body.
     internal var excerpt: String
 }

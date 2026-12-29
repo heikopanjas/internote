@@ -104,9 +104,11 @@ struct CaptureControllerTests {
         }
         controller.show()
         controller.titleView.show("Tagebuch")
+        controller.properties.onSetSharing(.protected)
         controller.header.sharingBadge.onChoose(.public)
+        #expect(controller.header.sharingBadge.own == .public)
         controller.panel.onSetSharing(.private)
-        #expect(controller.header.sharingBadge.own == .private)
+        #expect(controller.sharing == .private)
         #expect(controller.panel.sharing == .private)
         controller.textView.undoManager?.undo()
         #expect(controller.sharing == nil)
@@ -122,7 +124,108 @@ struct CaptureControllerTests {
         await controller.saveTask?.value
         #expect(saved == [CaptureDraft(title: "Tagebuch", sharing: .private)])
         #expect(controller.sharing == nil)
-        #expect(controller.header.sharingBadge.own == nil)
+    }
+
+    @Test func theDraftsPropertiesOpenFromThePanel() async throws {
+        let controller = self.make(screen: NSScreen.testFrame)
+        defer { controller.panel.orderOut(nil) }
+        let popup = controller.properties
+        let click = { (time: TimeInterval) in
+            NSEvent.mouseEvent(
+                with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: time, windowNumber: 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)
+        }
+        controller.show()
+        controller.textView.string = "- [ ] *Milch*"
+        #expect(controller.panel.propertiesButton.target === controller)
+        controller.popups.currentEvent = { click(1) }
+        controller.clickedPropertiesButton(nil)
+        await popup.loadTask?.value
+        #expect(popup.isShown == true)
+        #expect(popup.panel.parent === controller.panel)
+        #expect(controller.panel.propertiesButton.isFilled == true)
+        #expect(popup.sizeLabel.stringValue == "1 word, 5 characters")
+        #expect(popup.pathLabel.isHiddenOrHasHiddenAncestor == true)
+        popup.sharingButton.onChoose(.private)
+        #expect(controller.sharing == .private)
+        #expect(popup.sharingButton.own == .private)
+        controller.header.propertiesDisplay[.mentions] = .popup
+        popup.propertiesDisplay[.mentions] = .popup
+        let home = Mention(kind: .context, name: "Home")
+        controller.set(home, isOn: true)
+        popup.reload()
+        #expect(controller.mentionBar.isHidden == true)
+        #expect(popup.mentionBar.mentions.map(\.mention) == [home])
+        try #require(popup.mentionBar.chips.first).removeButton.performClick(nil)
+        #expect(controller.mentions.isEmpty == true)
+        #expect(popup.mentionBar.mentions.isEmpty == true)
+        // A click on the button makes the panel the key window first.
+        controller.popups.currentEvent = { click(2) }
+        controller.panel.becomeKey()
+        controller.clickedPropertiesButton(nil)
+        #expect(popup.isShown == false)
+        #expect(controller.panel.propertiesButton.isFilled == false)
+        #expect(controller.panel.isVisible == true)
+        // The menu's command opens it, and it goes away with the panel.
+        controller.panel.toggleProperties(nil)
+        #expect(popup.isShown == true)
+        controller.cancel()
+        #expect(popup.isShown == false)
+        #expect(controller.panel.isVisible == false)
+    }
+
+    @Test func theHeaderCanShowTheDraftsSize() async {
+        let controller = self.make(screen: NSScreen.testFrame)
+        defer { controller.panel.orderOut(nil) }
+        let line = controller.header.propertyLine
+        line.updateDelay = .milliseconds(1)
+        controller.onSave = { _ in true }
+        // A draft has neither a file nor dates.
+        controller.header.propertiesDisplay = PropertiesDisplay(places: [.created: .header, .modified: .both, .file: .both, .size: .header])
+        await line.loadTask?.value
+        #expect(line.shownText == "0 words")
+        controller.show()
+        self.type("Milch und Brot", in: controller)
+        await line.waitTask?.value
+        await line.loadTask?.value
+        #expect(line.shownText == "3 words")
+        controller.save()
+        await controller.saveTask?.value
+        await line.waitTask?.value
+        await line.loadTask?.value
+        #expect(line.shownText == "0 words")
+    }
+
+    /// While the draft is saved nothing about it changes, and afterwards it can again.
+    @Test func aFailedSaveGivesTheSharingBack() async {
+        let controller = self.make(screen: NSScreen.testFrame)
+        defer { controller.panel.orderOut(nil) }
+        let menu = controller.properties.sharingButton
+        var wasEnabled = true
+        controller.onSave = { _ in
+            wasEnabled = menu.isEnabled
+            return false
+        }
+        controller.show()
+        controller.titleView.show("Tagebuch")
+        controller.panel.toggleProperties(nil)
+        #expect(menu.isEnabled == true)
+        controller.save()
+        await controller.saveTask?.value
+        #expect(wasEnabled == false)
+        #expect(menu.isEnabled == true)
+        controller.cancel()
+    }
+
+    @Test func theDraftIsOnThePaperOfNotes() {
+        let controller = self.make()
+        controller.apply(PaperSettings(isWholeWindow: false, page: .ivory, titleBar: .gray))
+        #expect(controller.textView.backgroundColor == PaperTone.ivory.page)
+        #expect(controller.header.tone == .ivory)
+        #expect(controller.panel.titlebarAppearsTransparent == true)
+        #expect(controller.panel.backgroundColor == PaperTone.gray.titleBar)
+        controller.apply(PaperSettings())
+        #expect(controller.panel.titlebarAppearsTransparent == false)
+        #expect(controller.panel.backgroundColor == .windowBackgroundColor)
     }
 
     @Test func savingWritesClearsAndHides() async {

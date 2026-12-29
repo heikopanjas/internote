@@ -36,6 +36,24 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
     internal var onDelete: (String, Bool) -> Void = { _, _ in }
     /// Called with the note to take out of the Trash.
     internal var onPutBack: (String) -> Void = { _ in }
+    /// Called with a note and the sharing to give it, or nil to take its own away.
+    internal var onSetSharing: (String, NoteSharing?) -> Void = { _, _ in }
+    /// Whether notes with a sharing of their own have a lock.
+    internal var showsSharing = false {
+        didSet {
+            if self.showsSharing != oldValue {
+                self.outlineView.reloadData(forRowIndexes: IndexSet(integersIn: 0 ..< self.outlineView.numberOfRows), columnIndexes: [0])
+            }
+        }
+    }
+    /// The paper of the sidebar; white is the system's material.
+    internal var tone = PaperTone.white {
+        didSet {
+            self.showTone()
+        }
+    }
+    /// Covers the material with a paper tone.
+    private let paper = NSBox()
     private var selectedKey = "entry:\(NoteFilter.all)"
     /// Set while the tree is replaced, so the selection it restores isn't reported, nor are the entries it opens.
     private var isReloading = false
@@ -59,6 +77,13 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         for item in menu.items {
             item.target = self
         }
+        let sharing = NSMenuItem(title: String(localized: "Sharing"), action: nil, keyEquivalent: "")
+        let choices = NSMenu(title: sharing.title)
+        for item in NoteSharing.menuItems(target: self, action: #selector(self.setSharing(_:))) {
+            choices.addItem(item)
+        }
+        sharing.submenu = choices
+        menu.insertItem(sharing, at: 1)
         self.outlineView.menu = menu
         let scrollView = NSScrollView()
         scrollView.documentView = self.outlineView
@@ -70,6 +95,12 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         let view = NSVisualEffectView()
         view.material = .sidebar
         view.blendingMode = .behindWindow
+        self.paper.boxType = .custom
+        self.paper.borderWidth = 0
+        self.paper.autoresizingMask = [.width, .height]
+        self.paper.frame = view.bounds
+        view.addSubview(self.paper)
+        self.showTone()
         for subview in [self.searchField, scrollView] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
@@ -84,6 +115,11 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
         self.view = view
+    }
+
+    private func showTone() -> Void {
+        self.paper.isHidden = self.tone.sidebar == nil
+        self.paper.fillColor = self.tone.sidebar ?? .clear
     }
 
     /// Shows new content, keeping open entries and the selection; a selected entry that is gone gives way to All Notes.
@@ -199,7 +235,7 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
 
     /// Deletes the selected note, through Edit › Delete or the Delete keys.
     @objc internal func delete(_ sender: Any?) -> Void {
-        if case .note(let path, _, let filter)? = self.selectedNode?.kind {
+        if case .note(let path, _, _, let filter)? = self.selectedNode?.kind {
             self.onDelete(path, filter == .trash)
         }
     }
@@ -207,6 +243,12 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
     @objc internal func putBack(_ sender: Any?) -> Void {
         if let node = self.targetNode, let path = node.notePath, node.filter == .trash {
             self.onPutBack(path)
+        }
+    }
+
+    @objc internal func setSharing(_ sender: NSMenuItem) -> Void {
+        if let path = self.targetNode?.notePath {
+            self.onSetSharing(path, sender.sharing)
         }
     }
 
@@ -223,6 +265,14 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         }
         if menuItem.action == #selector(self.putBack(_:)) {
             return self.targetNode?.notePath != nil && self.targetNode?.filter == .trash
+        }
+        if menuItem.action == #selector(self.setSharing(_:)) {
+            guard case .note(_, _, let sharing, _)? = self.targetNode?.kind else {
+                menuItem.state = .off
+                return false
+            }
+            menuItem.state = menuItem.sharing == sharing ? .on : .off
+            return true
         }
         guard menuItem.action == #selector(NSText.delete(_:)) else {
             return true
@@ -281,8 +331,8 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
                 return SidebarSectionView(title: title)
             case .entry(_, let title, let symbol, let count):
                 view = SidebarEntryView(title: title, symbol: symbol, count: count)
-            case .note(_, let title, _):
-                view = SidebarEntryView(title: title, symbol: "doc.text", count: nil)
+            case .note(_, let title, let sharing, _):
+                view = SidebarEntryView(title: title, symbol: "doc.text", count: nil, sharing: self.showsSharing == true ? sharing : nil)
         }
         view.textField?.font = self.rowFont
         return view

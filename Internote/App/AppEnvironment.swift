@@ -13,8 +13,11 @@ internal struct AppEnvironment {
     internal let shortcuts: ShortcutRegistry
     internal let screens: any ScreenLocating
     internal let recycler: any Recycling
+    internal let revealer: any FileRevealing
     internal let urlOpener: any URLOpening
     internal let alerts: any AlertPresenting
+    internal let printer: any NotePrinting
+    internal let pdfChooser: PDFChooser
     internal let updater: any UpdaterControlling
     /// Whether the updater runs. Debug builds never check, so a development build doesn't replace itself with a release.
     internal let updatesEnabled: Bool
@@ -40,7 +43,8 @@ internal struct AppEnvironment {
         let application = NSApplication.shared
         return AppEnvironment(
             preferences: Preferences(store: UserDefaults.standard), application: application, menuHost: application, terminator: application,
-            folderChooser: .live, library: .live, shortcuts: .live, screens: SystemScreenLocator(), recycler: NSWorkspace.shared, urlOpener: NSWorkspace.shared, alerts: AlertPresenter(),
+            folderChooser: .live, library: .live, shortcuts: .live, screens: SystemScreenLocator(), recycler: NSWorkspace.shared, revealer: NSWorkspace.shared,
+            urlOpener: NSWorkspace.shared, alerts: AlertPresenter(), printer: NotePrinter(), pdfChooser: .live,
             // The updater keeps Sparkle's user interface alive, so the controller that made both isn't needed any longer.
             updater: SPUStandardUpdaterController(startingUpdater: Self.startsUpdater, updaterDelegate: nil, userDriverDelegate: nil).updater,
             updatesEnabled: Self.startsUpdater,

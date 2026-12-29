@@ -1,14 +1,14 @@
 import AppKit
 
-/// A note's contexts and tags below its title.
+/// A note's contexts and tags, below its title or in the popup for properties.
 @MainActor
 internal final class MentionBarView: ChipBarView {
     /// Called with a context or a tag to take out of the note.
     internal var onRemove: (Mention) -> Void = { _ in }
     internal private(set) var mentions: [ShownMention] = []
 
-    override internal init(inset: CGFloat) {
-        super.init(inset: inset)
+    override internal init(inset: CGFloat, padding: CGFloat = 12, bottomPadding: CGFloat = 12) {
+        super.init(inset: inset, padding: padding, bottomPadding: bottomPadding)
         self.onRemoveChip = { [weak self] index in
             if let mention = self?.mentions[index].mention {
                 self?.onRemove(mention)

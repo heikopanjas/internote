@@ -1,41 +1,56 @@
 import AppKit
 
-/// The panel above a note's text, in the editor and the capture panel: the title, below it the contexts and tags, and the sharing at the
-/// upper right.
+/// The panel above a note's text, in the editor and the capture panel: the title, and those of the note's properties that
+/// the settings show here: the contexts and tags below the title, and then the others in one line.
 @MainActor
 internal final class NoteHeaderView: NSView {
-    /// The space below the title when there are no contexts and tags.
+    /// The space below everything.
     private static let bottomPadding: CGFloat = 12
-    private static let badgeMargin: CGFloat = 12
-    /// In the middle of the title's first line at the usual sizes.
-    private static let badgeTop: CGFloat = 17
 
     internal let titleView: NoteTitleView
     internal let mentionBar: MentionBarView
-    internal let sharingBadge = SharingBadgeView()
+    internal let propertyLine: PropertyLineView
+    internal var sharingBadge: SharingBadgeView {
+        return self.propertyLine.sharingBadge
+    }
+    internal var propertiesDisplay = PropertiesDisplay() {
+        didSet {
+            self.sharingBadge.standard = self.propertiesDisplay.standardSharing
+            self.updateMentionBar()
+            self.propertyLine.shown = Set(NoteProperty.allCases.filter { $0 != .mentions && self.propertiesDisplay[$0].isInHeader == true })
+        }
+    }
+    /// The paper behind the title.
+    internal var tone = PaperTone.white {
+        didSet {
+            self.needsDisplay = true
+        }
+    }
     /// The space at both sides, which follows the text's.
     internal var inset: CGFloat {
         didSet {
             self.titleView.inset = self.inset
             self.mentionBar.inset = self.inset
+            self.propertyLine.inset = self.inset
         }
     }
+    /// The note's contexts and tags, whether they show here or not.
+    internal private(set) var mentions: [ShownMention] = []
     private let stack = NSStackView()
 
     /// `inset` is the space at both sides, so the title and the names start where the text, `body`, does.
     internal init(inset: CGFloat, body: NSTextView) {
         self.inset = inset
         self.titleView = NoteTitleView(inset: inset, body: body)
-        self.mentionBar = MentionBarView(inset: inset)
+        self.mentionBar = MentionBarView(inset: inset, bottomPadding: 0)
+        self.propertyLine = PropertyLineView(inset: inset)
         super.init(frame: .zero)
-        self.stack.setViews([self.titleView, self.mentionBar], in: .top)
+        self.stack.setViews([self.titleView, self.mentionBar, self.propertyLine], in: .top)
         self.stack.orientation = .vertical
         self.stack.spacing = 0
+        self.stack.edgeInsets.bottom = Self.bottomPadding
         self.stack.translatesAutoresizingMaskIntoConstraints = false
-        self.titleView.leastTrailingInset = NoteSharing.badgeSize.width + 2 * Self.badgeMargin
-        self.sharingBadge.translatesAutoresizingMaskIntoConstraints = false
         self.addSubview(self.stack)
-        self.addSubview(self.sharingBadge)
         NSLayoutConstraint.activate([
             self.stack.topAnchor.constraint(equalTo: self.topAnchor),
             self.stack.bottomAnchor.constraint(equalTo: self.bottomAnchor),
@@ -43,12 +58,8 @@ internal final class NoteHeaderView: NSView {
             self.stack.trailingAnchor.constraint(equalTo: self.trailingAnchor),
             self.titleView.widthAnchor.constraint(equalTo: self.stack.widthAnchor),
             self.mentionBar.widthAnchor.constraint(equalTo: self.stack.widthAnchor),
-            self.sharingBadge.topAnchor.constraint(equalTo: self.topAnchor, constant: Self.badgeTop),
-            self.sharingBadge.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -Self.badgeMargin),
-            self.sharingBadge.widthAnchor.constraint(equalToConstant: NoteSharing.badgeSize.width),
-            self.sharingBadge.heightAnchor.constraint(equalToConstant: NoteSharing.badgeSize.height)
+            self.propertyLine.widthAnchor.constraint(equalTo: self.stack.widthAnchor)
         ])
-        self.show([])
     }
 
     internal required init?(coder: NSCoder) {
@@ -56,12 +67,16 @@ internal final class NoteHeaderView: NSView {
     }
 
     internal func show(_ mentions: [ShownMention]) -> Void {
-        self.mentionBar.show(mentions)
-        self.stack.edgeInsets.bottom = mentions.isEmpty == true ? Self.bottomPadding : 0
+        self.mentions = mentions
+        self.updateMentionBar()
+    }
+
+    private func updateMentionBar() -> Void {
+        self.mentionBar.show(self.propertiesDisplay[.mentions].isInHeader == true ? self.mentions : [])
     }
 
     override internal func draw(_ dirtyRect: NSRect) {
-        NSColor.textBackgroundColor.setFill()
+        self.tone.page.setFill()
         self.bounds.fill()
         NSColor.separatorColor.setFill()
         NSRect(x: 0, y: 0, width: self.bounds.width, height: 1).fill()

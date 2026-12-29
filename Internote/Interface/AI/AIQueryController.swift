@@ -28,7 +28,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         }
     }
 
-    internal let panel: PopupPanel
+    internal let panel: FieldPopupPanel
     internal let view = AIQueryView(frame: .zero)
     internal let mentionPicker: MentionPicker
     /// What the user works on: the selection or the open note.
@@ -81,7 +81,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     private var styler = NoteStyler(settings: .standard)
 
     override internal init() {
-        self.panel = PopupPanel(title: String(localized: "AI Query"), symbol: "sparkles", contentHeight: 60)
+        self.panel = FieldPopupPanel(title: String(localized: "AI Query"), symbol: "sparkles", contentHeight: 60)
         self.mentionPicker = MentionPicker(textView: self.panel.editor, use: .attaching)
         super.init()
         self.panel.field.delegate = self
@@ -128,10 +128,6 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     }
 
     // MARK: - Opening and closing
-
-    internal var isShown: Bool {
-        return self.panel.isShown
-    }
 
     /// Opens the popup with what the user works on now, and the contexts and tags added before.
     internal func show(over window: NSWindow, under anchor: NSView) -> Void {

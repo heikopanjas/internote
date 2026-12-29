@@ -11,6 +11,10 @@ struct PreferencesTests {
         #expect(preferences.typographySettings == .standard)
         #expect(preferences.captureHints == .bottom)
         #expect(preferences.standardSharing == .protected)
+        #expect(preferences.propertiesTextSize == .sidebar)
+        #expect(preferences.showsSidebarLocks == false)
+        #expect(preferences.propertyPlaces.isEmpty == true)
+        #expect(preferences.propertiesDisplay == PropertiesDisplay(standardSharing: .protected, places: [.mentions: .header, .size: .popup]))
     }
 
     @Test func unknownTypographyValuesResetOnlyTheirChoice() {
@@ -50,6 +54,20 @@ struct PreferencesTests {
         #expect(preferences.captureHints == .top)
         preferences.standardSharing = .private
         #expect(preferences.standardSharing == .private)
+        preferences.propertiesTextSize = .large
+        #expect(preferences.propertiesTextSize == .large)
+        preferences.showsSidebarLocks = true
+        #expect(preferences.showsSidebarLocks == true)
+        preferences.propertyPlaces = [.mentions: .both, .size: .header]
+        #expect(preferences.propertyPlaces == [.mentions: .both, .size: .header])
+        #expect(preferences.propertiesDisplay == PropertiesDisplay(standardSharing: .private, places: [.mentions: .both, .size: .header]))
+        // A value that isn't known counts as none.
+        store.set(["size": "nowhere", "file": "both", "color": "popup"], forKey: "propertyPlaces")
+        #expect(preferences.propertyPlaces == [.file: .both])
+        #expect(preferences.paperSettings == PaperSettings())
+        let paper = PaperSettings(isWholeWindow: false, page: .ivory, titleBar: .gray, sidebar: .sepia)
+        preferences.paperSettings = paper
+        #expect(preferences.paperSettings == paper)
         preferences.openNotes = ["a.org", "sub/b.org"]
         preferences.activeNote = "a.org"
         preferences.mainWindowFrame = "100 100 800 600 0 0 1440 900 "

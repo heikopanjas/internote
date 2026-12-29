@@ -2,9 +2,6 @@ import AppKit
 
 /// How the sharing of a note looks: a lock that is closed, open, or open with a warning.
 extension NoteSharing {
-    /// Room for the widest symbol.
-    internal static let badgeSize = NSSize(width: 26, height: 22)
-
     internal var symbolName: String {
         switch self {
             case .public:

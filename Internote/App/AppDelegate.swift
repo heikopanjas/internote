@@ -47,11 +47,13 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let general = GeneralSettingsViewController(
             notesFolder: self.notesFolder, chooser: environment.folderChooser, preferences: environment.preferences)
         let typography = TypographySettingsViewController(preferences: environment.preferences, fontChooser: environment.fontChooser)
+        let paper = PaperSettingsViewController(preferences: environment.preferences)
         let source = SourceSettingsViewController(preferences: environment.preferences)
         self.about = AboutSettingsViewController(info: environment.info, updater: environment.updater, updatesEnabled: environment.updatesEnabled)
         self.models = ModelCatalog(listings: ProviderID.allCases.map { Self.client(for: $0, in: environment) })
+        let properties = PropertiesSettingsViewController(preferences: environment.preferences)
         let ai = AISettingsViewController(preferences: environment.preferences, catalog: self.models, keychain: environment.keychain)
-        self.settingsWindow = SettingsWindowController(panes: [general, typography, source, ai, self.about], application: environment.application)
+        self.settingsWindow = SettingsWindowController(panes: [general, typography, paper, source, properties, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         super.init()
         // The delegate owns the capture controller and the main window, so it outlives every call of these closures.
@@ -83,6 +85,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.onDelete = { [unowned self] path, isTrashed in
             self.deleteNote(path, isTrashed: isTrashed)
         }
+        self.mainWindow.onPrint = { [unowned self] in
+            self.printNote()
+        }
+        self.mainWindow.onExport = { [unowned self] in
+            self.exportNote()
+        }
         self.mainWindow.onPutBack = { [unowned self] path in
             self.putBack(path)
         }
@@ -99,6 +107,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.mainWindow.tabs.onChange = { [unowned self] in
             self.saveTabs()
+            self.mainWindow.properties.reload()
         }
         self.capture.onOpenLink = { [unowned self] destination in
             self.openLink(destination, from: nil)
@@ -109,13 +118,22 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         typography.onChange = { [unowned self] in
             self.applyTypography()
         }
-        self.applySharing()
+        self.connectProperties()
         ai.onSharingChange = { [unowned self] in
-            self.applySharing()
+            self.applyProperties()
+        }
+        properties.onChange = { [unowned self] in
+            self.applyProperties()
         }
         self.connectAIQuery(settings: ai)
         self.mainWindow.aiQuery.apply(settings)
         self.applySource()
+        self.applyPaper()
+        paper.onChange = { [unowned self] in
+            self.applyPaper()
+            self.applyTypography()
+            self.applySource()
+        }
         source.onChange = { [unowned self] in
             self.applySource()
         }
@@ -360,11 +378,32 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.toggleAIQuery()
     }
 
-    /// Shows the sharing of unmarked notes in the tabs and the capture panel.
-    private func applySharing() -> Void {
-        let sharing = self.environment.preferences.standardSharing
-        self.mainWindow.tabs.standardSharing = sharing
-        self.capture.header.sharingBadge.standard = sharing
+    private func connectProperties() -> Void {
+        for popup in [self.mainWindow.properties, self.capture.properties] {
+            popup.font = { [unowned self] in
+                return self.environment.preferences.propertiesTextSize.pointSize.map(NSFont.systemFont(ofSize:)) ?? self.mainWindow.sidebar.rowFont
+            }
+        }
+        let revealer = self.environment.revealer
+        self.mainWindow.properties.onReveal = { url in
+            revealer.activateFileViewerSelecting([url])
+        }
+        self.mainWindow.onSetSharing = { [unowned self] path, sharing in
+            self.setSharing(sharing, of: path)
+        }
+        self.applyProperties()
+    }
+
+    /// Follows the settings for properties and for the sharing of unmarked notes, everywhere they show.
+    private func applyProperties() -> Void {
+        let display = self.environment.preferences.propertiesDisplay
+        self.mainWindow.tabs.propertiesDisplay = display
+        self.mainWindow.sidebar.showsSharing = self.environment.preferences.showsSidebarLocks
+        self.capture.header.propertiesDisplay = display
+        for popup in [self.mainWindow.properties, self.capture.properties] {
+            popup.propertiesDisplay = display
+            popup.reload()
+        }
     }
 
     /// Finds the notes for AI queries, with the setting for unmarked notes as it is now; nil without a library.
@@ -478,6 +517,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
+    private func applyPaper() -> Void {
+        let paper = self.environment.preferences.paperSettings
+        self.mainWindow.paper = paper
+        self.capture.apply(paper)
+    }
+
     /// Gives the editor and the capture panel the Source settings.
     private func applySource() -> Void {
         let settings = self.environment.preferences.sourceSettings
@@ -535,6 +580,77 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 await self.show(error, changing: url, in: library)
             }
         }
+    }
+
+    /// Gives a note of the sidebar this sharing, or takes its own away for nil. An open note is changed in its tab, where the change can be
+    /// undone.
+    @discardableResult
+    internal func setSharing(_ sharing: NoteSharing?, of path: String) -> Task<Void, Never>? {
+        guard let library = self.library else {
+            return nil
+        }
+        let url = library.folder.appending(path: path)
+        return Task {
+            do {
+                if let editor = self.mainWindow.tabs.editors.first(where: { $0.url == url && $0.canEditHeader == true }) {
+                    editor.set(sharing: sharing)
+                    await library.save(url)
+                }
+                else {
+                    try await library.setSharing(sharing, in: url)
+                }
+            }
+            catch {
+                await self.show(error, changing: url, in: library)
+            }
+        }
+    }
+
+    // MARK: - Paper
+
+    /// Prints the active tab's note with the system's dialog.
+    @discardableResult
+    internal func printNote() -> Task<Void, Never> {
+        return Task {
+            if let note = await self.noteForPaper(action: String(localized: "Print")) {
+                self.environment.printer.print(note, in: self.mainWindow.window)
+            }
+        }
+    }
+
+    /// Saves the active tab's note as a PDF where the user wants it, on the paper of the last print.
+    @discardableResult
+    internal func exportNote() -> Task<Void, Never> {
+        return Task {
+            let window = self.mainWindow.window
+            guard let note = await self.noteForPaper(action: String(localized: "Export")), let url = await self.environment.pdfChooser.chooseFile(named: note.name, for: window) else {
+                return
+            }
+            do {
+                try NotePages(note: note, paper: self.environment.printer.paper).pdf().write(to: url, options: .atomic)
+            }
+            catch {
+                let message = String(localized: "Internote couldn't save “\(url.lastPathComponent)”.")
+                _ = await self.environment.alerts.show(message, detail: error.localizedDescription, buttons: [String(localized: "OK")], in: window)
+            }
+        }
+    }
+
+    /// The active tab's note as it is now; nil without one, and when it is private and the user decides against it.
+    private func noteForPaper(action: String) async -> PrintedNote? {
+        guard let editor = self.mainWindow.editor, editor.url != nil, let name = editor.noteTitle else {
+            return nil
+        }
+        editor.finishMentions()
+        if editor.sharing ?? self.environment.preferences.standardSharing == .private {
+            let choice = await self.environment.alerts.show(
+                String(localized: "“\(name)” is private."), detail: String(localized: "On paper or as a PDF, others can read it."),
+                buttons: [String(localized: "Cancel"), action], in: self.mainWindow.window)
+            guard choice == 1 else {
+                return nil
+            }
+        }
+        return await editor.printedNote()
     }
 
     /// Remembers the open tabs for the next launch, by path in the notes folder; not while the tabs of a folder are being

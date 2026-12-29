@@ -1,71 +1,77 @@
 import AppKit
 
-/// The lock at the upper right of a note's header, which says whether the note may leave Internote. A click offers the others.
+/// The first item of the line below a note's title: a lock and a word that say whether the note may leave Internote. A click offers the
+/// other choices.
 @MainActor
-internal final class SharingBadgeView: NSPopUpButton {
-    /// Called with the choice; nil when the note should not say anything itself.
-    internal var onChoose: (NoteSharing?) -> Void = { _ in }
-    /// What the note itself says.
-    internal var own: NoteSharing? {
-        didSet {
-            self.refresh()
-        }
-    }
-    /// What counts for notes that don't say.
-    internal var standard = NoteSharing.protected {
-        didSet {
-            self.refresh()
-        }
-    }
+internal final class SharingBadgeView: SharingPopUpButton {
+    private static let font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+    /// Between the lock and the word.
+    private static let gap: CGFloat = 3
+    /// The strength of the text beside it, and the one where the setting decides.
+    private static let strength = 0.55
+    private static let dimmedStrength = 0.3
 
-    internal init() {
-        super.init(frame: NSRect(origin: .zero, size: NoteSharing.badgeSize), pullsDown: false)
+    /// Called when it shows something else, which has another width.
+    internal var onRefresh: () -> Void = {}
+
+    override internal init() {
+        super.init()
         self.isBordered = false
         // The text keeps the focus.
         self.refusesFirstResponder = true
-        self.autoenablesItems = false
-        for item in NoteSharing.menuItems(target: self, action: #selector(self.choose(_:))) {
-            self.menu?.addItem(item)
-        }
-        self.setAccessibilityLabel(String(localized: "Sharing"))
-        self.refresh()
     }
 
     internal required init?(coder: NSCoder) {
         return nil
     }
 
+    private var shown: NoteSharing {
+        return self.own ?? self.standard
+    }
+
+    // Opaque colors: the transparency of the label colors would count twice, once in the symbol and once more when it is drawn.
+    private var lock: NSImage? {
+        let look = NSImage.SymbolConfiguration(pointSize: Self.font.pointSize, weight: .regular).applying(NSImage.SymbolConfiguration(paletteColors: [.textColor]))
+        return self.shown.symbol?.withSymbolConfiguration(look)
+    }
+
+    private var word: NSAttributedString {
+        return NSAttributedString(string: self.shown.displayName, attributes: [.font: Self.font, .foregroundColor: NSColor.textColor])
+    }
+
     override internal var intrinsicContentSize: NSSize {
-        return NoteSharing.badgeSize
+        var size = self.word.size()
+        if let lock = self.lock {
+            size.width += lock.size.width + Self.gap
+        }
+        return NSSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
     }
 
     override internal var alignmentRectInsets: NSEdgeInsets {
         return NSEdgeInsetsZero
     }
 
-    private func refresh() -> Void {
-        self.select(self.itemArray.first { $0.isSeparatorItem == false && $0.sharing == self.own })
-        let name = (self.own ?? self.standard).displayName
+    override internal func refresh() -> Void {
+        super.refresh()
+        let name = self.shown.displayName
         let description = self.own == nil ? String(localized: "\(name) by default") : name
         self.toolTip = String(localized: "Sharing: \(description)")
         self.setAccessibilityValue(description)
         self.needsDisplay = true
+        self.onRefresh()
     }
 
-    @objc internal func choose(_ sender: NSMenuItem) -> Void {
-        // The button selected the item, but the note may refuse the change.
-        self.refresh()
-        self.onChoose(sender.sharing)
-    }
-
-    /// The symbol alone, without the button's title. It is dimmer where the setting decides.
+    /// The lock and the word alone, without the look of a button. They are dimmer where the setting decides.
     override internal func draw(_ dirtyRect: NSRect) {
-        // An opaque color: the transparency of the label colors would count twice, once in the symbol and once more when it is drawn.
-        let look = NSImage.SymbolConfiguration(pointSize: 14, weight: .medium).applying(NSImage.SymbolConfiguration(paletteColors: [.textColor]))
-        let strength = self.own == nil ? 0.45 : 0.85
-        if let symbol = (self.own ?? self.standard).symbol?.withSymbolConfiguration(look) {
-            let origin = NSPoint(x: self.bounds.midX - symbol.size.width / 2, y: self.bounds.midY - symbol.size.height / 2)
-            symbol.draw(in: NSRect(origin: origin, size: symbol.size), from: .zero, operation: .sourceOver, fraction: strength, respectFlipped: true, hints: nil)
+        if let lock = self.lock, let context = NSGraphicsContext.current?.cgContext {
+            context.saveGState()
+            context.setAlpha(self.own == nil ? Self.dimmedStrength : Self.strength)
+            context.beginTransparencyLayer(auxiliaryInfo: nil)
+            let origin = NSPoint(x: 0, y: self.bounds.midY - lock.size.height / 2)
+            lock.draw(in: NSRect(origin: origin, size: lock.size), from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+            self.word.draw(at: NSPoint(x: lock.size.width + Self.gap, y: self.bounds.midY - self.word.size().height / 2))
+            context.endTransparencyLayer()
+            context.restoreGState()
         }
     }
 }

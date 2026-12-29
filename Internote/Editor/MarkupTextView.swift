@@ -10,6 +10,13 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// Plain text, under its name and the older one AppKit copies it with.
     private static let textTypes: [NSPasteboard.PasteboardType] = [.string, NSPasteboard.PasteboardType("NSStringPboardType")]
 
+    /// The paper the text is on, also around it.
+    internal var tone = PaperTone.white {
+        didSet {
+            self.backgroundColor = self.tone.page
+            self.enclosingScrollView?.backgroundColor = self.tone.page
+        }
+    }
     /// The least space around the text.
     internal var margins = NSSize.zero {
         didSet {
@@ -69,6 +76,12 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     private var hiddenText: HiddenText {
         return HiddenText(text: self.textStorage ?? NSTextStorage())
+    }
+
+    /// The scroll view shows beyond a short text.
+    override internal func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        self.enclosingScrollView?.backgroundColor = self.tone.page
     }
 
     // MARK: - The column
