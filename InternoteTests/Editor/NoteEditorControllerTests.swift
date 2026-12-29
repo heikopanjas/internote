@@ -345,6 +345,68 @@ struct NoteEditorControllerTests {
         #expect(self.shown == "Von Emacs?\n")
     }
 
+    /// The bar goes once there is nothing left to choose: with the next save, or when the file changes again before it.
+    @Test(arguments: [true, false])
+    func takingEditsBackDuringAConflictShowsTheFile(isSaved: Bool) async throws {
+        let url = try await self.open(":PROPERTIES:\n:ID: x\n:END:\nAlt\n")
+        self.library.onEvent = { event in
+            self.editor.handle(event)
+        }
+        try self.caret(after: "Alt")
+        self.type("!")
+        try self.notes.write("a.org", ":PROPERTIES:\n:ID: x\n:END:\nNeu\n")
+        await self.library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        #expect(self.editor.banner.isHidden == false)
+        self.editor.noteUndoManager.undo()
+        #expect(self.shown == "Alt\n")
+        if isSaved == true {
+            await self.library.save(url)
+            #expect(self.shown == "Neu\n")
+        }
+        else {
+            try self.notes.write("a.org", ":PROPERTIES:\n:ID: x\n:END:\nNeuer\n")
+            await self.library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+            #expect(self.shown == "Neuer\n")
+        }
+        #expect(self.editor.banner.isHidden == true)
+    }
+
+    /// The text view has to have the very bytes of the source, or the places of later edits are wrong.
+    @Test func anotherSpellingReachesTheText() async throws {
+        let header = ":PROPERTIES:\n:ID: x\n:END:\n"
+        let url = try await self.open(header + "\u{E9}a\u{301} x\n")
+        _ = self.library.replace(header.utf8.count ..< header.utf8.count + 5, with: "e\u{301}\u{E1}", in: url)
+        self.editor.set(Mention(kind: .tag, name: "neu"), isOn: true)
+        #expect(self.shown.isIdentical(to: "e\u{301}\u{E1} x\n") == true)
+        self.editor.textView.insertText("!", replacementRange: NSRange(location: 2, length: 0))
+        let source = try #require(self.library.live.session.documents[url]?.text.string)
+        #expect(source.isIdentical(to: header + "#+FILETAGS: :neu:\ne\u{301}!\u{E1} x\n") == true)
+    }
+
+    /// The undo history of the note doesn't fit once its source was spelled differently.
+    @Test func anUndoHistoryNeedsTheSameBytes() async throws {
+        let header = ":PROPERTIES:\n:ID: x\n:END:\n"
+        let url = try await self.open(header + "\u{E9}a\u{301}\n")
+        let history = self.editor.noteUndoManager
+        self.editor.toggleSource()
+        self.editor.toggleSource()
+        #expect(self.editor.noteUndoManager === history)
+        self.editor.toggleSource()
+        _ = self.library.replace(header.utf8.count ..< header.utf8.count + 5, with: "e\u{301}\u{E1}", in: url)
+        self.editor.followSource()
+        self.editor.toggleSource()
+        #expect(self.editor.noteUndoManager !== history)
+    }
+
+    /// A header without a final line ending gets one before the first text; any ending is one.
+    @Test(arguments: [("#+TITLE: T", "#+TITLE: T\nx"), ("#+TITLE: T\n", "#+TITLE: T\nx"), ("#+TITLE: T\r", "#+TITLE: T\rx"), ("#+TITLE: T\r\n", "#+TITLE: T\r\nx")])
+    func theFirstTextStartsItsOwnLine(source: String, expected: String) async throws {
+        let url = try await self.open(source)
+        self.editor.textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        #expect(self.library.live.session.documents[url]?.text.string.hasSuffix(expected) == true)
+        #expect(self.shown == "x")
+    }
+
     @Test func aFailedSaveShowsInThePaneUntilItWorks() async throws {
         let url = try await self.open("Alt\n")
         self.library.onEvent = { event in

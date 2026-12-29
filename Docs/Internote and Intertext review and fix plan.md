@@ -15,10 +15,12 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F03](#f03) | Internote 0.48.1 | `HeaderInverseTests` and `EditorSharingTests`, compared by bytes. |
 | [F04](#f04) | Internote 0.48.1 | `AIQueryControllerTests` and `LinkReaderTests`, with suspended collection and changes during the prompt. |
 | [F05](#f05) | Internote 0.48.1 | `SourceLinesTests`, also for mixed endings and a byte order mark. Intertext needed no change. |
+| [F07](#f07) | Internote 0.48.2, Intertext 0.21.2 | `ExactBytesTests`, `PresentationTrackerTests`, `NotesLibraryTests` and `NoteEditorControllerTests`, with spellings of equal and other length. Both survive two launches with opening and closing until one is chosen. |
+| [F08](#f08) | Internote 0.48.2, Intertext 0.21.2 | `NotesLibraryTests.withoutEditsAConflictTakesTheFile` for saving, closing, quitting and another change, each with a restart, and `NoteIndexerTests`, which compares with a rebuilt index. The note adopts the file. |
 | [F13](#f13) | Intertext 0.21.1 | `SharedHistoryTests`, with the named example and 40 random sequences compared with full texts. |
 | [F49](#f49) | Internote 0.48.1 | `test_release.py`, `make-appcast.sh` with a throwaway key, and the release of 0.48.1, whose online feed has the address and length of the published zip. |
 
-These are all P0 findings and the one that comes before publishing. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. The other 46 findings are open. The counts and descriptions below are those of the review.
+These are all P0 findings, the one that comes before publishing, and the first two P1 findings. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. F07 and F08 are not released yet. The other 44 findings are open. The counts and descriptions below are those of the review.
 
 ## First actions
 

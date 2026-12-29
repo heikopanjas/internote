@@ -100,12 +100,12 @@ internal final class NotesLibrary {
         guard let source = self.live.session.documents[url]?.text.string ?? file?.text else {
             return nil
         }
-        let isIndexed = self.live.workspace.files[key]?.tree.source.utf8.elementsEqual(source.utf8) == true
+        let isIndexed = self.live.workspace.files[key]?.tree.source.isIdentical(to: source) == true
         let document = isIndexed == true ? self.live.workspace.files[key]?.document : nil
         let theirs = file.flatMap { $0.version == known ? nil : $0.text } ?? self.live.conflict(in: url)?.text
         return CurrentNote(
             url: url, source: source, document: document ?? Normalizer().normalize(org: OrgParser().syntaxTree(source)).document,
-            fileSource: theirs.flatMap { $0.utf8.elementsEqual(source.utf8) == true ? nil : $0 })
+            fileSource: theirs.flatMap { $0.isIdentical(to: source) == true ? nil : $0 })
     }
 
     // MARK: - Lifecycle
@@ -242,7 +242,8 @@ internal final class NotesLibrary {
 
     private func report(_ content: NoteFileContent) -> Void {
         let isKnown = self.live.diskVersion(of: content.url) == content.version
-        if isKnown == true, self.live.conflict(in: content.url) == nil {
+        let hadConflict = self.live.conflict(in: content.url) != nil
+        if isKnown == true, hadConflict == false {
             return
         }
         let change = try? self.live.fileChanged(at: content.url, text: content.text, version: content.version)
@@ -253,6 +254,10 @@ internal final class NotesLibrary {
                 // The workspace indexes the reloaded text first, so listeners read the new document.
                 self.live.updateIndex()
                 self.onEvent(.reloaded(content.url.standardizedFileURL, changes))
+                if hadConflict == true {
+                    // The edits had been taken back before, so there is nothing left to choose.
+                    self.onEvent(.conflict(content.url.standardizedFileURL))
+                }
             case .unchanged?:
                 // Another app wrote just the unsaved text. The note is saved then, and a conflict is settled.
                 self.live.updateIndex()
@@ -525,7 +530,7 @@ internal final class NotesLibrary {
             }
             return
         }
-        if let record = record, record.text != content.text, record.startsFrom(content.text) == false {
+        if let record = record, record.text.isIdentical(to: content.text) == false, record.startsFrom(content.text) == false {
             try self.live.open(url, text: record.text, version: nil)
             self.report(content)
             return
@@ -581,15 +586,19 @@ internal final class NotesLibrary {
     internal func resolveConflict(in url: URL, keepingEdits: Bool) async -> [DocumentChange] {
         let url = url.standardizedFileURL
         return await self.inTurn(for: url) {
-            let changes = self.live.resolveConflict(in: url, keepingEdits: keepingEdits)
-            if keepingEdits == false {
-                // The note shows the file now, like after any reload.
-                self.live.updateIndex()
-                self.onEvent(.reloaded(url, changes))
-            }
+            let changes = keepingEdits == true ? self.live.resolveConflict(in: url, keepingEdits: true) : self.takeFile(url)
             _ = await self.saveInTurn(url)
             return changes
         }
+    }
+
+    /// Settles a conflict with the file's text, which the note shows then, like after any reload.
+    private func takeFile(_ url: URL) -> [DocumentChange] {
+        let changes = self.live.resolveConflict(in: url, keepingEdits: false)
+        self.live.updateIndex()
+        self.onEvent(.reloaded(url, changes))
+        self.onEvent(.conflict(url))
+        return changes
     }
 
     /// Whether a command can change the note's text.
@@ -676,6 +685,10 @@ internal final class NotesLibrary {
     private func saveInTurn(_ url: URL) async -> NoteSaveOutcome {
         self.saveTimers[url]?.cancel()
         self.saveTimers[url] = nil
+        if self.live.isDirty(url) == false, self.live.conflict(in: url) != nil {
+            // The edits were taken back, so there is nothing to choose between anymore: the file is the note.
+            _ = self.takeFile(url)
+        }
         var reason: String?
         if case .failed(let message) = await self.write(url) {
             reason = message

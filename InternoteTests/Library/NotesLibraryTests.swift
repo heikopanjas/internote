@@ -1103,6 +1103,121 @@ struct NotesLibraryTests {
         await library.shutDown()
     }
 
+    // MARK: - Spellings that only differ in their bytes
+
+    /// The same characters with as many bytes, and with more.
+    nonisolated static let spellings = [("\u{E9}a\u{301}\n", "e\u{301}\u{E1}\n"), ("\u{E9}\n", "e\u{301}\n")]
+
+    func bytes(_ url: URL) throws -> Data {
+        return try Data(contentsOf: url)
+    }
+
+    /// Nobody knows which one is right, so both are there until the user chooses, however often the app starts.
+    @Test(arguments: Self.spellings, [true, false])
+    func bothSpellingsSurviveUntilOneIsChosen(texts: (disk: String, unsaved: String), keepingEdits: Bool) async throws {
+        let url = try self.notes.write("a.org", texts.disk)
+        await RecoveryStore.leave(RecoveryRecord(document: url, baseDigest: nil, text: texts.unsaved), in: self.recovery.url)
+        for _ in 0 ..< 2 {
+            let library = await self.relaunch()
+            #expect(library.conflicts == [url])
+            await library.closeView(try await library.openView(on: url))
+            #expect(self.text(of: url, in: library)?.isIdentical(to: texts.unsaved) == true)
+            await library.shutDown()
+            #expect(try self.bytes(url) == Data(texts.disk.utf8))
+            #expect(self.recordExists(for: url) == true)
+        }
+        let library = await self.relaunch()
+        _ = await library.resolveConflict(in: url, keepingEdits: keepingEdits)
+        await library.shutDown()
+        #expect(try self.bytes(url) == Data((keepingEdits == true ? texts.unsaved : texts.disk).utf8))
+        #expect(self.recordExists(for: url) == false)
+    }
+
+    @Test(arguments: Self.spellings)
+    func anotherSpellingIsSavedAndReloaded(first: String, second: String) async throws {
+        let header = ":PROPERTIES:\n:ID: x\n:END:\n"
+        let url = try self.notes.write("a.org", header + first)
+        let library = self.makeLibrary()
+        await library.scan()
+        let view = try await library.openView(on: url)
+        let start = header.utf8.count
+        _ = library.replace(start ..< start + first.utf8.count, with: second, in: url)
+        #expect(await library.save(url) == .saved)
+        #expect(try self.bytes(url) == Data((header + second).utf8))
+        // Another app changes it back, first with nothing unsaved, then with an edit.
+        try self.notes.write("a.org", header + first)
+        await self.report(url, to: library)
+        #expect(self.text(of: url, in: library)?.isIdentical(to: header + first) == true)
+        #expect(library.live.recoveryJournal(for: url)?.baseDigest == NoteFiles.version(of: Data((header + first).utf8)).value)
+        _ = library.replace(start ..< start + first.utf8.count, with: second, in: url)
+        try self.notes.write("a.org", header + first + "!")
+        await self.report(url, to: library)
+        #expect(library.conflicts == [url])
+        await library.closeView(view)
+        await library.shutDown()
+    }
+
+    /// Saving unsaved edits that only differ in the spelling, after a crash.
+    @Test(arguments: Self.spellings)
+    func anotherSpellingSurvivesACrash(disk: String, unsaved: String) async throws {
+        let url = try self.notes.write("a.org", disk)
+        await RecoveryStore.leave(RecoveryRecord(document: url, baseDigest: NoteFiles.version(of: Data(disk.utf8)).value, text: unsaved), in: self.recovery.url)
+        let library = await self.relaunch()
+        await library.shutDown()
+        #expect(try self.bytes(url).suffix(unsaved.utf8.count) == Data(unsaved.utf8))
+        #expect(self.recordExists(for: url) == false)
+    }
+
+    // MARK: - Edits that are taken back during a conflict
+
+    enum Ending: CaseIterable {
+        case save, close, quit, event
+    }
+
+    /// Nothing is unsaved then, so the note is what the file says, and the choice is gone.
+    @Test(arguments: Ending.allCases)
+    func withoutEditsAConflictTakesTheFile(ending: Ending) async throws {
+        let old = Self.withID
+        let new = Self.withID.replacing("Milch", with: "Brot")
+        let url = try self.notes.write("a.org", old)
+        let library = self.makeLibrary()
+        await library.scan()
+        let view = try await self.edit(url, in: library, typing: "mine")
+        #expect(await waitUntil { self.recordExists(for: url) })
+        try self.notes.write("a.org", new)
+        await self.report(url, to: library)
+        #expect(library.conflicts == [url])
+        _ = library.replace(old.utf8.count ..< old.utf8.count + 4, with: "", in: url)
+        #expect(library.live.isDirty(url) == false)
+        var expected = new
+        switch ending {
+            case .save:
+                #expect(await library.save(url) == .saved)
+                #expect(self.text(of: url, in: library) == new)
+            case .close:
+                #expect(await library.closeView(view) == .saved)
+                #expect(library.openNotes.isEmpty == true)
+            case .quit:
+                await library.shutDown()
+            case .event:
+                // The other app writes once more before the note is saved.
+                expected = new + "Mehr\n"
+                try self.notes.write("a.org", expected)
+                await self.report(url, to: library)
+                #expect(self.text(of: url, in: library) == expected)
+        }
+        #expect(self.recorder.events.last == .conflict(url))
+        #expect(library.conflicts.isEmpty == true)
+        #expect(library.live.fileKey(for: url).flatMap { library.live.workspace.files[$0]?.tree.source } == expected)
+        await library.shutDown()
+        #expect(try self.notes.read("a.org") == expected)
+        #expect(self.recordExists(for: url) == false)
+        let next = await self.relaunch()
+        #expect(next.openNotes.isEmpty == true)
+        #expect(next.live.fileKey(for: url).flatMap { next.live.workspace.files[$0]?.tree.source } == expected)
+        await next.shutDown()
+    }
+
     @Test func openingClosingAndEditingKeepAnUnsettledText() async throws {
         let url = try self.notes.write("a.org", Self.withID)
         try await self.crash(editing: url, typing: "mine")

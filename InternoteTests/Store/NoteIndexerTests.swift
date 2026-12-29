@@ -182,6 +182,25 @@ struct NoteIndexerTests {
         return isSame && expected.isEmpty == false
     }
 
+    /// Edits that are taken back during a conflict leave the file's text, in the index too.
+    @Test(arguments: [true, false])
+    func theIndexTakesTheFileOnceTheEditsAreGone(isClosed: Bool) async throws {
+        let url = try self.notes.write("a.org", Self.note)
+        let (library, indexer) = try self.make()
+        await library.scan()
+        let view = try await library.openView(on: url)
+        let end = Self.note.utf8.count
+        _ = library.replace(end ..< end, with: "mine", in: url)
+        try self.notes.write("a.org", Self.note.replacing("Einkauf", with: "Neu"))
+        await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        _ = library.replace(end ..< end + 4, with: "", in: url)
+        _ = isClosed == true ? await library.closeView(view) : await library.save(url)
+        #expect(try await self.isUpToDate(indexer) == true)
+        #expect(try await indexer.store.notes(in: .all).map(\.title) == ["Neu"])
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
     @Test func theIndexIsWhatTheFilesSay() async throws {
         let url = try self.notes.write("a.org", Self.note)
         let list = try self.notes.write("list.org", "- [ ] eins\n- [ ] zwei\n")

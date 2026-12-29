@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.2, exact bytes and conflicts without edits)
+
+- fixed f07 and f08 of the review, both with intertext 0.21.2, which this version needs
+- f07: a text that only differs in how its characters are spelled, such as é as one scalar or as two, counted as the same. such an edit wasn't saved, and a recovery record with one was deleted. sources are compared by their bytes now
+- the undo history behind the source view is only used again for the same bytes. the check whether the text shows the source compares bytes too, though the revisions kept it right before
+- f08: when the edits are taken back during a conflict, the note takes the file's text with the next save, on closing, and on quitting. before, the note and the index kept the old text and the bar stayed. this is the first of the two ways the review names, since there is nothing left to choose
+- left over from f05: the first text below a header that ends with a cr got a newline too many
+- version bump: 0.48.1 to 0.48.2 (PATCH - bug fixes)
+
 ### 2026-12-29 (v0.48.1, release and manual checks 23:56)
 
 - 0.48.1 is released. the new check of the sparkle feed passed in its first run on github, and the online feed fits the published zip

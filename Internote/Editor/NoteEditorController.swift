@@ -399,7 +399,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         self.restyleAll()
         let history = (undoManager: self.noteUndoManager, source: source)
-        self.noteUndoManager = self.historyBehind.flatMap { $0.source == source ? $0.undoManager : nil } ?? UndoManager()
+        self.noteUndoManager = self.historyBehind.flatMap { $0.source.isIdentical(to: source) == true ? $0.undoManager : nil } ?? UndoManager()
         self.historyBehind = history
         let location = Self.location(ofSource: caret, in: source, from: shown.bodyStart)
         // Nothing the caret is in stays folded.
@@ -567,7 +567,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         if isCurrent == true, self.isShowingSource == false, let document = library.live.session.documents[url], let snapshot = self.snapshot, var tracker = self.tracker {
             let shown = self.shown(document.text.string)
-            if shown.text == self.textView.string {
+            if shown.text.isIdentical(to: self.textView.string) == true {
                 let updated = self.analyzer.update(snapshot, to: document, through: changes.map(\.replacements))
                 tracker.sourceChanged(to: document.revision)
                 _ = tracker.offer(updated)
@@ -791,7 +791,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let end = before - SourceMap.utf8Length(of: string, in: NSRange(location: edited.upperBound, length: string.length - edited.upperBound))
         var replacement = string.substring(with: edited)
         // A header without a final newline gets one before the body's first text.
-        let needsNewline = start == before && start == self.bodyStart && start > 0 && document.text.text(in: (start - 1) ..< start) != "\n"
+        let needsNewline = start == before && start == self.bodyStart && start > 0 && document.text.text(in: (start - 1) ..< start)?.utf8.first.map(SourceLines.isBreak) != true
         replacement = needsNewline == true ? "\n" + replacement : replacement
         let changes = library.replace(start ..< end, with: replacement, in: url).filter { $0.document == url }
         self.bodyStart += needsNewline == true ? 1 : 0
