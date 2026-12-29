@@ -120,7 +120,7 @@ internal struct Folds: Equatable {
     }
 
     private static func fold(_ heading: Outline.Entry, in outline: Outline) -> Fold? {
-        return outline.body(of: heading).map { body in
+        return outline.foldableBody(of: heading).map { body in
             let line = NSRange(location: heading.range.location, length: heading.lineEnd - heading.range.location)
             return Fold(heading: line, hidden: body, title: outline.title(of: heading), fingerprint: outline.fingerprint(of: heading))
         }

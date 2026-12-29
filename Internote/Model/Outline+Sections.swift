@@ -34,6 +34,12 @@ extension Outline {
         return NSRange(location: start, length: (next?.range.location ?? self.text.length) - start)
     }
 
+    /// The same for folding: nil when there is only a drawer, which doesn't show anyway.
+    internal func foldableBody(of heading: Entry) -> NSRange? {
+        let drawer = HeadingDrawers.drawer(startingAt: self.text.paragraphRange(for: NSRange(location: heading.lineEnd, length: 0)).upperBound, in: self.text)
+        return drawer.map { heading.range.upperBound <= $0.hidden.upperBound } == true ? nil : self.body(of: heading)
+    }
+
     internal func title(of heading: Entry) -> String {
         let start = heading.range.location + heading.kind.level
         return self.text.substring(with: NSRange(location: start, length: heading.lineEnd - start))

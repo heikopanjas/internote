@@ -53,8 +53,14 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// The folded headings. `show(_:keeping:)` and `foldsFollow(_:changeInLength:)` change them.
     internal private(set) var folds = Folds()
-    /// Folds that changed with the text, which the view still shows as they were.
-    private var staleFolds: [Folds.Fold] = []
+    /// Whether the drawers below headings are left out of view, as in a note, or show, as in its source. Set it before the text.
+    internal var hidesDrawers = false
+    /// The drawers that are left out of view.
+    internal private(set) var drawers = HeadingDrawers()
+    /// The headings of a pasted text whose ID one in the notes folder has already lose it.
+    internal var isKnownID: (String) -> Bool = { _ in false }
+    /// Lines that were folded, opened, hidden, or shown with a change of the text, which the view still shows as they were.
+    private var staleLines: [NSRange] = []
 
     override internal init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -74,7 +80,7 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         return nil
     }
 
-    private var hiddenText: HiddenText {
+    internal var hiddenText: HiddenText {
         return HiddenText(text: self.textStorage ?? NSTextStorage())
     }
 
@@ -147,7 +153,7 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// The text around the caret may have become markup, or stopped being it.
     override internal func didChangeText() {
-        self.redrawFolds()
+        self.redrawStaleLines()
         super.didChangeText()
         self.isChangingText = false
         self.followTyping()
@@ -237,6 +243,10 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         let caret = self.selectedRange().location
         let range = character(text, caret)
         guard self.selectTable(brokenByDeleting: range) == false else {
+            return
+        }
+        if range.length > 0, let edit = self.editBesideDrawer(range, with: "") {
+            self.apply(edit)
             return
         }
         let edit = text.edit(range, with: "")
@@ -394,10 +404,11 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
 
     /// Leaves the hidden lines out of the layout; the text storage keeps them.
     internal func textContentManager(_ textContentManager: NSTextContentManager, shouldEnumerate textElement: NSTextElement, options: NSTextContentManager.EnumerationOptions) -> Bool {
-        guard self.folds.isEmpty == false, let location = textElement.elementRange?.location else {
+        guard self.folds.isEmpty == false || self.drawers.isEmpty == false, let place = textElement.elementRange?.location else {
             return true
         }
-        return self.folds.hidesLine(at: textContentManager.offset(from: textContentManager.documentRange.location, to: location)) == false
+        let location = textContentManager.offset(from: textContentManager.documentRange.location, to: place)
+        return self.folds.hidesLine(at: location) == false && self.drawers.hidesLine(at: location) == false
     }
 
     internal func textLayoutManager(_ textLayoutManager: NSTextLayoutManager, textLayoutFragmentFor location: any NSTextLocation, in textElement: NSTextElement) -> NSTextLayoutFragment {
@@ -410,9 +421,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// Shows other folds. With the location of a heading, that stays where it is on the screen.
     internal func show(_ folds: Folds, keeping heading: Int? = nil) -> Void {
         let place = heading.map { self.top(ofLineAt: $0) - self.visibleRect.minY }
-        self.staleFolds += Self.difference(self.folds.shown, folds.shown)
+        self.staleLines += Self.difference(self.folds.shown, folds.shown).map(\.whole)
         self.folds = folds
-        self.redrawFolds()
+        self.redrawStaleLines()
         if let heading = heading, let place = place {
             let top = self.top(ofLineAt: heading)
             self.textLayoutManager.map { $0.ensureLayout(for: $0.documentRange) }
@@ -422,22 +433,30 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         self.setSelectedRange(self.selectedRange())
     }
 
-    /// Keeps the folds with their headings while the text storage processes a change.
-    internal func foldsFollow(_ edited: NSRange, changeInLength delta: Int) -> Void {
-        let folds = self.folds.following(edited, changeInLength: delta, in: self.hiddenText.text.mutableString)
-        self.staleFolds += Self.difference(self.folds.shown, folds.shown)
+    /// Keeps the folds and drawers with their headings while the text storage processes a change.
+    internal func hiddenLinesFollow(_ edited: NSRange, changeInLength delta: Int) -> Void {
+        let text = self.hiddenText.text.mutableString
+        let folds = self.folds.following(edited, changeInLength: delta, in: text)
+        self.staleLines += Self.difference(self.folds.shown, folds.shown).map(\.whole)
         self.folds = folds
+        let old = self.drawers
+        self.drawers = self.hidesDrawers == true ? old.following(edited, changeInLength: delta, in: text) : HeadingDrawers()
+        if self.drawers != old {
+            // Those that only moved look the same.
+            let moved = Set(old.drawers.map { $0.hidden.location >= edited.location ? $0.hidden.location + delta : $0.hidden.location })
+            self.staleLines += self.drawers.drawers.map(\.hidden).filter { moved.contains($0.location) == false }
+        }
     }
 
     private static func difference(_ old: [Folds.Fold], _ new: [Folds.Fold]) -> [Folds.Fold] {
         return old.filter { new.contains($0) == false } + new.filter { old.contains($0) == false }
     }
 
-    /// Lays out what changed folds show and hide. Only that: reporting more would lose the place the user reads.
-    private func redrawFolds() -> Void {
-        let stale = self.staleFolds
-        self.staleFolds = []
-        self.redraw(stale.map(\.whole))
+    /// Lays out the lines that show now, or don't anymore. Only those: reporting more would lose the place the user reads.
+    private func redrawStaleLines() -> Void {
+        let stale = self.staleLines
+        self.staleLines = []
+        self.redraw(stale)
     }
 
     /// Changes much of the text, its look, or its width while the first line on the screen stays where it is. `place` says where a location is after the
@@ -573,9 +592,9 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     }
 
     /// A selection that shows: no end of it is in lines that don't. Each goes on in the direction it came, so a selection takes a folded
-    /// heading's lines along or leaves all of them.
+    /// heading's lines, or a drawer, along or leaves all of them.
     private func outsideFolds(_ ranges: [NSValue]) -> [NSValue] {
-        guard self.folds.isEmpty == false, ranges.count == 1, let range = ranges.first?.rangeValue, self.hasMarkedText() == false else {
+        guard self.folds.isEmpty == false || self.drawers.isEmpty == false, ranges.count == 1, let range = ranges.first?.rangeValue, self.hasMarkedText() == false else {
             return ranges
         }
         let old = self.selectedRange()
@@ -584,14 +603,21 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         return [NSValue(range: NSRange(location: start, length: max(end - start, 0)))]
     }
 
+    /// The lines that hide a location, and the one above them, which shows. A drawer in a fold is hidden with it.
+    private func hiddenLines(at location: Int, in length: Int) -> (line: NSRange, hidden: NSRange)? {
+        if let fold = self.folds.fold(hiding: location, in: length) {
+            return (fold.heading, fold.hidden)
+        }
+        return self.drawers.drawer(hiding: location, in: length).map { ($0.line, $0.hidden) }
+    }
+
     private func outsideFolds(_ location: Int, from old: Int, isCaret: Bool) -> Int {
         let length = self.hiddenText.text.length
-        guard let fold = self.folds.fold(hiding: location, in: length) else {
+        guard let (line, hidden) = self.hiddenLines(at: location, in: length) else {
             return location
         }
-        let isLast = fold.hidden.upperBound == length
         // Everything up to the end of the text can be selected, but no caret shows there.
-        return location < old || isCaret == true && isLast == true ? fold.heading.upperBound : fold.hidden.upperBound
+        return location < old || isCaret == true && hidden.upperBound == length ? line.upperBound : hidden.upperBound
     }
 
     // MARK: - Changes
@@ -615,15 +641,23 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         command()
         self.isMeasuring = false
         // At the end of a folded heading a command would join it with a line that doesn't show, so it opens the heading instead.
-        guard let change = self.measured, change.range.length == 0 || self.openFold(endingAt: change.range.location) == false else {
+        guard var change = self.measured, change.range.length == 0 || self.openFold(endingAt: change.range.location) == false else {
             return
         }
         guard change.replacement.isEmpty == false || self.selectTable(brokenByDeleting: change.range) == false else {
             return
         }
+        let asked = change.replacement
+        if self.isPasting == true, self.hidesDrawers == true {
+            change.replacement = HeadingDrawers.removingIDs(from: asked, where: self.isKnownID)
+        }
+        if let edit = self.editBesideDrawer(change.range, with: change.replacement) {
+            self.apply(edit)
+            return
+        }
         let text = self.hiddenText
         let edit = text.visibleLength(of: change.range) > 0 ? text.edit(change.range, with: change.replacement) : self.editOfMarkup(change, in: text)
-        if edit.changes(change.range, with: change.replacement) == true {
+        if edit.changes(change.range, with: asked) == true {
             self.apply(edit)
         }
         else {
@@ -665,13 +699,19 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         if replacementRange.location == NSNotFound, self.typeFormatted(typed) == true {
             return
         }
-        let isAtCaret = replacementRange.location == NSNotFound
+        // Return names the caret's own place.
+        let isAtCaret = replacementRange.location == NSNotFound || replacementRange == self.selectedRange()
         let range = isAtCaret == true ? self.selectedRange() : replacementRange
         guard self.hasMarkedText() == false else {
             super.insertText(string, replacementRange: replacementRange)
             return
         }
         let text = self.hiddenText
+        let place = range.length > 0 || isAtCaret == false ? range : NSRange(location: text.insertion(of: typed, at: range.location), length: 0)
+        if let edit = self.editBesideDrawer(place, with: typed) {
+            self.apply(edit)
+            return
+        }
         if range.length > 0 {
             let edit = text.edit(range, with: typed)
             if edit.changes(range, with: typed) == true {
@@ -700,7 +740,10 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         let selection = self.selectedRange()
         if self.hasMarkedText() == false, replacementRange.location == NSNotFound {
             let text = self.hiddenText
-            if selection.length > 0, text.edit(selection, with: "x").changes(selection, with: "x") == true {
+            if selection.length > 0, let edit = self.editBesideDrawer(selection, with: "") {
+                self.apply(edit)
+            }
+            else if selection.length > 0, text.edit(selection, with: "x").changes(selection, with: "x") == true {
                 self.apply(text.edit(selection, with: ""))
             }
             else if selection.length == 0, self.typedMarkupEnd != selection.location {

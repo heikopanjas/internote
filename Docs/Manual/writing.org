@@ -35,4 +35,4 @@ With the caret in a heading or a list item, press =⌥↑= or =⌥↓= to move i
 
 * Undo
 
-Each note has its own undo history. It lasts until you leave the note or switch to the source and back.
+Each note has its own undo history, which lasts until you leave the note. Its source has another one. A look at the source changes nothing, but once you edit there, the steps from before are gone.

@@ -19,6 +19,10 @@ In the note you see the title and the text after the empty line. Contexts and ta
 
 A new file gets its name from the date, the time, and the title, such as =20261220T152700-weekend-shopping.org=. Internote never renames a file.
 
+A heading can have such lines too, right below it, with an ID or other properties from Emacs. Internote hides them in the note and keeps them with the heading when you move, copy, or delete it. =⌘.= shows them.
+
+If you paste a copy of a heading, the copy doesn't get the ID, because two headings can't share one. A heading you cut and paste keeps its ID.
+
 Opening a note doesn't change its file. The first edit of a file without an ID adds one, so that links can find the note.
 
 * Emacs and other apps

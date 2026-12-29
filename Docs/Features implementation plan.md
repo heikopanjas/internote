@@ -64,7 +64,7 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | **N** | **Lists and links** | | |
 | 43 | List items and checkboxes from the keyboard | | Done, 0.45.0; to be tried by the maintainer |
 | 44 | Following links to headings | | Done, 0.46.0; to be tried by the maintainer |
-| 45 | Drawers below headings | | |
+| 45 | Drawers below headings | | Done, 0.47.0; to be tried by the maintainer |
 | 46 | Link field, ⌘L | | |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
@@ -522,8 +522,8 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 
 ### Step 45: Drawers below headings
 
-- [ ] Hidden in the note, kept in the file, and moved with their heading
-- [ ] No second heading with the same ID after pasting
+- [x] Hidden in the note, kept in the file, and moved with their heading
+- [x] No second heading with the same ID after pasting
 
 ### Step 46: Link field
 
@@ -547,4 +547,5 @@ Not scheduled yet. These are the other parts of §7; the first two would add the
 
 Found on the way:
 
+- **Typing in a heading of a very long note is slow**, 0.13 s for a letter with 100 KiB and 100 headings (debug build, 2026-12-29). Intertext reads much of the note again. In ordinary text it is 4 ms
 - **Typing in one very long list is slow**, 0.12 s for a keystroke in an unbroken list of 100 KiB (debug build, 2026-12-27). Intertext replaces a list as a whole. Lists up to about 10 KiB, and notes with many lists, are fine

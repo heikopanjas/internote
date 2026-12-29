@@ -71,6 +71,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal private(set) var noteUndoManager = UndoManager()
     /// Whether the text shows the note's whole source, header included, in the source font (⌘.).
     internal private(set) var isShowingSource = false
+    /// The undo history of the view that doesn't show, the note or its source, and the source it fits.
+    private var historyBehind: (undoManager: UndoManager, source: String)?
     /// The note's folds while its source shows.
     private var foldsBehindSource = Folds()
     /// The look of the source.
@@ -142,6 +144,10 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.textView.isAutomaticSpellingCorrectionEnabled = false
         self.textView.onInsetChange = { [weak self] inset in
             self?.header.inset = inset
+        }
+        self.textView.hidesDrawers = true
+        self.textView.isKnownID = { [weak self] id in
+            return self?.library?.isKnownID(id) == true
         }
         self.textView.margins = NSSize(width: 24, height: 20)
         self.textView.columnWidth = self.styler.columnWidth
@@ -302,6 +308,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.url = url
         self.sessionView = view
         self.isShowingSource = false
+        self.textView.hidesDrawers = true
         self.textView.show(Folds())
         self.foldsBehindSource = Folds()
         let source = document.text.string
@@ -312,6 +319,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         self.restyleAll()
         self.noteUndoManager = UndoManager()
+        self.historyBehind = nil
         self.textView.isEditable = true
         self.failureLabel.isHidden = true
         self.updateBanner()
@@ -341,6 +349,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.bodyStart = 0
         self.isShowingSource = false
         self.noteUndoManager = UndoManager()
+        self.historyBehind = nil
         self.textView.show(Folds())
         self.following {
             self.textView.textStorage?.setAttributedString(NSAttributedString())
@@ -368,14 +377,17 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     }
 
     /// Switches between the note and its whole source, header included, keeping the caret at the same place in the source
-    /// where the other view shows it. The text is replaced, so the undo history starts over.
+    /// where the other view shows it. Each has an undo history of its own, whose steps only fit the text they were made in: it comes back as long as
+    /// nothing changed meanwhile, and starts over otherwise.
     internal func toggleSource() -> Void {
         self.finishMentions()
         guard let url = self.url, let document = self.library?.live.session.documents[url], let storage = self.textView.textStorage else {
             return
         }
         let caret = self.sourceCaret
+        self.textView.breakUndoCoalescing()
         self.isShowingSource.toggle()
+        self.textView.hidesDrawers = self.isShowingSource == false
         let source = document.text.string
         let shown = self.shown(source)
         self.bodyStart = shown.bodyStart
@@ -386,7 +398,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             storage.setAttributedString(NSAttributedString(string: shown.text))
         }
         self.restyleAll()
-        self.noteUndoManager.removeAllActions()
+        let history = (undoManager: self.noteUndoManager, source: source)
+        self.noteUndoManager = self.historyBehind.flatMap { $0.source == source ? $0.undoManager : nil } ?? UndoManager()
+        self.historyBehind = history
         let location = Self.location(ofSource: caret, in: source, from: shown.bodyStart)
         // Nothing the caret is in stays folded.
         self.textView.show(folds.restored(in: Outline(storage.mutableString)).revealing(location))
@@ -743,7 +757,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         _ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorageEditActions, range editedRange: NSRange, changeInLength delta: Int
     ) {
         if editedMask.contains(.editedCharacters) == true {
-            self.textView.foldsFollow(editedRange, changeInLength: delta)
+            self.textView.hiddenLinesFollow(editedRange, changeInLength: delta)
         }
         if editedMask.contains(.editedCharacters) == true, self.isFollowingSource == false {
             self.textChanged(in: editedRange, changeInLength: delta, storage: textStorage)

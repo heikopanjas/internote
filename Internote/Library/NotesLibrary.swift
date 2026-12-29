@@ -302,6 +302,12 @@ internal final class NotesLibrary {
         self.live.updateIndex()
     }
 
+    /// Whether a note or a heading of the folder has this ID, with the edits that aren't saved yet.
+    internal func isKnownID(_ id: String) -> Bool {
+        self.indexEdits()
+        return self.live.workspace.index.resolve(.id(id), from: FileKey(root: "", path: "")).target != .unresolved(.notFound)
+    }
+
     // MARK: - Ticking
 
     /// Ticks the checkbox at `offset` of an open note, with its parents and counters, as one undoable edit, and saves at once.

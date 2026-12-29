@@ -4,6 +4,23 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.47.1, undo after a look at the source 18:59)
+
+- fixed: a look at the source emptied the undo history of the note, as the maintainer found while checking a pasted heading there. the note and its source now each keep their own, and it comes back as long as nothing changed in between
+- after an edit in the other view it starts over as before, since the steps wouldn't fit the text
+- version bump: 0.47.0 to 0.47.1 (patch - bug fix)
+
+### 2026-12-29 (v0.47.0, drawers below headings 18:49)
+
+- the property drawer below a heading, or below its planning line, doesn't show in the note anymore, only in the source. links to headings will write ids there, and notes from org-roam are full of them
+- a drawer stays right below its heading, whatever is typed or deleted beside it, and goes only with it. return at the end of a heading goes on below the drawer. one without a heading shows as text, so nothing gets lost out of sight
+- a pasted copy of a heading has no id when the original is still there, since a link couldn't tell the two apart. what was cut and pasted keeps it
+- the space around headings is the same with a drawer and without, and a heading with only a drawer has nothing to fold
+- fixed: return at the start of a heading's text left the star on a line of its own; the new line now goes above the heading, as it was meant to
+- found on the way: letters typed into a heading of a very long note take intertext 0.1 s in a debug build, with or without drawers
+- forty-fifth step of the features implementation plan
+- version bump: 0.46.0 to 0.47.0 (minor - new feature)
+
 ### 2026-12-29 (v0.46.0, links to headings 18:30)
 
 - links to a heading open the note there, with the heading at the top and nothing folded over it. until now they opened the note at its start or did nothing, though existing org files have them
