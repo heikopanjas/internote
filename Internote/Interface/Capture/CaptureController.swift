@@ -116,15 +116,20 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     }
 
     private func connectProperties() -> Void {
-        self.properties.properties = { [weak self] in
+        let properties = { [weak self] () -> NoteProperties? in
             return self.map { controller in
                 return NoteProperties(
-                    file: nil, sharing: controller.sharing, canSetSharing: controller.isSaving == false, created: nil,
+                    file: nil, sharing: controller.sharing, mentions: controller.header.mentions, isEditable: controller.isSaving == false, created: nil,
                     text: controller.styler.snapshot(of: controller.textView.string).content.plainText)
             }
         }
+        self.properties.properties = properties
+        self.header.propertyLine.note = properties
         self.properties.onSetSharing = { [weak self] sharing in
             self?.set(sharing: sharing)
+        }
+        self.properties.onRemoveMention = { [weak self] mention in
+            self?.set(mention, isOn: false)
         }
         self.header.sharingBadge.onChoose = { [weak self] sharing in
             self?.set(sharing: sharing)
@@ -229,6 +234,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.mentions = []
         self.sharing = nil
         self.header.show([])
+        self.header.propertyLine.noteChanged(nil)
         self.textView.undoManager?.removeAllActions()
         self.panel.makeFirstResponder(self.titleView.textView)
         self.panel.isShowingSource = false
@@ -355,6 +361,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal func textDidChange(_ notification: Notification) {
         self.restyle()
         self.mentionPicker.textDidChange()
+        self.header.propertyLine.noteChanged(nil)
     }
 
     internal func textViewDidChangeSelection(_ notification: Notification) {

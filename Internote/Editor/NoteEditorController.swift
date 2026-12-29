@@ -43,14 +43,15 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     private var source: String? {
         return self.url.flatMap { self.library?.live.session.documents[$0]?.text.string }
     }
-    /// Whether there is a note whose sharing can be changed. The source has the keyword itself, and while the
+    /// Whether there is a note whose hidden header can be changed. The source shows the header itself, and while the
     /// app quits nothing changes anymore.
-    internal var canSetSharing: Bool {
+    internal var canEditHeader: Bool {
         return self.url != nil && self.isShowingSource == false && self.textView.isEditable == true
     }
     /// Called after the title was edited.
     internal var onTitleChange: () -> Void = {}
-    internal let placeholder = NSTextField(labelWithString: String(localized: "No Note Selected"))
+    /// Says why a note can't be opened, in place of its text.
+    internal let failureLabel = NSTextField(labelWithString: "")
     /// The library the notes live in; set by the app when a notes folder opens.
     internal weak var library: NotesLibrary?
     /// Opens a link's destination, such as an `id:` link to another note or a web address.
@@ -110,6 +111,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.mentionBar.onRemove = { [weak self] mention in
             self?.set(mention, isOn: false)
         }
+        self.header.propertyLine.note = { [weak self] in
+            return self?.properties(path: \.lastPathComponent)
+        }
         self.header.sharingBadge.onChoose = { [weak self] sharing in
             self?.set(sharing: sharing)
         }
@@ -140,11 +144,11 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let scrollView = NSScrollView()
         scrollView.documentView = self.textView
         scrollView.hasVerticalScroller = true
-        self.placeholder.textColor = .secondaryLabelColor
-        self.placeholder.alignment = .center
-        self.placeholder.lineBreakMode = .byWordWrapping
-        self.placeholder.maximumNumberOfLines = 0
-        self.placeholder.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        self.failureLabel.textColor = .secondaryLabelColor
+        self.failureLabel.alignment = .center
+        self.failureLabel.lineBreakMode = .byWordWrapping
+        self.failureLabel.maximumNumberOfLines = 0
+        self.failureLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         self.banner.onResolve = { [weak self] keepingEdits in
             self?.resolveConflict(keepingEdits: keepingEdits)
         }
@@ -155,10 +159,10 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         stack.orientation = .vertical
         stack.spacing = 0
         stack.translatesAutoresizingMaskIntoConstraints = false
-        self.placeholder.translatesAutoresizingMaskIntoConstraints = false
+        self.failureLabel.translatesAutoresizingMaskIntoConstraints = false
         let view = NSView()
         view.addSubview(stack)
-        view.addSubview(self.placeholder)
+        view.addSubview(self.failureLabel)
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: view.topAnchor),
             stack.bottomAnchor.constraint(equalTo: view.bottomAnchor),
@@ -167,9 +171,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             scrollView.widthAnchor.constraint(equalTo: stack.widthAnchor),
             self.banner.widthAnchor.constraint(equalTo: stack.widthAnchor),
             self.header.widthAnchor.constraint(equalTo: stack.widthAnchor),
-            self.placeholder.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            self.placeholder.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            self.placeholder.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48)
+            self.failureLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            self.failureLabel.centerYAnchor.constraint(equalTo: view.centerYAnchor),
+            self.failureLabel.widthAnchor.constraint(lessThanOrEqualTo: view.widthAnchor, constant: -48)
         ])
         self.view = view
         self.showEmpty()
@@ -209,7 +213,8 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
                 self.requestedURL = nil
             }
             let reason = (error as? LibraryError)?.reason ?? String(localized: "Its file no longer exists.")
-            self.placeholder.stringValue = String(localized: "Internote couldn't open “\(url.lastPathComponent)”. \(reason)")
+            self.failureLabel.isHidden = false
+            self.failureLabel.stringValue = String(localized: "Internote couldn't open “\(url.lastPathComponent)”. \(reason)")
             return nil
         }
     }
@@ -232,7 +237,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.restyleAll()
         self.noteUndoManager = UndoManager()
         self.textView.isEditable = true
-        self.placeholder.isHidden = true
+        self.failureLabel.isHidden = true
         self.updateBanner()
         self.textView.setSelectedRange(NSRange(location: 0, length: 0))
         self.textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
@@ -266,8 +271,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         self.textView.isEditable = false
         self.updateBanner()
-        self.placeholder.stringValue = String(localized: "No Note Selected")
-        self.placeholder.isHidden = false
+        self.failureLabel.isHidden = true
         self.updateHeader()
     }
 
@@ -357,11 +361,12 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
 
     /// What the popup for properties shows; nil without a note. `path` gives a note's place in the notes folder.
     internal func properties(path: (URL) -> String) -> NoteProperties? {
-        guard let url = self.url, let content = self.snapshot?.content else {
+        guard let url = self.url, let source = self.source, let content = self.snapshot?.content else {
             return nil
         }
         return NoteProperties(
-            file: NoteProperties.File(url: url, path: path(url)), sharing: self.sharing, canSetSharing: self.canSetSharing,
+            file: NoteProperties.File(url: url, path: path(url)), sharing: NoteSharing(source: source), mentions: Self.mentions(in: source, content),
+            isEditable: self.canEditHeader,
             created: content.metadata.fields["created"].flatMap { OrgTimestamp.date(from: $0) }, text: content.plainText)
     }
 
@@ -396,13 +401,21 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             }
             self.header.show([])
             self.header.isHidden = true
+            if self.url == nil {
+                self.header.propertyLine.noteChanged(nil)
+            }
             return
         }
         self.header.isHidden = false
         self.header.sharingBadge.own = self.sharing
         self.titleView.show(NoteTitle.normalized(content.metadata.fields["title"] ?? ""))
-        let fileTags = NoteFileTags.mentions(in: document.text.string).map { ShownMention(mention: $0, isRemovable: true) }
-        self.header.show(ShownMention.unique(fileTags + NoteRecord.sourceMentions(in: content).map { ShownMention(mention: $0, isRemovable: false) }))
+        self.header.show(Self.mentions(in: document.text.string, content))
+        self.header.propertyLine.noteChanged(url)
+    }
+
+    private static func mentions(in source: String, _ content: Document) -> [ShownMention] {
+        let fileTags = NoteFileTags.mentions(in: source).map { ShownMention(mention: $0, isRemovable: true) }
+        return ShownMention.unique(fileTags + NoteRecord.sourceMentions(in: content).map { ShownMention(mention: $0, isRemovable: false) })
     }
 
     /// Lets nothing be typed anymore, as while the app quits, when it could no longer be saved.
@@ -472,7 +485,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
 
     /// Changes a keyword of Internote's own in the note's header, which the text doesn't show, as a step of its own to undo.
     private func set(_ keyword: String, to value: String?) -> Void {
-        guard self.canSetSharing == true, let source = self.source else {
+        guard self.canEditHeader == true, let source = self.source else {
             return
         }
         let earlier = NoteKeywords.values(of: keyword, in: source).last
@@ -490,10 +503,18 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         switch event {
             case .reloaded(let url, _) where url == self.url, .indexed(let url) where url == self.url:
                 self.followSource()
+                self.propertiesChanged()
             case .conflict(let url) where url == self.url, .saveFailed(let url) where url == self.url:
                 self.updateBanner()
             default:
                 break
+        }
+    }
+
+    /// The text or the file changed, and with it the size or the dates above the text. The source doesn't show them.
+    private func propertiesChanged() -> Void {
+        if self.isShowingSource == false {
+            self.header.propertyLine.noteChanged(self.url)
         }
     }
 
@@ -757,6 +778,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
 
     internal func textDidChange(_ notification: Notification) {
         self.mentionPicker.textDidChange()
+        self.propertiesChanged()
     }
 
     internal func textViewDidChangeSelection(_ notification: Notification) {

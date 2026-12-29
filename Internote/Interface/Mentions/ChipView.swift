@@ -4,25 +4,29 @@ import AppKit
 /// query.
 @MainActor
 internal final class ChipView: NSView {
-    internal static let height: CGFloat = 23
+    internal static let standardPointSize: CGFloat = 12
+
+    internal static func height(pointSize: CGFloat) -> CGFloat {
+        return pointSize + 11
+    }
 
     internal let label: NSTextField
     internal let removeButton = NSButton()
     internal var onRemove: () -> Void = {}
 
-    internal init(chip: Chip) {
+    internal init(chip: Chip, pointSize: CGFloat = ChipView.standardPointSize) {
         let name = chip.name
         self.label = NSTextField(labelWithString: name)
         super.init(frame: .zero)
         let icon = NSImageView()
         icon.image = NSImage(systemSymbolName: chip.symbol, accessibilityDescription: nil)
-        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 10, weight: .medium)
+        icon.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: pointSize - 2, weight: .medium)
         icon.contentTintColor = .controlAccentColor
-        self.label.font = NSFont.systemFont(ofSize: 12)
+        self.label.font = NSFont.systemFont(ofSize: pointSize)
         self.label.lineBreakMode = .byTruncatingTail
         self.label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         self.removeButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: String(localized: "Remove \(name)"))
-        self.removeButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: 8, weight: .semibold)
+        self.removeButton.symbolConfiguration = NSImage.SymbolConfiguration(pointSize: pointSize - 4, weight: .semibold)
         self.removeButton.contentTintColor = .secondaryLabelColor
         self.removeButton.isBordered = false
         self.removeButton.imagePosition = .imageOnly
@@ -44,7 +48,7 @@ internal final class ChipView: NSView {
         trailing.priority = .defaultHigh
         NSLayoutConstraint.activate([
             stack.topAnchor.constraint(equalTo: self.topAnchor), stack.leadingAnchor.constraint(equalTo: self.leadingAnchor), bottom, trailing,
-            stack.heightAnchor.constraint(equalToConstant: Self.height)
+            stack.heightAnchor.constraint(equalToConstant: Self.height(pointSize: pointSize))
         ])
     }
 

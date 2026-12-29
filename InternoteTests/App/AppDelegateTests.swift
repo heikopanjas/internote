@@ -288,11 +288,11 @@ struct AppDelegateTests {
         let (delegate, url) = try await self.launchWithNote()
         await delegate.mainWindow.tabs.open(url).value
         let popups = [delegate.mainWindow.properties, delegate.capture.properties]
-        #expect(popups.map(\.sharingDisplay.standard) == [.private, .private])
+        #expect(popups.map(\.propertiesDisplay.standardSharing) == [.private, .private])
         #expect(popups.allSatisfy { $0.font() == delegate.mainWindow.sidebar.rowFont } == true)
         self.test.preferences.standardSharing = .public
         try #require(delegate.settingsWindow.panes.compactMap { $0 as? AISettingsViewController }.first).onSharingChange()
-        #expect(popups.map(\.sharingDisplay.standard) == [.public, .public])
+        #expect(popups.map(\.propertiesDisplay.standardSharing) == [.public, .public])
         await self.finish(delegate)
     }
 
@@ -301,22 +301,27 @@ struct AppDelegateTests {
         let window = delegate.mainWindow
         await window.tabs.open(url).value
         let headers = [try #require(window.editor).header, delegate.capture.header]
-        #expect(headers.map(\.sharingBadge.isHidden) == [true, true])
+        #expect(headers.map(\.sharingBadge.isHiddenOrHasHiddenAncestor) == [true, true])
         #expect(window.sidebar.showsSharing == false)
         window.toggleProperties(nil)
         #expect(window.properties.sharingButton.isHiddenOrHasHiddenAncestor == false)
-        self.test.preferences.sharingPlaces = [.sidebar, .note]
+        self.test.preferences.propertyPlaces = [.sharing: .header, .mentions: .both, .file: .header]
+        self.test.preferences.showsSidebarLocks = true
         self.test.preferences.propertiesTextSize = .large
         try #require(delegate.settingsWindow.panes.compactMap { $0 as? PropertiesSettingsViewController }.first).onChange()
-        #expect(headers.map(\.sharingBadge.isHidden) == [false, false])
+        #expect(headers.map(\.sharingBadge.isHiddenOrHasHiddenAncestor) == [false, false])
         #expect(window.sidebar.showsSharing == true)
         // Also in the popup that shows, and in a tab that opens later.
         #expect(window.properties.sharingButton.isHiddenOrHasHiddenAncestor == true)
-        #expect(window.properties.pathLabel.font?.pointSize == 15)
+        #expect(window.properties.sizeLabel.font?.pointSize == 15)
+        #expect(window.editor?.header.propertyLine.shownText == " · \(url.lastPathComponent)")
         #expect(delegate.capture.properties.font().pointSize == 15)
         window.toggleProperties(nil)
         window.tabs.newTab()
-        #expect(window.editor?.header.sharingDisplay.places == [.sidebar, .note])
+        let display = PropertiesDisplay(places: [.sharing: .header, .mentions: .both, .file: .header])
+        #expect(window.editor?.header.propertiesDisplay == display)
+        #expect(delegate.capture.header.propertiesDisplay == display)
+        #expect([window.properties, delegate.capture.properties].allSatisfy { $0.propertiesDisplay == display } == true)
         await self.finish(delegate)
     }
 

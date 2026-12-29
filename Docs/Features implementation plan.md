@@ -49,6 +49,8 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | **K** | **Note properties** | | |
 | 31 | Popup for a note's properties, ⇧⌘P | | Done, 0.35.0; more room and the sidebar's font since 0.35.1 |
 | 32 | Settings for properties, and where the sharing shows | | Done, 0.36.0; to be tried by the maintainer |
+| 33 | Where contexts and tags show | | Done, 0.37.0; part of step 34 since 0.38.0 |
+| 34 | A place for every property | | Done, 0.38.0; the sharing in the line of the others since 0.38.1 |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -86,6 +88,7 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 15 | 30 | Is the modification date in the note too? | Decided: no. Every program that saves a file sets its date, but only Internote would set a line in the note |
 | 16 | 31 | What is left of the lock beside the title, and what does the popup show? | Decided: the lock goes, also in the New Note panel, which gets the button and the popup too. The popup shows the sharing, the dates, the file, and the size |
 | 17 | 32 | Where does the sharing show? | Decided: in any of the popup, the sidebar, and the upper right of the note, at first only the popup. In the sidebar only for notes with one of their own, which can be changed in the context menu there |
+| 18 | 34 | Where does each property show? | Decided: in the popup, in the note header, or in both. The dates, the file, and the size are one quiet line in the header; the lock in the sidebar has a checkbox of its own |
 
 ---
 
@@ -410,6 +413,20 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 - [x] Locks in the sidebar for notes with a sharing of their own, if chosen, and a menu for it in the context menu, for closed notes too
 
 **Done when** a change in the settings shows at once everywhere, and no place decides what may be sent.
+
+### Step 33: Where contexts and tags show
+
+- [x] A choice in the Properties tab: in the note header, in the popup, or in both, the same for the New Note panel
+- [x] The chips of the header in the popup, in its text size, and taken out of the note there too
+
+**Done when** a typed name always shows somewhere, whatever is chosen.
+
+### Step 34: A place for every property
+
+- [x] A menu for each property in the Properties tab, instead of the settings of steps 32 and 33, and a checkbox for the locks in the sidebar
+- [x] The dates, the file, and the size in one line of the note header, also in the New Note panel as far as a draft has them
+
+**Done when** every property shows where its menu says, and a keystroke in a long note takes no longer with the size in the header.
 
 ---
 

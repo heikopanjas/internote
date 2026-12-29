@@ -1,58 +1,64 @@
 import AppKit
 
-/// The popup for a note's properties: its sharing, which can be changed here, its dates, its file, and its size. The New Note panel has
-/// one for its draft, which has neither a file nor dates.
+/// The popup for a note's properties: its sharing and its contexts and tags, which can be changed here, its dates, its file, and
+/// its size. The New Note panel has one for its draft, which has neither a file nor dates.
 @MainActor
 internal final class PropertiesController: NSObject, WindowPopup {
     internal static let width: CGFloat = 480
     private static let margin: CGFloat = 28
-    /// Between two properties, and between the parts of one.
     private static let rowSpacing: CGFloat = 16
-    private static let innerSpacing: CGFloat = 8
-    /// The row of the button below the file.
-    private static let revealRow = 4
+    private static let columnSpacing: CGFloat = 16
     /// Stands for a value that isn't known.
     private static let unknown = "–"
 
     internal let panel: PropertiesPanel
     internal let sharingButton = SharingPopUpButton()
+    internal let mentionBar = MentionBarView(inset: 0, padding: 0, bottomPadding: 0)
     internal let createdLabel = PropertiesController.valueLabel()
     internal let modifiedLabel = PropertiesController.valueLabel()
     internal let pathLabel = PropertiesController.valueLabel()
     internal let revealButton = NSButton(title: String(localized: "Show in Finder"), target: nil, action: nil)
     internal let sizeLabel = PropertiesController.valueLabel()
-    /// Shows instead of the properties when there is no note.
-    internal let emptyLabel = NSTextField(labelWithString: String(localized: "No Note Selected"))
+    /// Shows instead of the properties when there is no note, or none of them shows here.
+    internal let emptyLabel = NSTextField(labelWithString: "")
     /// The note behind the popup, or nil without one.
     internal var properties: () -> NoteProperties? = { nil }
     /// Gives the note another sharing, or takes its own away for nil.
     internal var onSetSharing: (NoteSharing?) -> Void = { _ in }
+    /// Takes a context or a tag out of the note.
+    internal var onRemoveMention: (Mention) -> Void = { _ in }
     /// Called with a note's file to show in the Finder.
     internal var onReveal: (URL) -> Void = { _ in }
     /// The font of everything, asked for each time the properties load.
     internal var font: () -> NSFont = { NSFont.systemFont(ofSize: NSFont.systemFontSize) }
     /// Called when the popup opened or closed.
     internal var onVisibilityChange: (Bool) -> Void = { _ in }
-    internal var sharingDisplay = SharingDisplay() {
+    internal var propertiesDisplay = PropertiesDisplay() {
         didSet {
-            self.sharingButton.standard = self.sharingDisplay.standard
+            self.sharingButton.standard = self.propertiesDisplay.standardSharing
         }
     }
     internal private(set) var loadTask: Task<Void, Never>?
     private var loadCount = 0
     private var file: NoteProperties.File?
     private let grid: NSGridView
+    private let mentionWidth: NSLayoutConstraint
 
     internal init(isFloating: Bool = false) {
         self.panel = PropertiesPanel(title: String(localized: "Properties"), width: Self.width, contentHeight: 60, isFloating: isFloating)
+        let file = NSStackView(views: [self.pathLabel, self.revealButton])
+        file.alignment = .centerY
+        file.spacing = 10
+        // One row for each `NoteProperty`, in their order.
         self.grid = NSGridView(views: [
-            [Self.nameLabel(String(localized: "Sharing:")), self.sharingButton],
-            [Self.nameLabel(String(localized: "Created:")), self.createdLabel],
-            [Self.nameLabel(String(localized: "Modified:")), self.modifiedLabel],
-            [Self.nameLabel(String(localized: "File:")), self.pathLabel],
-            [NSGridCell.emptyContentView, self.revealButton],
-            [Self.nameLabel(String(localized: "Size:")), self.sizeLabel]
+            [Self.nameLabel(NoteProperty.sharing.label), self.sharingButton],
+            [Self.nameLabel(String(localized: "Tags:")), self.mentionBar],
+            [Self.nameLabel(NoteProperty.created.label), self.createdLabel],
+            [Self.nameLabel(NoteProperty.modified.label), self.modifiedLabel],
+            [Self.nameLabel(NoteProperty.file.label), file],
+            [Self.nameLabel(NoteProperty.size.label), self.sizeLabel]
         ])
+        self.mentionWidth = self.mentionBar.widthAnchor.constraint(equalToConstant: 0)
         super.init()
         self.panel.onClose = { [weak self] in
             self?.close()
@@ -62,6 +68,10 @@ internal final class PropertiesController: NSObject, WindowPopup {
         }
         self.sharingButton.onChoose = { [weak self] sharing in
             self?.set(sharing: sharing)
+        }
+        self.mentionBar.onRemove = { [weak self] mention in
+            self?.onRemoveMention(mention)
+            self?.reload()
         }
         self.revealButton.target = self
         self.revealButton.action = #selector(self.reveal(_:))
@@ -85,9 +95,13 @@ internal final class PropertiesController: NSObject, WindowPopup {
     private func layOut() -> Void {
         self.emptyLabel.textColor = .secondaryLabelColor
         self.grid.column(at: 0).xPlacement = .trailing
-        self.grid.rowSpacing = Self.innerSpacing
-        self.grid.columnSpacing = 16
+        self.grid.rowSpacing = Self.rowSpacing
+        self.grid.columnSpacing = Self.columnSpacing
         self.grid.rowAlignment = .firstBaseline
+        // A button's baseline isn't where its text is at every size, so this row is lined up by its middle.
+        let fileRow = self.grid.cell(for: self.revealButton)?.row
+        fileRow?.rowAlignment = .none
+        fileRow?.yPlacement = .center
         self.grid.setContentHuggingPriority(.required, for: .vertical)
         let content = self.panel.content
         for view in [self.grid, self.emptyLabel] {
@@ -95,6 +109,7 @@ internal final class PropertiesController: NSObject, WindowPopup {
             content.addSubview(view)
         }
         NSLayoutConstraint.activate([
+            self.mentionWidth,
             self.grid.topAnchor.constraint(equalTo: content.topAnchor, constant: Self.margin),
             self.grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: Self.margin),
             self.grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -Self.margin),
@@ -133,7 +148,12 @@ internal final class PropertiesController: NSObject, WindowPopup {
             button.font = font
         }
         // As wide as the widest name also when its row is hidden, so the values stay in their place.
-        self.grid.column(at: 0).width = names.map(\.fittingSize.width).reduce(0, max)
+        let nameWidth = names.map(\.fittingSize.width).reduce(0, max)
+        self.grid.column(at: 0).width = nameWidth
+        // The chips need their width before the first layout, or the height of their rows wouldn't be known for the panel's.
+        self.mentionWidth.constant = Self.width - 2 * Self.margin - Self.columnSpacing - nameWidth
+        self.mentionBar.setFrameSize(NSSize(width: self.mentionWidth.constant, height: self.mentionBar.frame.height))
+        self.mentionBar.pointSize = font.pointSize
     }
 
     // MARK: - Values
@@ -151,16 +171,11 @@ internal final class PropertiesController: NSObject, WindowPopup {
             return
         }
         self.loadTask = Task {
-            async let size = TextLength.measured(properties.text)
-            var dates: NoteFileDates?
-            if let file = properties.file {
-                dates = await NoteFiles.dates(of: file.url)
-            }
-            let text = Self.text(for: await size)
+            let values = await NotePropertyValues.load(for: properties)
             if number == self.loadCount {
-                self.createdLabel.stringValue = Self.text(for: properties.created ?? dates?.created)
-                self.modifiedLabel.stringValue = Self.text(for: dates?.modified)
-                self.sizeLabel.stringValue = text
+                self.createdLabel.stringValue = Self.text(for: values.created)
+                self.modifiedLabel.stringValue = Self.text(for: values.modified)
+                self.sizeLabel.stringValue = values.size.text
             }
         }
     }
@@ -176,39 +191,38 @@ internal final class PropertiesController: NSObject, WindowPopup {
         }
         self.file = file
         self.panel.sharing = properties?.sharing
-        self.panel.canSetSharing = properties?.canSetSharing == true
+        self.panel.canSetSharing = properties?.isEditable == true
         self.sharingButton.own = properties?.sharing
         self.sharingButton.isEnabled = self.panel.canSetSharing
         self.pathLabel.stringValue = file?.path ?? ""
         self.pathLabel.toolTip = file?.path
-        self.showRows(hasFile: file != nil)
-        self.grid.isHidden = properties == nil
-        self.emptyLabel.isHidden = properties != nil
-        let shown: NSView = properties == nil ? self.emptyLabel : self.grid
+        let mentions = self.propertiesDisplay[.mentions].isInPopup == true ? properties?.mentions ?? [] : []
+        self.mentionBar.show(mentions.map { ShownMention(mention: $0.mention, isRemovable: $0.isRemovable == true && properties?.isEditable == true) })
+        let hasRows = self.showRows(hasFile: file != nil)
+        self.emptyLabel.stringValue = properties == nil ? String(localized: "No Note Selected") : String(localized: "The properties show in the note header.")
+        self.grid.isHidden = properties == nil || hasRows == false
+        self.emptyLabel.isHidden = self.grid.isHidden == false
+        let shown: NSView = self.grid.isHidden == true ? self.emptyLabel : self.grid
         self.panel.contentHeight = shown.fittingSize.height.rounded(.up) + 2 * Self.margin
     }
 
-    /// Hides the rows without a value, and the sharing if the settings say so. Every row but the first has the space of a property above it.
-    private func showRows(hasFile: Bool) -> Void {
-        self.grid.row(at: 0).isHidden = self.sharingDisplay.places.contains(.popup) == false
-        for row in 1 ... Self.revealRow {
-            self.grid.row(at: row).isHidden = hasFile == false
+    /// Hides the rows without a value and those the settings leave out. Returns whether any is left.
+    private func showRows(hasFile: Bool) -> Bool {
+        var hidden = Set(NoteProperty.allCases.filter { self.propertiesDisplay[$0].isInPopup == false })
+        if hasFile == false {
+            hidden.formUnion([.created, .modified, .file])
         }
-        let shown = (0 ..< self.grid.numberOfRows).map { self.grid.row(at: $0) }.filter { $0.isHidden == false }
-        for row in shown {
-            let isFirst = row === shown.first || row === self.grid.row(at: Self.revealRow)
-            row.topPadding = isFirst == true ? 0 : Self.rowSpacing - Self.innerSpacing
+        if self.mentionBar.mentions.isEmpty == true {
+            hidden.insert(.mentions)
         }
+        for (index, property) in NoteProperty.allCases.enumerated() {
+            self.grid.row(at: index).isHidden = hidden.contains(property)
+        }
+        return hidden.count < NoteProperty.allCases.count
     }
 
     private static func text(for date: Date?) -> String {
         return date.map { $0.formatted(date: .long, time: .shortened) } ?? Self.unknown
-    }
-
-    private static func text(for size: TextLength) -> String {
-        let words = size.words == 1 ? String(localized: "1 word") : String(localized: "\(size.words.formatted()) words")
-        let characters = size.characters == 1 ? String(localized: "1 character") : String(localized: "\(size.characters.formatted()) characters")
-        return "\(words), \(characters)"
     }
 
     // MARK: - Actions

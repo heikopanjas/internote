@@ -34,11 +34,11 @@ struct EditorSharingTests {
 
     @Test func aChoiceGoesIntoTheHeaderAndCanBeUndone() async throws {
         self.editor.set(sharing: .public)
-        #expect(self.editor.canSetSharing == false)
+        #expect(self.editor.canEditHeader == false)
         let url = try await self.open()
         let before = try #require(self.source(url))
         #expect(self.editor.sharing == nil)
-        #expect(self.editor.canSetSharing == true)
+        #expect(self.editor.canEditHeader == true)
         self.editor.header.sharingBadge.onChoose(.private)
         #expect(self.editor.header.sharingBadge.own == .private)
         let after = before.replacing("#+TITLE: Notiz\n", with: "#+TITLE: Notiz\n#+INTERNOTE_SHARING: private\n")
@@ -102,21 +102,53 @@ struct EditorSharingTests {
         await self.editor.show(nil).value
     }
 
+    /// The line above the text follows what is typed, and the file once it is saved. The source doesn't show it.
+    @Test func theHeaderShowsTheSizeAndTheDates() async throws {
+        let line = self.editor.header.propertyLine
+        line.updateDelay = .milliseconds(1)
+        self.editor.header.propertiesDisplay = PropertiesDisplay(places: [.modified: .header, .size: .both])
+        #expect(line.isHidden == true)
+        let url = try await self.open()
+        await line.loadTask?.value
+        let modified = { (url: URL) async throws -> String in
+            let date = try #require(await NoteFiles.dates(of: url)).modified
+            return "Modified \(date.formatted(date: .abbreviated, time: .shortened))"
+        }
+        #expect(line.shownText == "\(try await modified(url)) · 1 word")
+        self.editor.textView.insertText("Mehr ", replacementRange: NSRange(location: 0, length: 0))
+        await line.waitTask?.value
+        await line.loadTask?.value
+        #expect(line.shownText.hasSuffix(" · 2 words") == true)
+        self.library.onEvent = { self.editor.handle($0) }
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 0)], ofItemAtPath: url.path(percentEncoded: false))
+        await self.library.save(url)
+        await line.waitTask?.value
+        await line.loadTask?.value
+        #expect(line.shownText == "\(try await modified(url)) · 2 words")
+        self.editor.toggleSource()
+        self.editor.textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+        #expect(line.isHiddenOrHasHiddenAncestor == true)
+        self.editor.toggleSource()
+        #expect(line.isHiddenOrHasHiddenAncestor == false)
+        await self.editor.show(nil).value
+        #expect(line.isHidden == true)
+    }
+
     /// The source has the property itself.
     @Test func theSourceViewChangesItInTheText() async throws {
         let url = try await self.open()
         self.editor.toggleSource()
-        #expect(self.editor.canSetSharing == false)
+        #expect(self.editor.canEditHeader == false)
         self.editor.set(sharing: .private)
         #expect(self.source(url)?.contains("SHARING") == false)
         self.editor.textView.insertText("#+INTERNOTE_SHARING: public\n", replacementRange: NSRange(location: (Self.header as NSString).length, length: 0))
         self.editor.toggleSource()
         #expect(self.editor.sharing == .public)
-        #expect(self.editor.canSetSharing == true)
+        #expect(self.editor.canEditHeader == true)
         #expect(self.editor.header.sharingBadge.own == .public)
         self.editor.freeze()
         #expect(self.editor.header.sharingBadge.isEnabled == false)
-        #expect(self.editor.canSetSharing == false)
+        #expect(self.editor.canEditHeader == false)
         self.editor.set(sharing: .private)
         #expect(self.editor.sharing == .public)
         await self.editor.show(nil).value

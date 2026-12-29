@@ -29,14 +29,6 @@ internal final class NoteTitleView: NSView, NSTextViewDelegate {
             }
         }
     }
-    /// The least space at the right side, for what is shown there.
-    internal var leastTrailingInset: CGFloat = 0 {
-        didSet {
-            if self.leastTrailingInset != oldValue {
-                self.arrange()
-            }
-        }
-    }
     private var textHeight: CGFloat = 0
     /// The look of the whole title.
     private var attributes: [NSAttributedString.Key: Any] = [.foregroundColor: NSColor.labelColor]
@@ -145,7 +137,7 @@ internal final class NoteTitleView: NSView, NSTextViewDelegate {
         self.textView.typingAttributes = self.attributes
         self.placeholder.isHidden = text.isEmpty == false
         // Before the first layout there is no width yet; one line is the best guess.
-        let width = self.bounds.width > 0 ? max(self.bounds.width - self.inset - max(self.inset, self.leastTrailingInset), 1) : CGFloat.greatestFiniteMagnitude
+        let width = self.bounds.width > 0 ? max(self.bounds.width - 2 * self.inset, 1) : CGFloat.greatestFiniteMagnitude
         let string = NSAttributedString(string: text.isEmpty == true ? "x" : text, attributes: self.attributes)
         let size = NSSize(width: width, height: .greatestFiniteMagnitude)
         self.textHeight = string.boundingRect(with: size, options: [.usesLineFragmentOrigin, .usesFontLeading]).height.rounded(.up)

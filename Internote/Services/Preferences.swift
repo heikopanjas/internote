@@ -39,7 +39,8 @@ internal final class Preferences {
         case aiAllowedWebsites
         case standardSharing
         case propertiesTextSize
-        case sharingPlaces
+        case propertyPlaces
+        case sidebarLocks
     }
 
     private let store: any KeyValueStoring
@@ -190,15 +191,32 @@ internal final class Preferences {
         }
     }
 
-    /// Where a note's sharing shows, which can also be nowhere.
-    internal var sharingPlaces: Set<SharingPlace> {
+    /// Where each property of a note shows; the standard place for one that isn't stored.
+    internal var propertyPlaces: [NoteProperty: PropertyPlace] {
         get {
-            let stored = self.store.object(forKey: Key.sharingPlaces.rawValue) as? [String]
-            return stored.map { Set($0.compactMap(SharingPlace.init(rawValue:))) } ?? SharingDisplay.standardPlaces
+            let stored = (self.store.object(forKey: Key.propertyPlaces.rawValue) as? [String: String]) ?? [:]
+            return NoteProperty.allCases.reduce(into: [:]) { places, property in
+                places[property] = stored[property.rawValue].flatMap(PropertyPlace.init(rawValue:))
+            }
         }
         set {
-            self.store.set(newValue.map(\.rawValue).sorted(), forKey: Key.sharingPlaces.rawValue)
+            self.store.set(Dictionary(uniqueKeysWithValues: newValue.map { ($0.rawValue, $1.rawValue) }), forKey: Key.propertyPlaces.rawValue)
         }
+    }
+
+    /// Whether the sidebar has a lock beside the notes with a sharing of their own.
+    internal var showsSidebarLocks: Bool {
+        get {
+            return (self.store.object(forKey: Key.sidebarLocks.rawValue) as? Bool) ?? false
+        }
+        set {
+            self.store.set(newValue, forKey: Key.sidebarLocks.rawValue)
+        }
+    }
+
+    /// How the interface shows the properties of notes.
+    internal var propertiesDisplay: PropertiesDisplay {
+        return PropertiesDisplay(standardSharing: self.standardSharing, places: self.propertyPlaces)
     }
 
     /// The notes open in tabs, by path in the notes folder, left to right; reopened at launch.

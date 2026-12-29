@@ -148,6 +148,16 @@ struct CaptureControllerTests {
         popup.sharingButton.onChoose(.private)
         #expect(controller.sharing == .private)
         #expect(popup.sharingButton.own == .private)
+        controller.header.propertiesDisplay[.mentions] = .popup
+        popup.propertiesDisplay[.mentions] = .popup
+        let home = Mention(kind: .context, name: "Home")
+        controller.set(home, isOn: true)
+        popup.reload()
+        #expect(controller.mentionBar.isHidden == true)
+        #expect(popup.mentionBar.mentions.map(\.mention) == [home])
+        try #require(popup.mentionBar.chips.first).removeButton.performClick(nil)
+        #expect(controller.mentions.isEmpty == true)
+        #expect(popup.mentionBar.mentions.isEmpty == true)
         // A click on the button makes the panel the key window first.
         controller.popups.currentEvent = { click(2) }
         controller.panel.becomeKey()
@@ -161,6 +171,28 @@ struct CaptureControllerTests {
         controller.cancel()
         #expect(popup.isShown == false)
         #expect(controller.panel.isVisible == false)
+    }
+
+    @Test func theHeaderCanShowTheDraftsSize() async {
+        let controller = self.make(screen: NSScreen.testFrame)
+        defer { controller.panel.orderOut(nil) }
+        let line = controller.header.propertyLine
+        line.updateDelay = .milliseconds(1)
+        controller.onSave = { _ in true }
+        // A draft has neither a file nor dates.
+        controller.header.propertiesDisplay = PropertiesDisplay(places: [.created: .header, .modified: .both, .file: .both, .size: .header])
+        await line.loadTask?.value
+        #expect(line.shownText == "0 words")
+        controller.show()
+        self.type("Milch und Brot", in: controller)
+        await line.waitTask?.value
+        await line.loadTask?.value
+        #expect(line.shownText == "3 words")
+        controller.save()
+        await controller.saveTask?.value
+        await line.waitTask?.value
+        await line.loadTask?.value
+        #expect(line.shownText == "0 words")
     }
 
     /// While the draft is saved nothing about it changes, and afterwards it can again.

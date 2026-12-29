@@ -11,7 +11,10 @@ internal struct NoteProperties: Equatable, Sendable {
     internal let file: File?
     /// What the note itself says about its sharing.
     internal let sharing: NoteSharing?
-    internal let canSetSharing: Bool
+    /// Without repeats, contexts first.
+    internal let mentions: [ShownMention]
+    /// Whether the sharing, the contexts, and the tags can be changed now.
+    internal let isEditable: Bool
     /// What the note itself says; without it, the file's date counts.
     internal let created: Date?
     /// The text as it reads, without markup.

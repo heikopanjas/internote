@@ -59,14 +59,14 @@ struct NoteEditorControllerTests {
         let url = try await self.open(source)
         #expect(self.shown == "* Liste\n- [ ] Milch\n")
         #expect(self.editor.bodyStart == Self.header.utf8.count)
-        #expect(self.editor.placeholder.isHidden == true)
+        #expect(self.editor.failureLabel.isHidden == true)
         #expect(self.editor.textView.isEditable == true)
         #expect(self.editor.url == url)
         // After the heading's hidden stars.
         #expect(self.editor.textView.selectedRange() == NSRange(location: 2, length: 0))
         await self.editor.show(nil).value
         #expect(self.shown == "")
-        #expect(self.editor.placeholder.isHidden == false)
+        #expect(self.editor.failureLabel.isHidden == true)
         #expect(self.editor.textView.isEditable == false)
         #expect(try self.notes.read("a.org") == source)
         #expect(self.guardian.fallbackCount == 0)
@@ -296,19 +296,19 @@ struct NoteEditorControllerTests {
         #expect(self.editor.url == nil)
         // Nothing to come back to at the next launch.
         #expect(self.editor.requestedURL == nil)
-        #expect(self.editor.placeholder.isHidden == false)
-        #expect(self.editor.placeholder.stringValue.hasPrefix("Internote couldn't open “b.org”.") == true)
+        #expect(self.editor.failureLabel.isHidden == false)
+        #expect(self.editor.failureLabel.stringValue.hasPrefix("Internote couldn't open “b.org”.") == true)
         try self.notes.setPermissions(0o644, of: "b.org")
         await self.editor.show(url).value
         #expect(self.shown == "Zweite\n")
         await self.editor.show(self.notes.url("missing.org")).value
-        #expect(self.editor.placeholder.stringValue.hasSuffix("Its file no longer exists.") == true)
+        #expect(self.editor.failureLabel.stringValue.hasSuffix("Its file no longer exists.") == true)
         // A failure that comes after the next choice changes nothing about it.
         self.editor.show(self.notes.url("missing.org"))
         await self.editor.show(url).value
         #expect(self.editor.requestedURL == url)
         await self.editor.show(nil).value
-        #expect(self.editor.placeholder.stringValue == "No Note Selected")
+        #expect(self.editor.failureLabel.isHidden == true)
     }
 
     @Test(arguments: [
@@ -545,6 +545,8 @@ struct NoteEditorControllerTests {
         try self.caret(after: "Eins")
         self.type("!")
         await self.editor.show(url).value
+        // The words above the text are counted only once the typing stops.
+        self.editor.header.propertiesDisplay[.size] = .both
         await self.editor.show(url.appending(path: "../a.org")).value
         #expect(self.editor.sessionView == view)
         #expect(self.editor.noteUndoManager.canUndo == true)
@@ -563,7 +565,7 @@ struct NoteEditorControllerTests {
     @Test func missingNotesDontOpen() async {
         await self.editor.show(self.notes.url("missing.org")).value
         #expect(self.editor.url == nil)
-        #expect(self.editor.placeholder.isHidden == false)
+        #expect(self.editor.failureLabel.isHidden == false)
     }
 
     @Test func nothingHappensWithoutANote() throws {

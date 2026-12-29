@@ -17,7 +17,7 @@ struct MentionBarViewTests {
         #expect(Set(bar.chips.map(\.frame.minY)).count == 1)
         let oneRow = bar.intrinsicContentSize.height
         #expect(oneRow == 47)
-        #expect(bar.chips.allSatisfy { $0.frame.height == ChipView.height })
+        #expect(bar.chips.allSatisfy { $0.frame.height == ChipView.height(pointSize: ChipView.standardPointSize) })
         bar.setFrameSize(NSSize(width: 300, height: 100))
         #expect(Set(bar.chips.map(\.frame.minY)).count > 1)
         #expect(bar.chips.allSatisfy { $0.frame.minX >= 20 && $0.frame.maxX <= 280 })
@@ -33,6 +33,23 @@ struct MentionBarViewTests {
         #expect(bar.subviews.isEmpty == true)
         #expect(MentionBarView(coder: NSCoder()) == nil)
         #expect(ChipBarView(coder: NSCoder()) == nil)
+    }
+
+    /// As in the popup for properties, whose text can have another size.
+    @Test func theChipsFollowTheTextSize() throws {
+        let bar = MentionBarView(inset: 0, padding: 0)
+        bar.show(Self.tags(2))
+        let height = bar.intrinsicContentSize.height
+        bar.pointSize = 15
+        #expect(bar.intrinsicContentSize.height == height + 3)
+        #expect(bar.chips.map(\.label.font?.pointSize) == [15, 15])
+        bar.layoutSubtreeIfNeeded()
+        let label = try #require(bar.chips.first).label
+        let baseline = label.convert(NSPoint(x: 0, y: label.firstBaselineOffsetFromTop), to: bar).y
+        #expect(abs(bar.firstBaselineOffsetFromTop - baseline) <= 1)
+        let chips = bar.chips
+        bar.pointSize = 15
+        #expect(bar.chips.first === chips.first)
     }
 
     @Test func onlyRemovableNamesHaveAButton() throws {

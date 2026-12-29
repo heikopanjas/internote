@@ -4,11 +4,10 @@ import AppKit
 ///
 /// Every tab has its own `NoteEditorController`, so its text, caret, scroll position, undo history, and conflict banner
 /// stay while another tab is active. A note is open in at most one tab: opening it again activates that tab. Without tabs
-/// the pane shows a placeholder, and opening a note makes the first tab.
+/// the pane is empty, and opening a note makes the first tab.
 @MainActor
 internal final class NoteTabsController: NSViewController {
     internal let tabBar = NoteTabBarView()
-    internal let placeholder = NSTextField(labelWithString: String(localized: "No Note Selected"))
     internal private(set) var editors: [NoteEditorController] = []
     /// The active tab; nil without tabs.
     internal private(set) var activeIndex: Int?
@@ -38,10 +37,10 @@ internal final class NoteTabsController: NSViewController {
         }
     }
     /// How every tab shows the sharing of its note.
-    internal var sharingDisplay = SharingDisplay() {
+    internal var propertiesDisplay = PropertiesDisplay() {
         didSet {
             for editor in self.editors {
-                editor.header.sharingDisplay = self.sharingDisplay
+                editor.header.propertiesDisplay = self.propertiesDisplay
             }
         }
     }
@@ -62,16 +61,7 @@ internal final class NoteTabsController: NSViewController {
     }
 
     override internal func loadView() {
-        let view = NSView()
-        self.placeholder.font = NSFont.systemFont(ofSize: 20)
-        self.placeholder.textColor = .tertiaryLabelColor
-        self.placeholder.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(self.placeholder)
-        NSLayoutConstraint.activate([
-            self.placeholder.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            self.placeholder.centerYAnchor.constraint(equalTo: view.centerYAnchor)
-        ])
-        self.view = view
+        self.view = NSView()
         self.tabBar.onSelect = { [weak self] index in
             self?.activate(index)
         }
@@ -96,7 +86,7 @@ internal final class NoteTabsController: NSViewController {
         let editor = NoteEditorController(settings: self.settings)
         editor.library = self.library
         editor.sourceSettings = self.sourceSettings
-        editor.header.sharingDisplay = self.sharingDisplay
+        editor.header.propertiesDisplay = self.propertiesDisplay
         editor.onOpenLink = { [weak self, weak editor] destination in
             self?.onOpenLink(destination, editor?.url)
         }
@@ -233,9 +223,8 @@ internal final class NoteTabsController: NSViewController {
         }
     }
 
-    /// Shows every tab's title and which one is active, or the placeholder without tabs, and reports the change.
+    /// Shows every tab's title and which one is active, and reports the change.
     internal func refresh() -> Void {
-        self.placeholder.isHidden = self.editors.isEmpty == false
         self.tabBar.show(self.editors.map { $0.noteTitle ?? String(localized: "New Tab") }, active: self.activeIndex)
         self.onChange()
     }

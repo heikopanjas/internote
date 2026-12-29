@@ -4,6 +4,40 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.38.3, no text without a note 13:15)
+
+- wish of the maintainer: without an open note the window no longer says no note selected, neither without tabs nor in an empty tab. a note that can't be opened still says why
+- the popup for properties keeps the text, since it would be empty without a note
+- version bump: 0.38.2 to 0.38.3 (patch - a text removed)
+
+### 2026-12-29 (v0.38.2, show in finder beside the file 12:56)
+
+- wish of the maintainer: in the popup for properties the button show in finder is right after the file name instead of below it. a path that is too long for both is cut in the middle, and its tooltip has all of it
+- version bump: 0.38.1 to 0.38.2 (patch - another look)
+
+### 2026-12-29 (v0.38.1, the sharing in the line of the properties 12:47)
+
+- wish of the maintainer: in the note header the sharing is no longer a lock at the upper right, but the first item of the line with the other properties, before the creation date
+- it is the lock and its word, such as public, in the look of the line, dimmer where the setting for unmarked notes decides. a click still offers the other choices, also in the new note panel
+- the title has the whole width again, and the line only breaks between two properties
+- version bump: 0.38.0 to 0.38.1 (patch - another place in the header)
+
+### 2026-12-29 (v0.38.0, a place for every property 12:39)
+
+- wish of the maintainer: for each property of a note the settings say whether it shows in the popup, in the note header, or in both. this replaces the checkboxes for the sharing from 0.36.0 and the menu for contexts and tags from 0.37.0
+- at first everything is where it was: contexts and tags in the header, the rest in the popup. choices made with 0.36.0 and 0.37.0 are not taken over, since neither was released
+- decision by the maintainer: the dates, the file, and the size are one quiet line in the header, below the title and the chips; the sharing stays a lock and contexts and tags stay chips
+- decision by the maintainer: the lock in the sidebar keeps a checkbox of its own
+- the words above the text are counted only when the typing pauses, so typing in long notes stays as fast as it was
+- version bump: 0.37.0 to 0.38.0 (minor - new feature)
+
+### 2026-12-29 (v0.37.0, a place for contexts and tags 12:27)
+
+- wish of the maintainer: the properties tab in the settings says where a note's tags show: in the note header, as before, in the popup for properties, or in both; also in the new note panel
+- contexts and tags stay together, since they are one row of chips. there is no choice for neither: a name that is typed leaves the text for them and would seem lost
+- in the popup they are the same chips as in the header, in the size of its text, and can be taken out of the note there
+- version bump: 0.36.0 to 0.37.0 (minor - new feature)
+
 ### 2026-12-29 (v0.36.0, settings for properties 12:19)
 
 - wish of the maintainer: a tab properties in the settings, between source and ai, with the size of the text in the popup and the places where a note's sharing shows

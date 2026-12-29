@@ -92,6 +92,11 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.properties.onSetSharing = { [weak self] sharing in
             self?.editor?.set(sharing: sharing)
         }
+        self.properties.onRemoveMention = { [weak self] mention in
+            if let editor = self?.editor, editor.canEditHeader == true {
+                editor.set(mention, isOn: false)
+            }
+        }
         self.query.onOpen = { [weak self] path, inNewTab in
             self?.onOpenNote(path, inNewTab)
         }
@@ -348,7 +353,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
                 menuItem.title = isShowingSource == true ? String(localized: "Hide Source") : String(localized: "Show Source")
                 return self.editor?.url != nil
             case #selector(self.setSharing(_:)):
-                let canSet = self.editor?.canSetSharing == true && self.popups.shown == nil
+                let canSet = self.editor?.canEditHeader == true && self.popups.shown == nil
                 menuItem.state = canSet == true && menuItem.sharing == self.editor?.sharing ? .on : .off
                 return canSet
             default:

@@ -383,12 +383,12 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     /// Follows the settings for properties and for the sharing of unmarked notes, everywhere they show.
     private func applyProperties() -> Void {
-        let display = SharingDisplay(standard: self.environment.preferences.standardSharing, places: self.environment.preferences.sharingPlaces)
-        self.mainWindow.tabs.sharingDisplay = display
-        self.mainWindow.sidebar.showsSharing = display.places.contains(.sidebar)
-        self.capture.header.sharingDisplay = display
+        let display = self.environment.preferences.propertiesDisplay
+        self.mainWindow.tabs.propertiesDisplay = display
+        self.mainWindow.sidebar.showsSharing = self.environment.preferences.showsSidebarLocks
+        self.capture.header.propertiesDisplay = display
         for popup in [self.mainWindow.properties, self.capture.properties] {
-            popup.sharingDisplay = display
+            popup.propertiesDisplay = display
             popup.reload()
         }
     }
@@ -573,7 +573,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let url = library.folder.appending(path: path)
         return Task {
             do {
-                if let editor = self.mainWindow.tabs.editors.first(where: { $0.url == url && $0.canSetSharing == true }) {
+                if let editor = self.mainWindow.tabs.editors.first(where: { $0.url == url && $0.canEditHeader == true }) {
                     editor.set(sharing: sharing)
                     await library.save(url)
                 }

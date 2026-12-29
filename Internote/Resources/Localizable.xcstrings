@@ -147,9 +147,6 @@
     "Ask about this note, and add others with @ and #" : {
 
     },
-    "At the upper right of the note" : {
-
-    },
     "Automatically check for updates" : {
 
     },
@@ -234,6 +231,9 @@
     "Contexts" : {
 
     },
+    "Contexts and Tags:" : {
+
+    },
     "Copy" : {
 
     },
@@ -252,6 +252,9 @@
           }
         }
       }
+    },
+    "Created %@" : {
+
     },
     "Created:" : {
 
@@ -349,10 +352,13 @@
     "Hyphenation" : {
 
     },
-    "In the properties popup" : {
+    "In both" : {
 
     },
-    "In the sidebar" : {
+    "In the note header" : {
+
+    },
+    "In the popup" : {
 
     },
     "Inbox" : {
@@ -527,6 +533,9 @@
 
     },
     "Model’s Default" : {
+
+    },
+    "Modified %@" : {
 
     },
     "Modified:" : {
@@ -744,13 +753,13 @@
     "Show Previous Tab" : {
 
     },
-    "Show Sharing:" : {
-
-    },
     "Show Sidebar" : {
 
     },
     "Show Source" : {
+
+    },
+    "Show a lock beside marked notes in the sidebar" : {
 
     },
     "Show in Finder" : {
@@ -825,6 +834,9 @@
     "Tags" : {
 
     },
+    "Tags:" : {
+
+    },
     "Text Size in Popup:" : {
 
     },
@@ -855,7 +867,7 @@
     "The notes folder can no longer be found." : {
 
     },
-    "The sidebar shows it only for notes with a sharing of their own. File > Sharing and a note's context menu in the sidebar change it in every case." : {
+    "The properties show in the note header." : {
 
     },
     "The unsaved text can't be kept elsewhere either and will be lost." : {

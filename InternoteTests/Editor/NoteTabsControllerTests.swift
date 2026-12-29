@@ -27,11 +27,11 @@ struct NoteTabsControllerTests {
         return self.tabs.tabBar.tabs.map(\.titleLabel.stringValue)
     }
 
-    @Test func withoutTabsThePaneShowsAPlaceholder() {
+    @Test func withoutTabsThePaneIsEmpty() {
         self.tabs.loadViewIfNeeded()
+        #expect(self.tabs.view.subviews.isEmpty == true)
         #expect(self.tabs.editors.isEmpty == true)
         #expect(self.tabs.activeEditor == nil)
-        #expect(self.tabs.placeholder.isHidden == false)
         #expect(self.tabs.tabBar.isHidden == true)
         #expect(self.tabs.closeActiveTab() == nil)
         self.tabs.activate(offset: 1)
@@ -47,7 +47,6 @@ struct NoteTabsControllerTests {
         await self.tabs.open(first).value
         #expect(self.tabs.editors.count == 1)
         #expect(self.tabs.activeEditor?.url == first)
-        #expect(self.tabs.placeholder.isHidden == true)
         await self.tabs.open(second, inNewTab: true).value
         #expect(self.tabs.editors.count == 2)
         #expect(self.tabs.activeIndex == 1)
@@ -152,7 +151,6 @@ struct NoteTabsControllerTests {
         #expect(self.tabs.activeEditor?.requestedURL == third)
         await self.tabs.closeActiveTab()?.value
         #expect(self.tabs.editors.isEmpty == true)
-        #expect(self.tabs.placeholder.isHidden == false)
         #expect(activated.last == .some(nil))
         #expect(activated.contains(second) == true)
         self.tabs.newTab()

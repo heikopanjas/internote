@@ -15,9 +15,13 @@ internal struct TextLength: Equatable, Sendable {
         self.characters = text.lazy.filter { $0.isNewline == false }.count
     }
 
-    /// Counts off the main actor: a long note takes a while.
-    @concurrent
-    internal static func measured(_ text: String) async -> TextLength {
-        return TextLength(of: text)
+    internal var wordsText: String {
+        return self.words == 1 ? String(localized: "1 word") : String(localized: "\(self.words.formatted()) words")
+    }
+
+    /// Both numbers.
+    internal var text: String {
+        let characters = self.characters == 1 ? String(localized: "1 character") : String(localized: "\(self.characters.formatted()) characters")
+        return "\(self.wordsText), \(characters)"
     }
 }
