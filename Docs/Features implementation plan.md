@@ -56,6 +56,11 @@ This plan turns the open items of the note "Features & Ideas" (context `@Interno
 | 36 | Paper tones and contrast | §7.4 | Done, 0.40.0; two more tones since 0.40.2 |
 | 37 | Pages for print | §7.4 | Done, 0.41.0 |
 | 38 | Print and export as PDF | §7.4 | Done, 0.41.0; to be tried by the maintainer |
+| **M** | **Finding the way** | | |
+| 39 | Back and forward | | Done, 0.42.0; to be tried by the maintainer |
+| 40 | Help window | | |
+| 41 | The pages of the manual | | |
+| 42 | Practice note | | |
 
 Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the popup of step 8, and F needs E. Within a part, the steps build on each other.
 
@@ -99,6 +104,9 @@ Each has a default, which applies unless the maintainer says otherwise before th
 | 21 | 36 | What about dark mode? | Decided: it isn't supported. The app is always light, and the lighter text in dark mode is dropped |
 | 22 | 37 | What is on a printed page besides the text? | Decided: title and header line on the first page, without the sharing, a small title on the others, and the page number |
 | 23 | 38 | May a private note be printed? | Decided: yes, after a question each time |
+| 24 | 39 | Is there a way back from a link? | Decided: yes, before the manual. Each tab has a history of every note it showed, with two arrows before the tabs |
+| 25 | 40 | Where does the manual show? | Decided: in a Help window of its own, only to read. Its org files ship in the app and never get into the notes folder |
+| 26 | 42 | Can people try things out? | Decided: yes, with a practice note that is only made when someone asks for it |
 
 ---
 
@@ -461,6 +469,33 @@ Built and taken out again: a line `#+INTERNOTE_MODIFICATION_DATE` that every sav
 - [x] File › Print… (⌘P) and File › Export as PDF…, with a question for private notes
 
 **Done when** a note looks as good on paper as in the window.
+
+## M. Finding the way
+
+### Step 39: Back and forward
+
+- [x] `BrowsingHistory`, which notes and the pages of the manual share, and a history for each tab
+- [x] Two arrows before the tabs, and Back and Forward in the View menu
+- [x] A note comes back with its caret, its place on the screen, and its folds, also from another tab
+- [x] ⌘-click opens a link in a new tab
+
+**Done when** no link leads to a place without a way back.
+
+### Step 40: Help window
+
+- [ ] `Docs/Manual/` in the app, and a Help menu with Internote Help (⌘?)
+- [ ] A window only to read, with back, forward, contents, and a search in the page
+
+### Step 41: The pages of the manual
+
+- [ ] A main page with links to a short page for each task
+- [ ] Tests that every link leads somewhere, and that every shortcut of the menus is in the manual
+
+**Done when** the manual explains every feature, and works without a notes folder and without a network.
+
+### Step 42: Practice note
+
+- [ ] Help › Create Practice Note, an ordinary note made on request
 
 ---
 

@@ -422,24 +422,39 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
     /// TextKit 2 only estimates the height of what it hasn't laid out. Styling the whole text or another width throws all of its layout away, and with the
     /// estimate the view gets lower, often by thousands of points, which would scroll it up, in a short note to its top.
     internal func keepingScrollPosition(place: (Int) -> Int = { $0 }, during change: () -> Void) -> Void {
+        let scroll = self.scrollPlace
+        change()
+        if let scroll = scroll {
+            self.scroll(to: ScrollPlace(line: place(scroll.line), part: scroll.part))
+        }
+    }
+
+    /// The first line on the screen; nil at the top.
+    internal var scrollPlace: ScrollPlace? {
         let start = self.visibleRect.minY
         let point = NSPoint(x: 0, y: start - self.textContainerOrigin.y)
         guard start > 0, let manager = self.textLayoutManager, let first = manager.textLayoutFragment(for: point), first.layoutFragmentFrame.height > 0 else {
-            change()
-            return
+            return nil
         }
-        let line = manager.offset(from: manager.documentRange.location, to: first.rangeInElement.location)
         // Another font or width gives the paragraph another height, in which the same part of it is above the edge.
         let part = (point.y - first.layoutFragmentFrame.minY) / first.layoutFragmentFrame.height
-        change()
-        manager.ensureLayout(for: manager.documentRange)
-        // `sizeToFit()` doesn't make the view higher at once, and it can't scroll beyond its end.
-        let height = manager.usageBoundsForTextContainer.maxY + 2 * self.textContainerInset.height
-        self.setFrameSize(NSSize(width: self.frame.width, height: max(height, self.visibleRect.height)))
-        let frame = self.frame(ofLineAt: place(line))
-        self.scroll(NSPoint(x: self.visibleRect.minX, y: frame.minY + part * frame.height + self.textContainerOrigin.y))
-        // Or the view would go back to its height from before, for a moment, when its scroll view changes its size next.
-        manager.textViewportLayoutController.layoutViewport()
+        return ScrollPlace(line: manager.offset(from: manager.documentRange.location, to: first.rangeInElement.location), part: part)
+    }
+
+    /// Scrolls until this line is the first one on the screen, or as far as the text goes.
+    internal func scroll(to place: ScrollPlace) -> Void {
+        if let manager = self.textLayoutManager {
+            manager.ensureLayout(for: manager.documentRange)
+            // `scrollRangeToVisible(_:)` may still wait for a layout, which would leave the place again.
+            manager.textViewportLayoutController.layoutViewport()
+            // `sizeToFit()` doesn't make the view higher at once, and it can't scroll beyond its end.
+            let height = manager.usageBoundsForTextContainer.maxY + 2 * self.textContainerInset.height
+            self.setFrameSize(NSSize(width: self.frame.width, height: max(height, self.visibleRect.height)))
+            let frame = self.frame(ofLineAt: place.line)
+            self.scroll(NSPoint(x: self.visibleRect.minX, y: frame.minY + place.part * frame.height + self.textContainerOrigin.y))
+            // Or the view would go back to its height from before, for a moment, when its scroll view changes its size next.
+            manager.textViewportLayoutController.layoutViewport()
+        }
     }
 
     private func top(ofLineAt location: Int) -> CGFloat {

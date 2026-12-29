@@ -63,6 +63,18 @@ struct MainMenuTests {
         #expect(item.action == (title == "Show Sidebar" ? #selector(MainWindowController.showOrHideSidebar(_:)) : #selector(MarkupTextView.toggleFormat(_:))))
     }
 
+    @Test(arguments: [("Back", "[", #selector(MainWindowController.goBack(_:))), ("Forward", "]", #selector(MainWindowController.goForward(_:)))])
+    func theHistoryIsInTheViewMenu(title: String, key: String, action: Selector) throws {
+        let item = try #require(self.item(title))
+        #expect(item.menu?.title == "View")
+        #expect(item.keyEquivalent == key)
+        #expect(item.keyEquivalentModifierMask == [.command])
+        // On keyboards where these keys can't be typed, such as the German one, macOS chooses others.
+        #expect(item.allowsAutomaticKeyEquivalentLocalization == true)
+        #expect(item.target == nil)
+        #expect(item.action == action)
+    }
+
     @Test func propertiesAreInTheFileMenu() throws {
         let item = try #require(self.item("Properties…"))
         #expect(item.keyEquivalent == "p")

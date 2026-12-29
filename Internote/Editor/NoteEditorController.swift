@@ -75,6 +75,10 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal var sourceSettings = SourceSettings(fontFamily: SourceSettings.systemMono)
     /// The note the latest switch shows, or is about to; asking for it again changes nothing.
     internal private(set) var requestedURL: URL?
+    /// Where the note opens that the latest switch is about to show; nil for its start.
+    private var requestedPlace: NotePlace?
+    /// The notes this tab showed before, and after going back, the ones it can go forward to.
+    internal var history = BrowsingHistory<NotePlace>()
     private var tracker: PresentationTracker?
     private var analyzer: DocumentAnalyzer
     private var styler: NoteStyler
@@ -182,24 +186,66 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     // MARK: - Notes
 
     /// Shows the note at `url`, or nothing; the note shown before is closed, which saves it. Asking again for the note that is
-    /// shown, or about to be, changes nothing, so its caret, composition, and undo history stay.
+    /// shown, or about to be, changes nothing, so its caret, composition, and undo history stay. A note opens at its start, or at `place`.
     @discardableResult
-    internal func show(_ url: URL?) -> Task<Void, Never> {
+    internal func show(_ url: URL?, at place: NotePlace? = nil) -> Task<Void, Never> {
         let url = url?.standardizedFileURL
         if let current = self.switchTask, url == self.requestedURL {
             return current
         }
         self.requestedURL = url
+        self.requestedPlace = place
         let previous = self.switchTask
         let task = Task {
             await previous?.value
             await self.close()
             if let url = url {
-                await self.open(url)
+                await self.open(url, at: place)
             }
         }
         self.switchTask = task
         return task
+    }
+
+    /// The note and where the user is in it, to come back to; nil without a note. The source has no place of its own: its caret is
+    /// where the note shows the same text.
+    internal var place: NotePlace? {
+        guard let url = self.requestedURL else {
+            return nil
+        }
+        guard url == self.url, let source = self.source else {
+            return self.requestedPlace ?? NotePlace(id: url)
+        }
+        guard self.isShowingSource == true else {
+            return NotePlace(id: url, caret: self.textView.selectedRange().location, scroll: self.textView.scrollPlace, folds: self.textView.folds)
+        }
+        let caret = Self.location(ofSource: self.sourceCaret, in: source, from: NoteHeader.end(of: source))
+        return NotePlace(id: url, caret: caret, scroll: ScrollPlace(line: caret), folds: self.foldsBehindSource)
+    }
+
+    /// Goes to a place in the note that just opened, as far as its text still has it.
+    private func go(to place: NotePlace) -> Void {
+        let text = self.textView.string as NSString
+        let caret = min(place.caret, text.length)
+        self.textView.show(place.folds.restored(in: Outline(text)).revealing(caret))
+        self.textView.setSelectedRange(NSRange(location: caret, length: 0))
+        if let scroll = place.scroll {
+            self.textView.scroll(to: ScrollPlace(line: min(scroll.line, text.length), part: scroll.part))
+        }
+        else {
+            self.textView.scroll(.zero)
+        }
+    }
+
+    /// Where the caret is in the source, as a UTF-8 offset.
+    private var sourceCaret: Int {
+        let text = self.textView.string as NSString
+        return self.bodyStart + SourceMap.utf8Length(of: text, in: NSRange(location: 0, length: self.textView.selectedRange().location))
+    }
+
+    /// Where a UTF-8 offset of the source is in the text that starts at `start` in it.
+    private static func location(ofSource offset: Int, in source: String, from start: Int) -> Int {
+        return String(decoding: source.utf8.dropFirst(start).prefix(max(offset - start, 0)), as: UTF8.self).utf16.count
     }
 
     /// Opens a session view on the note, or shows in the empty pane why it can't be opened. The pane holds no note then, so choosing the
@@ -219,7 +265,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
     }
 
-    private func open(_ url: URL) async -> Void {
+    private func open(_ url: URL, at place: NotePlace?) async -> Void {
         guard let library = self.library, let view = await self.openView(on: url, in: library), let document = library.live.session.documents[url] else {
             return
         }
@@ -239,8 +285,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.textView.isEditable = true
         self.failureLabel.isHidden = true
         self.updateBanner()
-        self.textView.setSelectedRange(NSRange(location: 0, length: 0))
-        self.textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
+        self.go(to: place ?? NotePlace(id: url))
     }
 
     private func close() async -> Void {
@@ -298,7 +343,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         guard let url = self.url, let document = self.library?.live.session.documents[url], let storage = self.textView.textStorage else {
             return
         }
-        let caret = self.bodyStart + SourceMap.utf8Length(of: storage.mutableString, in: NSRange(location: 0, length: self.textView.selectedRange().location))
+        let caret = self.sourceCaret
         self.isShowingSource.toggle()
         let source = document.text.string
         let shown = self.shown(source)
@@ -311,10 +356,10 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         self.restyleAll()
         self.noteUndoManager.removeAllActions()
-        let before = String(decoding: source.utf8.dropFirst(shown.bodyStart).prefix(max(caret - shown.bodyStart, 0)), as: UTF8.self)
+        let location = Self.location(ofSource: caret, in: source, from: shown.bodyStart)
         // Nothing the caret is in stays folded.
-        self.textView.show(folds.restored(in: Outline(storage.mutableString)).revealing(before.utf16.count))
-        self.textView.setSelectedRange(NSRange(location: before.utf16.count, length: 0))
+        self.textView.show(folds.restored(in: Outline(storage.mutableString)).revealing(location))
+        self.textView.setSelectedRange(NSRange(location: location, length: 0))
         self.textView.scrollRangeToVisible(self.textView.selectedRange())
     }
 

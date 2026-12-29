@@ -135,9 +135,9 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             self?.set(sharing: sharing)
         }
         self.properties.onVisibilityChange = { [weak self] isVisible in
-            self?.panel.propertiesButton.isFilled = isVisible
+            self?.panel.titleBar.propertiesButton.isFilled = isVisible
         }
-        self.panel.propertiesButton.onPress(self, #selector(self.clickedPropertiesButton(_:)))
+        self.panel.titleBar.propertiesButton.onPress(self, #selector(self.clickedPropertiesButton(_:)))
         self.panel.onToggleProperties = { [weak self] in
             self?.toggleProperties()
         }
@@ -148,7 +148,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     private func toggleProperties() -> Void {
         self.popups.toggle(self.properties) {
-            self.properties.show(over: self.panel, under: self.panel.propertiesButton)
+            self.properties.show(over: self.panel, under: self.panel.titleBar.propertiesButton)
         }
     }
 
@@ -180,6 +180,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         }
         self.panel.orderFrontRegardless()
         self.panel.makeKey()
+        CaptureTitleBarView.placeButtons(of: self.panel)
         if self.panel.firstResponder !== self.textView {
             self.panel.makeFirstResponder(self.titleView.textView)
         }
@@ -331,8 +332,8 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal func apply(_ paper: PaperSettings) -> Void {
         self.header.tone = paper.page
         self.textView.tone = paper.page
-        self.panel.titlebarAppearsTransparent = paper.titleBar != .white
-        self.panel.backgroundColor = paper.titleBar == .white ? .windowBackgroundColor : paper.titleBar.titleBar
+        self.panel.titleBar.tone = paper.titleBar
+        self.panel.backgroundColor = paper.titleBar.titleBar
     }
 
     /// Follows the Source settings.
@@ -441,9 +442,15 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.stack.spacing = 0
         self.stack.translatesAutoresizingMaskIntoConstraints = false
         let content = NSView()
+        let titleBar = self.panel.titleBar
+        titleBar.translatesAutoresizingMaskIntoConstraints = false
         content.addSubview(self.stack)
+        content.addSubview(titleBar)
         NSLayoutConstraint.activate([
-            self.stack.topAnchor.constraint(equalTo: content.topAnchor),
+            titleBar.topAnchor.constraint(equalTo: content.topAnchor),
+            titleBar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            titleBar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            self.stack.topAnchor.constraint(equalTo: titleBar.bottomAnchor),
             self.stack.bottomAnchor.constraint(equalTo: content.bottomAnchor),
             self.stack.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             self.stack.trailingAnchor.constraint(equalTo: content.trailingAnchor),

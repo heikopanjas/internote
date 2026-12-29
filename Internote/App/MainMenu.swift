@@ -111,6 +111,9 @@ internal enum MainMenu {
 
     private static func viewMenu() -> NSMenu {
         let menu = NSMenu(title: String(localized: "View"))
+        menu.addItem(Self.item(String(localized: "Back"), action: #selector(MainWindowController.goBack(_:)), key: "["))
+        menu.addItem(Self.item(String(localized: "Forward"), action: #selector(MainWindowController.goForward(_:)), key: "]"))
+        menu.addItem(.separator())
         menu.addItem(Self.item(String(localized: "Show Sidebar"), action: #selector(MainWindowController.showOrHideSidebar(_:)), key: "b", modifiers: [.command, .shift]))
         menu.addItem(Self.item(String(localized: "Show Source"), action: #selector(MainWindowController.toggleSource(_:)), key: "."))
         return menu

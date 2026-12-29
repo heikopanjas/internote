@@ -222,15 +222,20 @@ struct NoteTabsControllerTests {
 
     @Test func linksFromAnyTabReachTheOwner() {
         var opened: [String] = []
-        self.tabs.onOpenLink = { destination, _ in opened.append(destination) }
+        self.tabs.onOpenLink = { destination, _, inNewTab in opened.append(destination + (inNewTab == true ? " new" : "")) }
+        self.tabs.isCommandClick = { false }
         self.tabs.newTab()
         self.tabs.activeEditor?.onOpenLink("id:x")
-        #expect(opened == ["id:x"])
+        // With ⌘ held in a new tab.
+        self.tabs.isCommandClick = { true }
+        self.tabs.activeEditor?.onOpenLink("id:y")
+        #expect(opened == ["id:x", "id:y new"])
         #expect(NoteTabsController(coder: NSCoder()) == nil)
         let tabs = NoteTabsController()
         tabs.onActivate(nil)
-        tabs.onOpenLink("x", nil)
+        tabs.onOpenLink("x", nil, false)
         tabs.onChange()
+        tabs.onHistoryChange(false, false)
     }
 }
 

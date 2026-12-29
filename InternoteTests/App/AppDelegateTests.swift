@@ -814,10 +814,16 @@ struct AppDelegateTests {
         delegate.openLink("file:b.org::*Heading", from: nil)
         await delegate.mainWindow.editor?.switchTask?.value
         #expect(delegate.mainWindow.editor?.url == folder.appending(path: "b.org"))
+        // Back from a link, and a ⌘-click on one.
+        await delegate.mainWindow.tabs.go(.back)?.value
+        #expect(delegate.mainWindow.editor?.url == url)
+        delegate.openLink("file:b.org", from: url, inNewTab: true)
+        await delegate.mainWindow.editor?.switchTask?.value
+        #expect(delegate.mainWindow.tabs.openURLs == [url, folder.appending(path: "b.org")])
         delegate.openLink("https://example.com/a", from: nil)
         delegate.openLink("not a link", from: nil)
         #expect(self.test.urlOpener.opened == [URL(string: "https://example.com/a")])
-        delegate.mainWindow.tabs.onOpenLink("id:unknown", nil)
+        delegate.mainWindow.tabs.onOpenLink("id:unknown", nil, false)
         delegate.capture.onOpenLink("https://example.com/b")
         #expect(self.test.urlOpener.opened.last == URL(string: "https://example.com/b"))
         await self.finish(delegate)

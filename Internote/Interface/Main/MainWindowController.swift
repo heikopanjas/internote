@@ -87,6 +87,15 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         ])
         self.titleBar.sidebarButton.target = self
         self.titleBar.sidebarButton.action = #selector(self.showOrHideSidebar(_:))
+        for (button, action) in [(self.titleBar.backButton, #selector(self.goBack(_:))), (self.titleBar.forwardButton, #selector(self.goForward(_:)))] {
+            button.target = self
+            button.action = action
+            button.isEnabled = false
+        }
+        self.tabs.onHistoryChange = { [weak self] canGoBack, canGoForward in
+            self?.titleBar.backButton.isEnabled = canGoBack
+            self?.titleBar.forwardButton.isEnabled = canGoForward
+        }
         self.titleBar.propertiesButton.onPress(self, #selector(self.clickedPropertiesButton(_:)))
         self.titleBar.queryButton.onPress(self, #selector(self.clickedQueryButton(_:)))
         self.titleBar.aiQueryButton.onPress(self, #selector(self.clickedAIQueryButton(_:)))
@@ -125,15 +134,13 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
                 self?.titleBar.sidebarButton.isFilled = self?.split.splitViewItems.first?.isCollapsed == false
             }
         }
-        self.window.styleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
+        self.window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+        TitleBarView.prepare(self.window)
         self.window.isReleasedWhenClosed = false
         self.window.title = String(localized: "Internote")
-        self.window.titleVisibility = .hidden
         self.window.setContentSize(Self.initialSize)
         self.window.contentMinSize = Self.minimumSize
         self.window.delegate = self
-        self.window.titlebarAppearsTransparent = true
-        self.window.titlebarSeparatorStyle = .none
         self.sidebar.loadViewIfNeeded()
         self.sidebar.searchField.delegate = self
         // Without tabs the focus starts in the sidebar's list; a tab takes it for its text.
@@ -176,34 +183,22 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     }
 
     internal func windowDidResize(_ notification: Notification) {
-        self.placeWindowButtons()
+        TitleBarView.placeButtons(of: self.window)
         self.popups.shown?.panel.place()
         self.onFrameChange(self.window.frameDescriptor)
     }
 
     internal func windowDidBecomeKey(_ notification: Notification) {
-        self.placeWindowButtons()
+        TitleBarView.placeButtons(of: self.window)
         self.popups.windowDidBecomeKey()
     }
 
     internal func windowDidResignKey(_ notification: Notification) {
-        self.placeWindowButtons()
+        TitleBarView.placeButtons(of: self.window)
     }
 
     internal func windowDidExitFullScreen(_ notification: Notification) {
-        self.placeWindowButtons()
-    }
-
-    /// Moves the window buttons to Rex's places: centered `TitleBarView.windowButtonCenter` points from the top and the left
-    /// edge, 20 points apart. AppKit puts them back when it lays the title bar out again, so this runs after each change.
-    internal func placeWindowButtons() -> Void {
-        for (index, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
-            if let button = self.window.standardWindowButton(kind), let container = button.superview {
-                let center = NSPoint(
-                    x: TitleBarView.windowButtonCenter + CGFloat(index) * 20, y: container.bounds.height - TitleBarView.windowButtonCenter)
-                button.setFrameOrigin(NSPoint(x: center.x - button.frame.width / 2, y: center.y - button.frame.height / 2))
-            }
-        }
+        TitleBarView.placeButtons(of: self.window)
     }
 
     private var isSidebarFocused: Bool {
@@ -226,7 +221,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal func closeDeletedNote(at url: URL) -> Task<Void, Never>? {
         self.sidebar.releaseSelectedNote()
         return self.keepingSidebarFocus {
-            return self.tabs.close(url)
+            return self.tabs.closeDeleted(url)
         }
     }
 
@@ -242,7 +237,7 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
 
     internal func show() -> Void {
         self.window.makeKeyAndOrderFront(nil)
-        self.placeWindowButtons()
+        TitleBarView.placeButtons(of: self.window)
     }
 
     /// Puts the focus in the sidebar's search field, showing the sidebar when it is collapsed.
@@ -361,8 +356,9 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.split.toggleSidebar(sender)
     }
 
-    /// Show Sidebar and Show Source read Hide while the sidebar or the source shows; Show Source, Sharing, Print, and Export need a note. A popup
-    /// for queries would still list the note as it was, so its sharing can't be changed behind one; the one for properties does it itself.
+    /// Show Sidebar and Show Source read Hide while the sidebar or the source shows; Show Source, Sharing, Print, and Export need a note, and Back and
+    /// Forward a step in the active tab's history. A popup for queries would still list the note as it was, so its sharing can't be changed behind one;
+    /// the one for properties does it itself.
     internal func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
             case #selector(self.showOrHideSidebar(_:)):
@@ -373,6 +369,10 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
                 let isShowingSource = self.editor?.isShowingSource == true
                 menuItem.title = isShowingSource == true ? String(localized: "Hide Source") : String(localized: "Show Source")
                 return self.editor?.url != nil
+            case #selector(self.goBack(_:)):
+                return self.titleBar.backButton.isEnabled
+            case #selector(self.goForward(_:)):
+                return self.titleBar.forwardButton.isEnabled
             case #selector(self.printNote(_:)), #selector(self.exportNote(_:)):
                 return self.editor?.url != nil
             case #selector(self.setSharing(_:)):
@@ -382,6 +382,14 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
             default:
                 return true
         }
+    }
+
+    @objc internal func goBack(_ sender: Any?) -> Void {
+        self.tabs.go(.back)
+    }
+
+    @objc internal func goForward(_ sender: Any?) -> Void {
+        self.tabs.go(.forward)
     }
 
     @objc internal func newTab(_ sender: Any?) -> Void {

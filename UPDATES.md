@@ -4,6 +4,27 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-29 (v0.42.1, title bar of the new note panel 16:45)
+
+- wish of the maintainer: the new note panel has the same title bar as the main window, in height, color, hairline, and the places of its buttons, instead of the lower one of the system
+- the name new note stays, in the middle and in the font of the tabs
+- on white paper the rows around the draft have the color of the title bar too, instead of the darker gray of system windows; the other papers had that already
+- both title bars share one class now, so they can't drift apart
+- version bump: 0.42.0 to 0.42.1 (patch - another look)
+
+### 2026-12-29 (v0.42.0, back and forward 16:39)
+
+- a link in a note replaced the note in the tab, or brought another tab to the front, and there was no way back; the first note then opened at its top. the maintainer noticed it while planning the manual, which teaches people to follow links
+- each tab now has a history, with two arrows before the tabs and back and forward in the view menu, command [ and command ]. a note comes back with its caret, its place on the screen, and its folds
+- decisions by the maintainer: this comes before the manual, the arrows are always there and dimmed without a step, and every note shown in a tab is a step, not only links
+- after a link to a note in another tab, back returns to the first tab
+- command click opens a link in a new tab, as it does in the sidebar
+- the sidebar now also marks the note a link opened in the same tab
+- undo doesn't come back with a note, since leaving it saves and closes it, and the history ends with the tab
+- the tabs start 60 points further right to make room for the arrows
+- thirty-ninth step of the features implementation plan, the first of its new part m
+- version bump: 0.41.0 to 0.42.0 (minor - new feature)
+
 ### 2026-12-29 (v0.41.0, readme after the release 16:21)
 
 - the readme was compared with the app after the release of 0.41.0; nothing in it was wrong, but three things were missing

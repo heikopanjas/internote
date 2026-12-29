@@ -112,8 +112,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.capture.onOpenLink = { [unowned self] destination in
             self.openLink(destination, from: nil)
         }
-        self.mainWindow.tabs.onOpenLink = { [unowned self] destination, note in
-            self.openLink(destination, from: note)
+        self.mainWindow.tabs.onOpenLink = { [unowned self] destination, note, inNewTab in
+            self.openLink(destination, from: note, inNewTab: inNewTab)
         }
         typography.onChange = { [unowned self] in
             self.applyTypography()
@@ -494,7 +494,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     /// Opens a link: `id:` and `file:` links to notes in the editor, anything else in its default app. A path is relative to `note`, the
     /// one the link is in; without one, as in the capture panel, to the notes folder, where the note will be.
-    internal func openLink(_ destination: String, from note: URL?) -> Void {
+    internal func openLink(_ destination: String, from note: URL?, inNewTab: Bool = false) -> Void {
         guard let library = self.library else {
             return
         }
@@ -502,14 +502,14 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         if destination.hasPrefix(NoteLinks.idPrefix) == true {
             Task {
                 if let url = await links.note(withIDIn: destination) {
-                    self.mainWindow.tabs.open(url)
+                    self.mainWindow.tabs.open(url, inNewTab: inNewTab, isLink: true)
                 }
             }
         }
         else if destination.hasPrefix(NoteLinks.filePrefix) == true {
             // Another file would only empty the tab.
             if let url = links.note(atFile: destination, from: note) {
-                self.mainWindow.tabs.open(url)
+                self.mainWindow.tabs.open(url, inNewTab: inNewTab, isLink: true)
             }
         }
         else if let url = URL(string: destination), url.scheme != nil {

@@ -16,8 +16,8 @@ internal final class CapturePanel: NSPanel {
     internal var onToggleProperties: () -> Void = {}
     /// Called when the panel gets the keyboard.
     internal var onBecomeKey: () -> Void = {}
-    /// Opens the draft's properties; beside the window buttons, as in the main window.
-    internal let propertiesButton = TitleBarButton.properties()
+    /// Drawn like the main window's, and part of the panel's content.
+    internal let titleBar = CaptureTitleBarView()
     /// The draft's own sharing, for the check mark in File › Sharing.
     internal var sharing: NoteSharing?
     /// Whether the text shows as source, for the title of View › Show Source.
@@ -33,14 +33,8 @@ internal final class CapturePanel: NSPanel {
         self.becomesKeyOnlyIfNeeded = false
         self.isReleasedWhenClosed = false
         self.title = String(localized: "New Note")
-        let accessory = NSTitlebarAccessoryViewController()
-        accessory.layoutAttribute = .leading
-        let view = NSView(frame: NSRect(origin: .zero, size: TitleBarButton.size))
-        self.propertiesButton.frame = view.bounds
-        self.propertiesButton.autoresizingMask = [.height]
-        view.addSubview(self.propertiesButton)
-        accessory.view = view
-        self.addTitlebarAccessoryViewController(accessory)
+        CaptureTitleBarView.prepare(self)
+        self.setContentSize(Self.size)
     }
 
     override internal var canBecomeKey: Bool {
@@ -49,7 +43,13 @@ internal final class CapturePanel: NSPanel {
 
     override internal func becomeKey() {
         super.becomeKey()
+        CaptureTitleBarView.placeButtons(of: self)
         self.onBecomeKey()
+    }
+
+    override internal func resignKey() {
+        super.resignKey()
+        CaptureTitleBarView.placeButtons(of: self)
     }
 
     override internal func performKeyEquivalent(with event: NSEvent) -> Bool {
