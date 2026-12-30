@@ -66,7 +66,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.settingsWindow = SettingsWindowController(panes: [general, typography, paper, source, properties, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         self.help = HelpWindowController(manual: environment.manual, application: environment.application, settings: settings)
-        self.draftKeeper = DraftKeeper(file: environment.library.draftFile, interval: environment.library.recordInterval)
+        self.draftKeeper = DraftKeeper(
+            file: environment.library.draftFile, keepingIn: RecoveryStore(directory: environment.library.recoveryDirectory).displacedDirectory,
+            interval: environment.library.recordInterval)
         super.init()
         self.connectHelp()
         self.connectDraft()
@@ -80,9 +82,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.mainWindow.tabs.mentionSuggestions = { [unowned self] in
             return await self.mentionSuggestions()
-        }
-        self.capture.onSave = { [unowned self] draft in
-            return await self.createNote(from: draft) != nil
         }
         self.welcomeWindow.onFolderChosen = { [weak self] folder in
             self?.start(in: folder)
@@ -269,6 +268,11 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.environment.application.activate()
         self.mainWindow.show()
+        if let copy = self.draftKeeper.unreadable {
+            self.report(
+                copy, message: String(localized: "Internote couldn't read the draft of your new note."),
+                detail: String(localized: "It kept the file, so you can see what is in it:\n\(copy.path(percentEncoded: false))"))
+        }
         self.openLibrary(in: folder)
     }
 
@@ -319,6 +323,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 self.reportMissingIndex()
             }
             await library.start()
+            await self.forgetSavedDraft(in: library)
             // Recovered text that no longer fits its file, or can't be written, waits for a decision, which the note's tab asks for.
             let unsettled = library.unsavedNotes
             let urls = reopened.paths.map { library.folder.appending(path: $0) }.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
@@ -360,17 +365,22 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
-    /// Says where the version of another app is that lost its place while the note was saved. Several messages come one after the other.
+    /// Says where the version of another app is that lost its place while the note was saved.
     private func reportDisplaced(_ event: LibraryEvent) -> Void {
         guard case .displaced(_, let title, let copy) = event else {
             return
         }
+        self.report(
+            copy, message: String(localized: "Another app changed “\(title)” while Internote saved it."),
+            detail: String(localized: "One version isn't in the note now. Internote kept it as a file:\n\(copy.path(percentEncoded: false))"))
+    }
+
+    /// Says that a file was kept, and shows it on request. Several messages come one after the other.
+    private func report(_ copy: URL, message: String, detail: String) -> Void {
         let earlier = self.displacedTask
         self.displacedTask = Task {
             await earlier?.value
             self.mainWindow.show()
-            let message = String(localized: "Another app changed “\(title)” while Internote saved it.")
-            let detail = String(localized: "One version isn't in the note now. Internote kept it as a file:\n\(copy.path(percentEncoded: false))")
             let buttons = [String(localized: "OK"), String(localized: "Show in Finder")]
             if await self.environment.alerts.show(message, detail: detail, buttons: buttons, in: self.mainWindow.window) == 1 {
                 self.environment.revealer.activateFileViewerSelecting([copy])
@@ -400,13 +410,13 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     /// Writes a captured draft as a new note in the running library, or in the next one while the notes folder changes.
     @discardableResult
-    internal func createNote(from draft: CaptureDraft) async -> URL? {
+    internal func createNote(from draft: CaptureDraft, id: String? = nil) async -> URL? {
         await self.waitForLibrary()
         guard let library = self.library else {
             return nil
         }
         let now = self.environment.now()
-        let text = NoteTemplate.text(id: self.environment.makeID(), created: now, draft: draft)
+        let text = NoteTemplate.text(id: id ?? self.environment.makeID(), created: now, draft: draft)
         return await library.createNote(text: text, fileName: NoteFileName(date: now, title: draft.name))
     }
 
@@ -441,14 +451,30 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     /// Brings back the draft of the last session, which the panel shows when it opens, and keeps every change from now on.
     private func connectDraft() -> Void {
-        if let draft = self.draftKeeper.kept() {
+        if let draft = self.draftKeeper.restore() {
             self.capture.show(draft)
+        }
+        self.capture.onSave = { [unowned self] draft in
+            let id = self.environment.makeID()
+            await self.draftKeeper.startSaving(draft, as: id)
+            return await self.createNote(from: draft, id: id) != nil
+        }
+        self.capture.onSaveEnd = { [unowned self] in
+            await self.draftKeeper.finishSaving()
         }
         self.draftKeeper.draft = { [unowned self] in
             return self.capture.draft
         }
         self.capture.onDraftChange = { [unowned self] in
             self.draftKeeper.changed()
+        }
+    }
+
+    /// Empties the panel when its draft became a note right before the app went away, or the note would be there twice.
+    private func forgetSavedDraft(in library: NotesLibrary) async -> Void {
+        if self.draftKeeper.isSaved(isKnown: library.isKnownID) == true {
+            self.capture.show(CaptureDraft())
+            await self.draftKeeper.finishSaving()
         }
     }
 
@@ -608,8 +634,23 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             self.mainWindow.tabs.open(url, inNewTab: true)
             return true
         }
+        popup.onUnsaved = { [weak self] answer in
+            self?.reportUnsaved(answer)
+        }
         popup.onOpenLink = { [weak self] destination in
             self?.openLink(destination, from: nil)
+        }
+    }
+
+    /// An answer that couldn't be saved is nowhere anymore once another question was asked, so the user can still copy it.
+    private func reportUnsaved(_ answer: String) -> Void {
+        Task {
+            let message = String(localized: "Internote couldn't save the answer as a note.")
+            let detail = String(localized: "You asked another question meanwhile. Copy the answer to paste it somewhere else.")
+            let buttons = [String(localized: "Copy Answer"), String(localized: "Don't Copy")]
+            if await self.environment.alerts.show(message, detail: detail, buttons: buttons, in: self.mainWindow.window) == 0 {
+                self.mainWindow.aiQuery.copy(answer)
+            }
         }
     }
 

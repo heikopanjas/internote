@@ -19,6 +19,8 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F08](#f08) | Internote 0.48.2, Intertext 0.21.2 | `NotesLibraryTests.withoutEditsAConflictTakesTheFile` for saving, closing, quitting and another change, each with a restart, and `NoteIndexerTests`, which compares with a rebuilt index. The note adopts the file. |
 | [F09](#f09) | Internote 0.48.3 | `NotesLibraryTests` (Closing) and `AppDelegateTests.aLateEditIsNeverLostUnasked` for quitting and changing the folder, with edits right after the first save and during the question, and both ways to write blocked. |
 | [F10](#f10) | Internote 0.48.4 | `AttachmentCollectorTests.aSelectionStaysOneWhenItsTagIsAttachedToo`, in every order. The excerpt was given precedence. |
+| [F11](#f11) | Internote 0.48.5 | `NoteReplacementTests` with a failed copy, which exchanges nothing, and a real access control list; `NoteFilesTests` for the other attributes. |
+| [F12](#f12) | Internote 0.48.5 | `DraftKeeperTests` and `AppDelegateTests` for a start right after the note was made, a new draft during the save, and an unreadable draft followed by quitting. |
 | [F13](#f13) | Intertext 0.21.1 | `SharedHistoryTests`, with the named example and 40 random sequences compared with full texts. |
 | [F14](#f14) | Intertext 0.22.0 | `StaleWorkTests`, also with a batch in which only one edit is stale. Revisions are never used twice in a session, so public initializers of edits stayed. |
 | [F15](#f15) | Intertext 0.22.0 | `RecoveryTests.aJournalOfAnotherFileIsRefused`, with an embedded base and with empty files. |
@@ -38,13 +40,16 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F33](#f33) | Internote 0.48.4, Intertext 0.22.0 | `LinkRoundTripTests`, `OrgLinkSyntaxTests` and `OrgLinksTests`. A path with two colons can't be written in org, so an ID is used or there is no link. |
 | [F34](#f34) | Intertext 0.22.0 | `WorkspaceCodeTests.markersOnlyGoWhereTheyAreSafe`, for PHP, Swift manifests, shebangs, Docker and TeX. |
 | [F35](#f35) | Internote 0.48.4 | `NoteLinksTests.idsMayHaveTwoColons`. The longest ID that somebody has counts, and links to a note with such an ID name its file. |
+| [F37](#f37) | Internote 0.48.5 | `LinkControllerTests.anotherLibraryStartsOver`, with the same path in two folders and Return or Tab still waiting. |
 | [F38](#f38) | Internote 0.48.4 | `NoteIndexerTests.openingANoteTellsTheIndexToo` in five orders, compared with a rebuilt index. |
 | [F39](#f39) | Internote 0.48.4 | `NoteIndexStoreTests` with an exclusive lock, missing permission and a folder at each of the three paths. The app says when it has no index. |
 | [F40](#f40) | Internote 0.48.4 | `AIQueryControllerTests` for Stop before the question, during it and right after consent. |
+| [F41](#f41) | Internote 0.48.5 | `AttachmentCollectorTests.aDeletedNoteNeverGoesAlong` and `AIQueryControllerTests`, also for a note deleted after the preview. The recommendation was adopted: notes in the Trash stay out. |
+| [F46](#f46) | Internote 0.48.5 | `AIQueryControllerTests` with a suspended save, for a second click and for another question, and both ways the save can end. |
 | [F49](#f49) | Internote 0.48.1 | `test_release.py`, `make-appcast.sh` with a throwaway key, and the release of 0.48.1, whose online feed has the address and length of the published zip. |
 | [F53](#f53) | Internote 0.48.4 | `NotesLibraryTests.anotherDeletedNoteAtTheSamePlaceStays` and `AppDelegateTests.aRowInTheTrashDeletesOnlyTheNoteItShows`. |
 
-These are all P0 and all P1 findings. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. What was fixed after 0.48.1 is not released yet. The other 20 findings are open, 18 P2 and 2 P3. The counts and descriptions below are those of the review.
+These are all P0 and all P1 findings, and five P2 findings. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. What was fixed after 0.48.1 is not released yet. The other 15 findings are open, 13 P2 and 2 P3. The counts and descriptions below are those of the review.
 
 ## First actions
 

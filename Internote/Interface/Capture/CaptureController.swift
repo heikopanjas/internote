@@ -54,6 +54,8 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal let hintLabel = NSTextField(labelWithString: String(localized: "⌘↩ Save   ⇧⌘L Checklist   ⌘L Link   ⌘. Source   @ Context   # Tag   Esc Close"))
     /// Writes the draft; returns whether the note is on disk.
     internal var onSave: (CaptureDraft) async -> Bool = { _ in false }
+    /// Called right after a save, whether it worked or not, once the panel holds what is left to keep.
+    internal var onSaveEnd: () async -> Void = {}
     /// Opens a link's destination.
     internal var onOpenLink: (String) -> Void = { _ in }
     /// Called with every change of the draft.
@@ -247,6 +249,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
             else {
                 self.clear()
             }
+            await self.onSaveEnd()
         }
     }
 

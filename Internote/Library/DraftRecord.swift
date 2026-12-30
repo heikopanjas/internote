@@ -5,8 +5,11 @@ internal struct DraftRecord: Codable, Equatable, Sendable {
     /// The contexts and tags as org writes them.
     internal let tags: [String]
     internal let sharing: String?
+    /// The ID of the note that is made of the draft just now. When a note has it, the draft is saved, and only its file was left behind.
+    internal let note: String?
 
-    internal init(_ draft: CaptureDraft) {
+    internal init(_ draft: CaptureDraft, note: String? = nil) {
+        self.note = note
         self.title = draft.title
         self.text = draft.body
         self.tags = draft.mentions.map(\.orgTag)

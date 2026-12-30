@@ -115,6 +115,64 @@ struct LinkControllerTests {
         LinkController().onChoose(.address("x"))
     }
 
+    /// The same path in another folder is another note.
+    @Test func anotherLibraryStartsOver() async throws {
+        let other = try NoteIndexStore(url: self.folder.url.appending(path: "other.sqlite"))
+        try await other.upsert(NoteRecord.testing(path: "a.org", title: "Anderes", modified: 1, body: "x"))
+        var chosen: [LinkChoice] = []
+        self.controller.onChoose = { chosen.append($0) }
+        for command in [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.insertTab(_:))] {
+            self.controller.store = self.store
+            await self.open()
+            self.controller.panel.editor.insertText("shop", replacementRange: NSRange(location: NSNotFound, length: 0))
+            let search = self.controller.loadTask
+            self.controller.panel.editor.doCommand(by: command)
+            let key = self.controller.chooseTask
+            // Neither the search nor the key has come any further when the folder changes.
+            self.controller.store = other
+            #expect(self.controller.isShown == false)
+            #expect(self.controller.choices.isEmpty == true)
+            self.controller.show(over: self.window) { NSRect(x: 300, y: 400, width: 0, height: 20) }
+            await search?.value
+            await key?.value
+            await self.controller.loadTask?.value
+            #expect(self.titles == ["Anderes"])
+            #expect(self.controller.note == nil)
+            #expect(self.controller.isShown == true)
+            self.controller.close()
+        }
+        #expect(chosen.isEmpty == true)
+    }
+
+    @Test func headingsOfAnotherLibraryAreForgotten() async throws {
+        await self.open()
+        await self.type("shop")
+        await self.press(#selector(NSResponder.insertTab(_:)))
+        #expect(self.controller.note?.path == "a.org")
+        // The same index is no change.
+        self.controller.store = self.store
+        #expect(self.controller.isShown == true)
+        self.controller.store = nil
+        #expect(self.controller.isShown == false)
+        #expect(self.controller.note == nil)
+        #expect(self.controller.choices.isEmpty == true)
+        #expect(self.controller.panel.field.stringValue.isEmpty == true)
+    }
+
+    /// Return is about the search it was pressed for, not about one that follows.
+    @Test func typingOnTakesReturnBack() async {
+        var chosen: [LinkChoice] = []
+        self.controller.onChoose = { chosen.append($0) }
+        await self.open()
+        defer { self.controller.close() }
+        self.controller.panel.editor.insertText("shop", replacementRange: NSRange(location: NSNotFound, length: 0))
+        self.controller.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await self.type("x")
+        await self.controller.chooseTask?.value
+        #expect(chosen.isEmpty == true)
+        #expect(self.controller.isShown == true)
+    }
+
     @Test func tabGoesIntoANoteAndBack() async throws {
         var chosen: [LinkChoice] = []
         self.controller.onChoose = { chosen.append($0) }

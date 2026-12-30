@@ -1318,6 +1318,96 @@ struct AppDelegateTests {
         self.close(delegate)
     }
 
+    /// The draft in the file.
+    var keptDraft: CaptureDraft? {
+        return self.keptRecord?.draft
+    }
+    var keptRecord: DraftRecord? {
+        return (try? Data(contentsOf: self.test.library.draftFile)).flatMap { try? JSONDecoder().decode(DraftRecord.self, from: $0) }
+    }
+
+    /// The app went away right after the note was made. Its file has the ID that the draft's file names.
+    @Test(arguments: [true, false])
+    func aDraftThatBecameANoteIsNotThereTwice(isSaved: Bool) async throws {
+        let draft = CaptureDraft(title: "Idee", text: "Text")
+        let record = DraftRecord(draft, note: isSaved == true ? TestEnvironment.noteID : "another")
+        try FileManager.default.createDirectory(at: self.test.library.draftFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(record).write(to: self.test.library.draftFile)
+        let (delegate, _) = try await self.launchWithNote()
+        #expect(delegate.capture.draft == (isSaved == true ? CaptureDraft() : draft))
+        #expect(self.keptDraft == (isSaved == true ? nil : draft))
+        await self.finish(delegate)
+    }
+
+    /// Before the note is made the draft names it, and right after the save its file is gone, without waiting for the next write.
+    @Test func savingRetiresTheDraftAtOnce() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        delegate.capture.show(CaptureDraft(title: "Idee", text: "Text"))
+        let create = delegate.capture.onSave
+        var named: String?
+        delegate.capture.onSave = { draft in
+            let isSaved = await create(draft)
+            named = self.keptRecord?.note
+            return isSaved
+        }
+        delegate.capture.save()
+        await delegate.capture.saveTask?.value
+        #expect(named == TestEnvironment.noteID)
+        #expect(FileManager.default.fileExists(atPath: self.test.library.draftFile.path(percentEncoded: false)) == false)
+        #expect(delegate.capture.draft == CaptureDraft())
+        #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path(percentEncoded: false)).count == 2)
+        await self.finish(delegate)
+    }
+
+    /// What is started while the panel is cleared is the next draft, and stays.
+    @Test func aNewDraftDuringTheSaveStays() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        delegate.capture.show(CaptureDraft(title: "Idee", text: "Text"))
+        let next = CaptureDraft(text: "Danach")
+        let end = delegate.capture.onSaveEnd
+        delegate.capture.onSaveEnd = {
+            delegate.capture.show(next)
+            await end()
+        }
+        delegate.capture.save()
+        await delegate.capture.saveTask?.value
+        #expect(self.keptRecord == DraftRecord(next))
+        await self.finish(delegate)
+    }
+
+    @Test func anUnreadableDraftIsReportedAndKept() async throws {
+        let broken = Data("{\"title\":".utf8)
+        try FileManager.default.createDirectory(at: self.test.library.draftFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try broken.write(to: self.test.library.draftFile)
+        self.test.alerts.answer = 1
+        let (delegate, _) = try await self.launchWithNote()
+        await delegate.displacedTask?.value
+        #expect(self.test.alerts.messages == ["Internote couldn't read the draft of your new note."])
+        let copy = try #require(delegate.draftKeeper.unreadable)
+        #expect(self.test.alerts.details.first?.hasSuffix(copy.path(percentEncoded: false)) == true)
+        #expect(self.test.revealer.revealed == [copy])
+        self.test.alerts.answer = 0
+        #expect(delegate.applicationShouldTerminate(NSApplication.shared) == .terminateLater)
+        await delegate.quitTask?.value
+        #expect(try Data(contentsOf: copy) == broken)
+        self.close(delegate)
+    }
+
+    /// An answer that another one replaced is only in the message, so it can be copied from there.
+    @Test(arguments: [0, 1])
+    func anUnsavedAnswerCanBeCopied(button: Int) async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.panjas.internote.tests.unsaved.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        delegate.mainWindow.aiQuery.pasteboard = pasteboard
+        self.test.alerts.answer = button
+        delegate.mainWindow.aiQuery.onUnsaved("Antwort")
+        #expect(await waitUntil { self.test.alerts.messages.isEmpty == false && (button == 1 || pasteboard.string(forType: .string) != nil) })
+        #expect(pasteboard.string(forType: .string) == (button == 0 ? "Antwort" : nil))
+        #expect(self.test.alerts.messages == ["Internote couldn't save the answer as a note."])
+        await self.finish(delegate)
+    }
+
     @Test func aDraftSurvivesQuitting() async throws {
         let (delegate, _) = try await self.launchWithNote()
         delegate.capture.show()
@@ -1327,7 +1417,7 @@ struct AppDelegateTests {
         delegate.capture.set(sharing: .private)
         let draft = delegate.capture.draft
         // Also without quitting, as before a crash.
-        #expect(await waitUntil { delegate.draftKeeper.kept() == draft })
+        #expect(await waitUntil { self.keptDraft == draft })
         delegate.capture.textView.insertText("!", replacementRange: NSRange(location: NSNotFound, length: 0))
         _ = delegate.applicationShouldTerminate(NSApplication.shared)
         #expect(await waitUntil { self.test.terminator.replies == [true] })
@@ -1346,7 +1436,7 @@ struct AppDelegateTests {
         next.capture.save()
         await next.capture.saveTask?.value
         #expect(next.capture.draft == CaptureDraft())
-        #expect(await waitUntil { next.draftKeeper.kept() == nil })
+        #expect(await waitUntil { self.keptDraft == nil })
         await self.finish(next)
     }
 

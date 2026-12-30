@@ -94,8 +94,26 @@ struct AttachmentCollectorTests {
         let result = await self.collect([Self.shopping])
         #expect(result.notes.map(\.title) == ["Einkauf"])
         #expect(result.leftOut.isEmpty == true)
-        // Opened by the user, it goes along like any other.
-        #expect(await self.collect([.note(self.url("old"))]).notes.map(\.contexts) == [[]])
+    }
+
+    /// Also when the user picked it. A context or a tag doesn't bring it along, so nobody expects it there.
+    @Test func aDeletedNoteNeverGoesAlong() async throws {
+        let url = self.url("old")
+        let trashed = "#+TITLE: Alt\n#+FILETAGS: :shopping:@Trash:\n\nBrot\n"
+        #expect(await self.collect([.note(url)]).notes.count == 1)
+        try self.base.notes.write("old.org", trashed)
+        let selection = AISource.selection("Brot", of: "Brot\n", in: url)
+        for sources in [[.note(url)], [selection], [selection, .note(url)], [.note(url), Self.shopping]] as [[AISource]] {
+            let result = await self.collect(sources)
+            #expect(result.deleted == ["Alt"])
+            #expect(result.notes.contains { $0.title == "Alt" } == false)
+            #expect(result.withheld.isEmpty == true && result.leftOut.isEmpty == true)
+        }
+        // With both, that it is private comes first.
+        try self.base.notes.write("old.org", "#+INTERNOTE_SHARING: private\n" + trashed)
+        for source in [.note(url), selection] {
+            #expect(await self.collect([source]) == AIAttachments(withheld: ["Alt"]))
+        }
     }
 
     /// Whichever way a private note is attached, nothing of it goes along.

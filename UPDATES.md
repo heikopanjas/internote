@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.5, drafts, metadata and answers)
+
+- findings f11, f12, f37, f41 and f46 of the review of 2026-12-29
+- f11: a save that can't copy the access rights and extended attributes of a note, such as finder tags, fails and leaves the file as it is. before, they were lost without a word. checked first: attributes the system protects copy without an error, so no note becomes impossible to save
+- f12: a saved draft is gone from its file at once, and its record names the note it becomes, so a crash in between doesn't bring it back as a second note. a draft file that can't be read is kept aside and named in a message, instead of being overwritten by the next draft
+- f37: changing the notes folder closes the link popup, and return counts only for the search it was pressed in
+- f41: a note in the trash never goes along with an ai query, also when it is open or was selected, and the popup says so. the review recommended this: nobody expects a deleted note to be sent, and links to one were refused already
+- f46: an answer is saved once, and the end of a save no longer closes or changes the popup for another question. an answer that couldn't be saved and was replaced meanwhile can be copied from the message
+- version bump: 0.48.4 to 0.48.5 (PATCH - bug fixes)
+
 ### 2026-12-30 (v0.48.4, all p1 findings of the review)
 
 - fixed the remaining p1 findings of the review of 2026-12-29: f10, f19, f20, f25 to f33, f35, f38 to f40 and f53. f14 to f18 and f34 are in intertext 0.22.0, which this version needs, with parts of f27, f30 and f33

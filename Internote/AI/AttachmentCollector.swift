@@ -24,9 +24,9 @@ internal struct AttachmentCollector {
     /// The sharing of notes without one of their own.
     internal var standardSharing = NoteSharing.protected
 
-    /// What the user picked by hand always goes along, whatever its size. Then come the notes of contexts and tags, the newest first, as
-    /// long as there is room; one that is too long doesn't keep out the shorter ones after it. Deleted notes stay out, and private ones
-    /// in every case, a selection from one included. Of a note with something selected only that goes along, whatever contexts and tags the note has: the
+    /// What the user picked by hand goes along whatever its size. Then come the notes of contexts and tags, the newest first, as
+    /// long as there is room; one that is too long doesn't keep out the shorter ones after it. Deleted and private notes
+    /// stay out in every case, also when they were picked by hand, a selection from one included. Of a note with something selected only that goes along, whatever contexts and tags the note has: the
     /// user chose a part of it. Notes stay out too whose file has another text than the open note, and a selection from a text
     /// that isn't there anymore.
     internal func attachments(for sources: [AISource]) async -> AIAttachments {
@@ -41,9 +41,14 @@ internal struct AttachmentCollector {
                         result.leftOut.append(self.library.title(of: url))
                         break
                     }
-                    let note = self.found(current, modified: nil).note
+                    let found = self.found(current, modified: nil)
+                    let note = found.note
                     if note.sharing == .private {
                         result.withheld.append(note.title)
+                        attached.insert(current.url)
+                    }
+                    else if found.isDeleted == true {
+                        result.deleted.append(note.title)
                         attached.insert(current.url)
                     }
                     else if current.isUnsettled == true || current.source.utf8.suffix(shown.utf8.count).elementsEqual(shown.utf8) == false {
@@ -106,6 +111,9 @@ internal struct AttachmentCollector {
         }
         if found.note.sharing == .private {
             result.withheld.append(found.note.title)
+        }
+        else if found.isDeleted == true {
+            result.deleted.append(found.note.title)
         }
         else if found.isUnsettled == true || found.note.text.count > room {
             result.leftOut.append(found.note.title)

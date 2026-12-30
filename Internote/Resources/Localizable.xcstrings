@@ -267,6 +267,9 @@
     "Copy  ⇧⌘C" : {
 
     },
+    "Copy Answer" : {
+
+    },
     "Couldn't be read: %@." : {
 
     },
@@ -311,6 +314,9 @@
 
     },
     "Don't Allow  ⌘D" : {
+
+    },
+    "Don't Copy" : {
 
     },
     "Edit" : {
@@ -406,6 +412,9 @@
     "In both" : {
 
     },
+    "In the Trash, not sent: %@." : {
+
+    },
     "In the note header" : {
 
     },
@@ -464,6 +473,9 @@
     "Internote couldn't reach %@. Check your internet connection." : {
 
     },
+    "Internote couldn't read the draft of your new note." : {
+
+    },
     "Internote couldn't save %lld notes." : {
 
     },
@@ -489,6 +501,9 @@
 
     },
     "Iowan Old Style" : {
+
+    },
+    "It kept the file, so you can see what is in it:\n%@" : {
 
     },
     "Italic" : {
@@ -1145,6 +1160,9 @@
 
     },
     "Writing…" : {
+
+    },
+    "You asked another question meanwhile. Copy the answer to paste it somewhere else." : {
 
     },
     "Your %@ credit or spending limit is used up." : {

@@ -769,6 +769,124 @@ struct AIQueryControllerTests {
         #expect(self.view.answerView.string == "unsaved")
     }
 
+    @Test func notesInTheTrashAreNamed() async {
+        self.controller.collect = { _ in AIAttachments(deleted: ["Alt", "Älter"]) }
+        await self.open()
+        defer { self.controller.close() }
+        #expect(self.view.deletedLabel.isHidden == false)
+        #expect(self.view.deletedLabel.stringValue == "In the Trash, not sent: “Alt”, “Älter”.")
+        #expect(self.view.deletedLabel.toolTip == "Alt\nÄlter")
+        #expect(self.view.summaryLabel.stringValue.hasSuffix("without any note.") == true)
+        self.controller.collect = { _ in AIAttachments() }
+        self.controller.notesChanged()
+        await self.controller.refreshTask?.value
+        await self.controller.collectTask?.value
+        #expect(self.view.deletedLabel.isHidden == true)
+    }
+
+    /// Deleted after the popup showed it: the last look finds that, and nothing is sent.
+    @Test func aNoteDeletedAfterThePreviewIsNotSent() async {
+        await self.open()
+        defer { self.controller.close() }
+        self.controller.collect = { _ in AIAttachments(deleted: ["Einkauf"]) }
+        await self.ask()
+        #expect(self.model.queries.isEmpty == true)
+    }
+
+    /// Saves wait until the test lets them end.
+    func holdSaves() -> (end: (Bool) -> Void, texts: () -> [String]) {
+        let (results, end) = AsyncStream.makeStream(of: Bool.self)
+        let model = self.model
+        self.controller.onSave = { text in
+            model.saved.append(text)
+            for await result in results {
+                return result
+            }
+            return false
+        }
+        return ({ end.yield($0) }, { model.saved })
+    }
+
+    func answered(_ text: String, to question: String = "?") async {
+        self.model.pieces = [text]
+        await self.ask(question)
+    }
+
+    @Test func anAnswerIsSavedOnce() async {
+        let saves = self.holdSaves()
+        await self.open()
+        await self.answered("Ja")
+        #expect(self.view.saveButton.isEnabled == true)
+        self.controller.saveAnswer(nil)
+        #expect(self.view.saveButton.isEnabled == false)
+        let task = self.controller.saveTask
+        self.controller.saveAnswer(nil)
+        // Enough for a second save, which would otherwise wait forever instead of failing here.
+        saves.end(true)
+        saves.end(true)
+        await task?.value
+        await self.controller.saveTask?.value
+        #expect(saves.texts() == ["Ja"])
+        #expect(self.view.saveButton.isEnabled == true)
+        #expect(self.controller.isShown == false)
+    }
+
+    /// The first answer was still being saved when the next question went out.
+    @Test(arguments: [true, false], [true, false])
+    func theEndOfASaveDoesntTouchTheNextAnswer(isSaved: Bool, isAnswered: Bool) async {
+        var unsaved: [String] = []
+        self.controller.onUnsaved = { unsaved.append($0) }
+        let saves = self.holdSaves()
+        await self.open()
+        defer { self.controller.close() }
+        await self.answered("Erste")
+        self.controller.saveAnswer(nil)
+        self.model.isEndless = isAnswered == false
+        if isAnswered == true {
+            await self.answered("Zweite")
+        }
+        else {
+            self.model.pieces = ["Zweite"]
+            self.controller.panel.field.stringValue = "?"
+            self.controller.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            #expect(await waitUntil { self.view.answerView.string == "Zweite" })
+        }
+        let state = self.view.stateLabel.stringValue
+        saves.end(isSaved)
+        await self.controller.saveTask?.value
+        #expect(saves.texts() == ["Erste"])
+        #expect(self.controller.isShown == true)
+        #expect(self.controller.text == "Zweite")
+        #expect(self.view.stateLabel.stringValue == state)
+        #expect(unsaved == (isSaved == true ? [] : ["Erste"]))
+        self.controller.stop(nil)
+        await self.controller.answerTask?.value
+    }
+
+    /// Opened again, the popup is there for something else. A save that failed still says so, and can be tried again.
+    @Test func aSaveOnlyClosesThePopupItWasStartedIn() async {
+        let saves = self.holdSaves()
+        await self.open()
+        defer { self.controller.close() }
+        await self.answered("Ja")
+        self.controller.saveAnswer(nil)
+        self.controller.close()
+        await self.open()
+        saves.end(true)
+        await self.controller.saveTask?.value
+        #expect(self.controller.isShown == true)
+        self.controller.saveAnswer(nil)
+        saves.end(false)
+        await self.controller.saveTask?.value
+        #expect(self.view.stateLabel.stringValue == "Internote couldn't save the answer as a note.")
+        #expect(self.controller.text == "Ja")
+        self.controller.saveAnswer(nil)
+        saves.end(true)
+        await self.controller.saveTask?.value
+        #expect(saves.texts() == ["Ja", "Ja", "Ja"])
+        #expect(self.controller.isShown == false)
+    }
+
     @Test func withoutAKeySettingsOpenInstead() async {
         var missing = 0
         self.controller.hasKey = { $0 == .openAI }
@@ -835,6 +953,7 @@ struct AIQueryControllerTests {
         #expect(controller.hasKey(.claude) == true)
         #expect(controller.choice() == .standard)
         #expect(await controller.onSave("") == false)
+        controller.onUnsaved("")
         #expect(await controller.collect([]) == AIAttachments())
         controller.onMissingKey()
         controller.onInsert("")

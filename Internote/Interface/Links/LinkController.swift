@@ -11,8 +11,15 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
 
     internal let panel: FieldPopupPanel
     internal let list = PopupListView(label: String(localized: "Notes and headings"))
-    /// The index to search.
-    internal var store: NoteIndexStore?
+    /// The index to search. With another one, what was found so far belongs to other notes, also when their paths are the same.
+    internal var store: NoteIndexStore? {
+        didSet {
+            if self.store !== oldValue {
+                self.close()
+                self.forget()
+            }
+        }
+    }
     /// The path of the open note, which comes first, for links within it; nil in the New Note panel.
     internal var openNote: () -> String? = { nil }
     /// The headings of the note at a path.
@@ -24,6 +31,7 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
     internal private(set) var note: NoteSummary?
     internal private(set) var loadTask: Task<Void, Never>?
     internal private(set) var chooseTask: Task<Void, Never>?
+    /// Counts the searches, so what belongs to an earlier one, or to an earlier popup, is told apart.
     private var loadCount = 0
     /// What was typed to find the note whose headings show.
     private var noteText = ""
@@ -47,10 +55,7 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
 
     /// Opens the popup at a place on the screen, empty: each link is another one.
     internal func show(over window: NSWindow, at place: @escaping () -> NSRect?) -> Void {
-        self.note = nil
-        self.panel.field.stringValue = ""
-        self.showPlaceholder()
-        self.show([])
+        self.forget()
         self.panel.show(over: window, at: place, needing: PopupListView.statusHeight + PopupListView.padding + CGFloat(PopupListView.maximumRows) * QueryResultView.height)
         self.search()
     }
@@ -61,6 +66,16 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
             self.loadCount += 1
             self.panel.dismiss()
         }
+    }
+
+    /// Starts over with nothing typed and nothing found. What is still searched for doesn't count anymore.
+    private func forget() -> Void {
+        self.loadCount += 1
+        self.note = nil
+        self.noteText = ""
+        self.panel.field.stringValue = ""
+        self.showPlaceholder()
+        self.show([])
     }
 
     // MARK: - Finding
@@ -167,12 +182,14 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         return true
     }
 
-    /// The selection is only right once the search for what is typed is done.
+    /// The selection is only right once the search for what is typed is done. The key was pressed for that search: when another one follows, or the
+    /// popup closes, it does nothing, also when the popup is open again by then.
     private func afterSearching(_ action: @escaping (LinkController) -> Void) -> Void {
+        let search = self.loadTask
+        let number = self.loadCount
         self.chooseTask = Task {
-            await self.loadTask?.value
-            // The popup may have closed during the search.
-            if self.isShown == true {
+            await search?.value
+            if self.isShown == true, number == self.loadCount {
                 action(self)
             }
         }

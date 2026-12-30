@@ -21,6 +21,12 @@ extension NoteFiles {
         let data = Data(text.utf8)
         do {
             try data.write(to: temporary)
+            let code = moves.copyMetadata(url, temporary)
+            guard code == 0 else {
+                // The note's own file still has everything, so it stays.
+                Self.remove(temporary)
+                return Self.failure(code)
+            }
             try Self.copyAttributes(of: url, to: temporary)
         }
         catch {
@@ -110,11 +116,9 @@ extension NoteFiles {
         }
     }
 
-    /// Gives `copy` the permissions, creation date, access control list, and extended attributes, such as Finder tags, of `original`.
+    /// Gives `copy` the permissions and creation date of `original`. This comes last: nothing else could be written to a file that is read-only.
     private static func copyAttributes(of original: URL, to copy: URL) throws -> Void {
-        let path = copy.path(percentEncoded: false)
-        _ = copyfile(original.path(percentEncoded: false), path, nil, copyfile_flags_t(COPYFILE_ACL | COPYFILE_XATTR))
         let attributes = try FileManager.default.attributesOfItem(atPath: original.path(percentEncoded: false))
-        try FileManager.default.setAttributes(attributes.filter { $0.key == .posixPermissions || $0.key == .creationDate }, ofItemAtPath: path)
+        try FileManager.default.setAttributes(attributes.filter { $0.key == .posixPermissions || $0.key == .creationDate }, ofItemAtPath: copy.path(percentEncoded: false))
     }
 }
