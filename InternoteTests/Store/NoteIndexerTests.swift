@@ -312,6 +312,36 @@ struct NoteIndexerTests {
         await indexer.shutDown()
     }
 
+    /// What was typed during a save is taken back, and then the watcher tells about the saved file before anything else does. The row must not get
+    /// the words that were taken back: later the version of the file is the same, so nobody would look at it again.
+    @Test func newDatesNeverBringBackWhatWasTakenBack() async throws {
+        let url = try self.notes.write("a.org", Self.note)
+        let (library, indexer) = try self.make()
+        await library.scan()
+        let view = try await library.openView(on: url)
+        let edit = { (text: String) in
+            let end = library.live.session.documents[url]?.text.utf8Count ?? 0
+            _ = library.replace(end ..< end, with: text, in: url)
+        }
+        edit("gespeichert\n")
+        let save = Task { await library.save(url) }
+        await Task.yield()
+        edit("verworfen")
+        _ = await save.value
+        library.indexEdits()
+        let end = try #require(library.live.session.documents[url]?.text.utf8Count)
+        _ = library.replace(end - 9 ..< end, with: "", in: url)
+        #expect(library.live.isDirty(url) == false)
+        await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        await library.save(url)
+        #expect(try await self.isUpToDate(indexer) == true)
+        #expect(try await indexer.store.search("verworfen", in: .all).isEmpty == true)
+        #expect(try await indexer.store.search("gespeichert", in: .all).count == 1)
+        await library.closeView(view)
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
     @Test func aNoteWithANULCharacterIsFoundByAllItsWords() async throws {
         try self.notes.write("a.org", "#+TITLE: Null\n\nvorher\u{0}nachher ende\n")
         let (library, indexer) = try self.make()

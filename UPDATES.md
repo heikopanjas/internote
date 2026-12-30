@@ -4,6 +4,13 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.8, words that were taken back)
+
+- fixed a bug of 0.48.6 that the first run on github found: when words typed during a save were taken back and the watcher told about the saved file right then, the search index got the words that aren't in the file, and kept them until the note changed again. the files were never affected, and no build with it was published
+- the test that failed there only sometimes gets into that order; a new one always does
+- the run also showed no broken layout constraints on macos 26
+- version bump: 0.48.7 to 0.48.8 (PATCH - bug fix)
+
 ### 2026-12-30 (v0.48.7, layout, printing, dates and packages)
 
 - the last findings of the review of 2026-12-29: f47, f48, f50 and f51

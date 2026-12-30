@@ -112,6 +112,8 @@ internal final class NoteIndexer {
     }
 
     private func snapshot(of url: URL) -> Snapshot? {
+        // The parsed note follows the text only when it is asked to, and edits that were taken back are still in it until then.
+        self.library?.indexEdits()
         guard let live = self.library?.live, live.isDirty(url) == false, let key = live.fileKey(for: url), let file = live.workspace.files[key],
             let version = live.diskVersion(of: url)
         else {
