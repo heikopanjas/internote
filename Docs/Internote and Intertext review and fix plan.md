@@ -29,6 +29,10 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F18](#f18) | Intertext 0.22.0 | `CaretBoundaryTests` and `EditCommandTests`, with marks, emoji, flags and CRLF in two views. |
 | [F19](#f19) | Internote 0.48.4 | `NoteEditorControllerTests.severalEditsAtOnceFindTheirPlaces` and `SourceMergeTests`. |
 | [F20](#f20) | Internote 0.48.4 | `NoteEditorControllerTests` for typing during a change of the header, one undo, and a change of the same words. Both texts stay, and a notice says so. |
+| [F21](#f21) | Intertext 0.23.0 | `IncrementalAnalysisTests` with another theme, another transclusion target and the same revision, in both formats, and `PresentationTracker` for the order. An analyzer has a generation for what can't be compared. |
+| [F22](#f22) | Intertext 0.23.0 | `IncrementalAnalysisTests.wrongChangesNeverShowWrongText` and `anyChangesGiveTheRightResult`. The snapshot keeps its text, so changes are checked. A typed character takes 1.5 ms for 1 MiB, as before. |
+| [F23](#f23) | Intertext 0.23.0 | `TextPositionTests.theLargestPositionsAreClampedToo`, in both encodings. Without the fix the test crashes. |
+| [F24](#f24) | Intertext 0.23.0 | `PlainTextTests.literalBlocksLoseOneLineEnd`, for all line ends in code and verbatim blocks. |
 | [F25](#f25) | Internote 0.48.4 | `FileDrawerTests`, which compare with the parser on random texts. |
 | [F26](#f26) | Internote 0.48.4 | `OrgBlocksTests` and `NotePagesTests`, which compare screen and paper. |
 | [F27](#f27) | Internote 0.48.4, Intertext 0.22.0 | `NoteFileTagsTests.everyoneReadsTheSameTags`. Tags are split at colons and white space, as in org 9.8.7, and stay as they are written. |
@@ -40,6 +44,7 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F33](#f33) | Internote 0.48.4, Intertext 0.22.0 | `LinkRoundTripTests`, `OrgLinkSyntaxTests` and `OrgLinksTests`. A path with two colons can't be written in org, so an ID is used or there is no link. |
 | [F34](#f34) | Intertext 0.22.0 | `WorkspaceCodeTests.markersOnlyGoWhereTheyAreSafe`, for PHP, Swift manifests, shebangs, Docker and TeX. |
 | [F35](#f35) | Internote 0.48.4 | `NoteLinksTests.idsMayHaveTwoColons`. The longest ID that somebody has counts, and links to a note with such an ID name its file. |
+| [F36](#f36) | Intertext 0.23.0 | `WorkspaceExpansionTests`: an excerpt of any length shows the beginning of the text, with tables, lists, quotes and nested transclusions. The recommended rule was adopted. |
 | [F37](#f37) | Internote 0.48.5 | `LinkControllerTests.anotherLibraryStartsOver`, with the same path in two folders and Return or Tab still waiting. |
 | [F38](#f38) | Internote 0.48.4 | `NoteIndexerTests.openingANoteTellsTheIndexToo` in five orders, compared with a rebuilt index. |
 | [F39](#f39) | Internote 0.48.4 | `NoteIndexStoreTests` with an exclusive lock, missing permission and a folder at each of the three paths. The app says when it has no index. |
@@ -51,10 +56,11 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F45](#f45) | Internote 0.48.6 | `NoteIndexStoreTests.theSidebarHasWhatEachFilterFinds` and `theSidebarNeedsFewStatements`. With 5,000 notes and 400 tags a load took 0.8 to 1.1 s before and about 50 ms after, in a debug build. |
 | [F46](#f46) | Internote 0.48.5 | `AIQueryControllerTests` with a suspended save, for a second click and for another question, and both ways the save can end. |
 | [F49](#f49) | Internote 0.48.1 | `test_release.py`, `make-appcast.sh` with a throwaway key, and the release of 0.48.1, whose online feed has the address and length of the published zip. |
+| [F52](#f52) | Intertext 0.23.0 | A clean build with Swift 6.2.4 and 6.4.4 has no warnings. `WorkspaceMoveTests.editsThatDontFitFailTheTest` shows that the helper still fails. |
 | [F53](#f53) | Internote 0.48.4 | `NotesLibraryTests.anotherDeletedNoteAtTheSamePlaceStays` and `AppDelegateTests.aRowInTheTrashDeletesOnlyTheNoteItShows`. |
 | [F54](#f54) | Internote 0.48.6 | `MentionPickerTests.onlyNamesThatNotesHaveAreOfferedElsewhere`, for order, unknown names and growth in both modes. |
 
-These are all P0 and all P1 findings, and ten P2 findings. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. What was fixed after 0.48.1 is not released yet. The other 10 findings are open, 8 P2 and 2 P3. The counts and descriptions below are those of the review.
+These are all P0 and all P1 findings, and 16 P2 and P3 findings, among them all that are about Intertext. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. What was fixed after 0.48.1 is not released yet. The other 4 findings are open, F47, F50 and F51 with P2 and F48 with P3. The counts and descriptions below are those of the review.
 
 ## First actions
 
