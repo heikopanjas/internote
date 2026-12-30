@@ -4,6 +4,22 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.9, difficult notes and a plan that looks ahead)
+
+- the plan of the review only has what is still to do. all 54 findings are out of it, after each piece of evidence it named was looked up in the tests and each number in this log; the full text stays in git
+- decided by the maintainer: plans look into the future and releases are a thing of the past, so a plan says nothing about versions that were published
+- the maintainer did the checks by hand, all of them done: everyday use on macos 15 and 26, keyboard and voiceover in the popups and the settings, and an update through sparkle in an installed copy
+- new tests say which error difficult notes have to cause: files that can't be read, ids that are used twice, line ends of other systems, deleted notes and all of it together (`DifficultNotesTests`). they found three bugs:
+  - a byte order mark at the start of a file hid its id, title and tags, and the first edit would have put a second id in front of it. it is no part of the text anymore, as in emacs, and stays in the file. the index has version 9 and is rebuilt once
+  - a link to a heading whose id is in the note twice failed without a message
+  - a file outside the notes folder was refused with an error of intertext, and the step that moves a file to the system's trash didn't look. nothing in the app leads there
+- measured, from a keystroke in the search field to the list in the window, with 5,000 notes and 400 tags in an optimized build: 250 ms at most, when 14,000 rows open. 100 ms of it are the wait for more letters, 25 ms reading, 90 ms making the rows
+- org was measured in intertext 0.23.1: it is 10 to 25% faster than markdown
+- left in the plan is one item, going back to an older version
+- one more was cleared on the way: the localization export has exactly the 393 strings of the catalog
+- a broken layout constraint fails the run on github too. before, it was only reported there, but the first runs on macos 26 had none
+- version bump: 0.48.8 to 0.48.9 (PATCH - bug fixes, build script and docs)
+
 ### 2026-12-30 (v0.48.8, words that were taken back)
 
 - fixed a bug of 0.48.6 that the first run on github found: when words typed during a save were taken back and the watcher told about the saved file right then, the search index got the words that aren't in the file, and kept them until the note changed again. the files were never affected, and no build with it was published

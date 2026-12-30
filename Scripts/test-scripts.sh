@@ -48,10 +48,10 @@ expect_coverage 2 "a line count that is no number" ',"coveredLines":"10","execut
 printf '{"targets":[]}' >"${WORK}/report.json"
 expect 2 "coverage gate without the app target" env PATH="${WORK}/bin:${PATH}" "${ROOT}/Scripts/coverage-gate.sh" "${WORK}/Results.xcresult"
 
-# expect_layout <status> <what> <the log's JSON> [option]
+# expect_layout <status> <what> <the log's JSON>
 expect_layout() {
     printf '%s' "$3" >"${WORK}/report.json"
-    expect "$1" "layout gate with $2" env PATH="${WORK}/bin:${PATH}" "${ROOT}/Scripts/layout-gate.sh" ${4:+"$4"} "${WORK}/Results.xcresult"
+    expect "$1" "layout gate with $2" env PATH="${WORK}/bin:${PATH}" "${ROOT}/Scripts/layout-gate.sh" "${WORK}/Results.xcresult"
 }
 
 CONFLICT='{"title":"Test","subsections":[{"messages":[{"title":"Conflicting constraints detected: <NSLayoutConstraint:0x1 NSGridView:0x2.top >= NSTextField:0x3.top>"}]}]}'
@@ -60,8 +60,6 @@ expect 2 "layout gate with a missing result bundle" "${ROOT}/Scripts/layout-gate
 expect_layout 0 "no conflict" '{"title":"Test","subsections":[{"messages":[{"title":"Another warning"}]}]}'
 expect_layout 1 "a conflict" "$CONFLICT"
 grep -qF "1 times between NSGridView, NSTextField" "${WORK}/output" || { echo "Error: the layout gate doesn't name the views" >&2; FAILED=1; }
-expect_layout 0 "a conflict that is only reported" "$CONFLICT" --report
-grep -qF "::warning title=Broken layout constraints::" "${WORK}/output" || { echo "Error: the layout gate doesn't report to GitHub" >&2; FAILED=1; }
 expect_layout 2 "a log that is none" '[]'
 
 # Only the lines about stale files go, each with its blank line; other warnings, errors, and blank lines stay.

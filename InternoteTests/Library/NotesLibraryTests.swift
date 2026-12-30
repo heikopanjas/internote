@@ -1051,6 +1051,20 @@ struct NotesLibraryTests {
         await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
     }
 
+    /// The mark at the start of the file isn't part of the text, in the record neither.
+    @Test func unsavedTextOfAMarkedFileComesBack() async throws {
+        let url = self.notes.url("a.org")
+        try (NoteFiles.byteOrderMark + Data(Self.withID.utf8)).write(to: url)
+        let library = self.makeLibrary()
+        _ = try await self.edit(url, in: library, typing: "mine")
+        #expect(await waitUntil { self.recordExists(for: url) })
+        // The app is gone without a save.
+        let next = await self.relaunch()
+        #expect(next.conflicts.isEmpty == true)
+        #expect(try Data(contentsOf: url) == NoteFiles.byteOrderMark + Data((Self.withID + "mine").utf8))
+        await next.shutDown()
+    }
+
     @Test func aNoteWithoutAFileIsWrittenFromItsRecord() async throws {
         let url = self.notes.url("new.org")
         await RecoveryStore.leave(RecoveryRecord(document: url, baseDigest: nil, text: Self.withID), in: self.recovery.url)

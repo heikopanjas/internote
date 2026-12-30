@@ -50,6 +50,10 @@ extension NotesLibrary {
     /// - Throws: `LibraryError.noteChanged` when it can't be found surely, and `LibraryError.unusableID` when no link could lead to it.
     internal func headingID(_ heading: NoteHeading, in url: URL) throws(LibraryError) -> (id: String, edits: [TextReplacement]) {
         let found = self.headingBlocks(of: url).filter { $0.heading == heading || (heading.id != nil && $0.heading.id == heading.id) }
+        guard found.count <= 1 else {
+            // Its ID is there more than once in the note, so no link could lead to this one.
+            throw .unusableID
+        }
         guard found.count == 1, let key = self.live.fileKey(for: url) else {
             throw .noteChanged(url)
         }
