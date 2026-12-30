@@ -4,6 +4,17 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.11, going back to an older version)
+
+- checked the last open item of the review: the released apps 0.13.3, 0.26.2, 0.29.2, 0.34.0, 0.41.0, 0.48.0, 0.48.1 and 0.48.8 were each started on what 0.48.9 left behind after a session that ended in the middle of its work, and then 0.48.9 on what they left. all quit normally, and nothing but the index was replaced
+- the state had made-up notes, one of them with another encoding and two with a byte order mark, four unsaved texts (one for a changed file, one for a missing one), a displaced file, a draft that can't be read, a current draft, the index and settings. each app ran as a copy with its own bundle id and home folder, without access to the real data or the network, on macos 15
+- unsaved texts were saved or stayed as conflicts, as they should. displaced files and settings were kept, and the index went to the older version's and back to 9
+- an older version does less, but loses nothing: before 0.48.0 the draft isn't shown and waits in its file, 0.48.0 and 0.48.1 show a draft again that had just become a note, and before 0.48.9 an unsaved text of a file with a byte order mark becomes a conflict
+- the specification says what keeps it that way
+- the plan of the review is deleted, since nothing is left in it. the whole review stays in git: `git show "2b1714e:Docs/Internote and Intertext review and fix plan.md"`
+- each run of the tests left empty settings files in `~/Library/Preferences`, 794 by now. the tests keep theirs in a temporary folder that goes away (`TemporaryUserDefaults`), and the old files are removed
+- version bump: 0.48.10 to 0.48.11 (PATCH - docs and tests)
+
 ### 2026-12-30 (v0.48.10, a software specification)
 
 - the maintainer asked for a smaller `AGENTS.md`: it had 114 kb, and codex reads 32 kib at most and leaves out the rest. it has 23 kb now
