@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks the exit status of build.sh and of the gates, which decide whether a change passed, the check of the packages, and the publisher of
-# GitHub releases.
+# Checks the exit status of build.sh and of the gates, which decide whether a change passed, the check of the packages, the publisher of
+# GitHub releases, and the size of AGENTS.md.
 # build.sh --test runs it first.
 set -uo pipefail
 
@@ -72,5 +72,12 @@ expect 0 "hide-stale-files.sh" diff "${WORK}/expected.log" "${WORK}/shown.log"
 expect 2 "make-appcast.sh without arguments" "${ROOT}/Scripts/make-appcast.sh"
 expect 0 "the tests of the package versions" python3 -B "${ROOT}/Scripts/test_package_versions.py"
 expect 0 "the tests of the release publisher" python3 -B "${ROOT}/.github/scripts/test_release.py"
+
+# Codex reads 32 KiB of instructions at most (project_doc_max_bytes) and leaves out the rest without a word.
+AGENTS_SIZE="$(wc -c <"${ROOT}/AGENTS.md" | tr -d ' ')"
+if [ "$AGENTS_SIZE" -gt 32768 ]; then
+    echo "Error: AGENTS.md has ${AGENTS_SIZE} bytes, and Codex reads only 32768: move what describes the app into Docs/Internote software specification.md" >&2
+    FAILED=1
+fi
 
 exit "$FAILED"

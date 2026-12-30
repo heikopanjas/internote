@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.10, a software specification)
+
+- the maintainer asked for a smaller `AGENTS.md`: it had 114 kb, and codex reads 32 kib at most and leaves out the rest. it has 23 kb now
+- "development guidelines" and "build and release" mixed rules for agents with descriptions of the app. the descriptions are in `Docs/Internote software specification.md`, 140 entries word for word (three got a missing period), in 15 sections by area
+- `AGENTS.md` keeps the rules for every change in short form, and a table that says which section to read before changing what
+- new decisions about a part of the app go into the specification, so `AGENTS.md` doesn't grow back. `./build.sh --test` fails when it is larger than 32 kib
+- the readme and the plans point to the specification
+- decided by the maintainer: files managed by slopctl stay unchanged, except `AGENTS.md` and `UPDATES.md`, since slopctl relies on it
+- version bump: 0.48.9 to 0.48.10 (PATCH - docs and a check in the build)
+
 ### 2026-12-30 (v0.48.9, difficult notes and a plan that looks ahead)
 
 - the plan of the review only has what is still to do. all 54 findings are out of it, after each piece of evidence it named was looked up in the tests and each number in this log; the full text stays in git
