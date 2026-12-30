@@ -1256,6 +1256,145 @@ struct AppDelegateTests {
         self.close(delegate)
     }
 
+    /// How the library is given up.
+    enum Ending: CaseIterable {
+        case quit, folder
+    }
+
+    /// Every note is saved, and then one is edited that can be written neither to its file nor as a record.
+    func launchWithLateEdit() async throws -> (delegate: AppDelegate, note: URL, unblock: () throws -> Void) {
+        let (delegate, url) = try await self.launchWithNote()
+        let library = try #require(delegate.library)
+        await delegate.mainWindow.tabs.open(url).value
+        try await self.edit(url, in: delegate)
+        let paths = [url.deletingLastPathComponent(), self.test.recovery.url].map { $0.path(percentEncoded: false) }
+        let forward = library.onEvent
+        var isFirst = true
+        library.onEvent = { event in
+            forward(event)
+            if case .indexed = event, isFirst == true {
+                isFirst = false
+                let end = library.live.session.documents[url]?.text.utf8Count ?? 0
+                _ = library.replace(end ..< end, with: "# Spät\n", in: url)
+                for path in paths {
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: path)
+                }
+            }
+        }
+        return (delegate, url, { _ = try paths.map(self.makeWritable) })
+    }
+
+    /// Cancel leaves everything as it was, and nothing goes away without a question.
+    @Test(arguments: Ending.allCases)
+    func aLateEditIsNeverLostUnasked(ending: Ending) async throws {
+        let (delegate, url, unblock) = try await self.launchWithLateEdit()
+        let library = try #require(delegate.library)
+        let editor = try #require(delegate.mainWindow.editor)
+        var wasEditable = true
+        self.test.alerts.onShow = { wasEditable = editor.textView.isEditable }
+        let end = {
+            if ending == .quit {
+                _ = delegate.applicationShouldTerminate(NSApplication.shared)
+                await delegate.quitTask?.value
+            }
+            else {
+                _ = try self.switchFolder(delegate, notes: [:])
+                await delegate.libraryTask?.value
+            }
+        }
+        try await end()
+        #expect(self.test.alerts.messages == ["Internote couldn't save “Einkauf”."])
+        #expect(self.test.alerts.details.first?.hasSuffix("will be lost.") == true)
+        #expect(wasEditable == false)
+        #expect(delegate.library === library)
+        #expect(library.isClosed == false)
+        #expect(self.test.terminator.replies == (ending == .quit ? [false] : []))
+        try unblock()
+        // The note can be edited again, and what is saved has the late edit too.
+        #expect(delegate.mainWindow.editor === editor)
+        #expect(editor.textView.isEditable == true)
+        #expect(editor.titleView.textView.isEditable == true)
+        #expect(delegate.capture.textView.isEditable == true)
+        editor.followSource()
+        editor.textView.insertText("Danach ", replacementRange: NSRange(location: 0, length: 0))
+        try await end()
+        #expect(self.test.alerts.messages.count == 1)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains("# Spät\n") == true)
+        #expect(text.contains("Danach ") == true)
+        #expect(library.isClosed == true)
+        #expect((delegate.library === library) == (ending == .quit))
+        // A note from elsewhere, such as an AI answer, comes too late for quitting, and goes into the new folder.
+        #expect((await delegate.createNote(from: CaptureDraft(title: "Neu", text: "x")) == nil) == (ending == .quit))
+        await self.finish(delegate)
+    }
+
+    /// Everything the window still offers while the app quits changes nothing.
+    @Test func whileTheAppQuitsNothingChanges() async throws {
+        let (delegate, url, folder) = try await self.launchWithUnsavableNote()
+        let second = url.deletingLastPathComponent().appending(path: "b.org")
+        try self.makeWritable(folder)
+        try Data(Self.note.utf8).write(to: second)
+        await delegate.library?.scan()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        editor.textView.insertText("Neu ", replacementRange: NSRange(location: 0, length: 0))
+        let source = { delegate.library?.live.session.documents[url]?.text.string }
+        let before = source()
+        delegate.capture.textView.string = "Entwurf"
+        let general = try #require(delegate.settingsWindow.panes.first as? GeneralSettingsViewController)
+        _ = general.view
+        let other = try self.test.folders.makeFolder("Other")
+        var opening: Task<Void, Never>?
+        self.test.alerts.onShow = {
+            self.test.alerts.onShow = {}
+            editor.textView.undo(nil)
+            editor.textView.redo(nil)
+            editor.titleView.textView.undo(nil)
+            editor.set(Mention(kind: .tag, name: "neu"), isOn: true)
+            editor.set(sharing: .private)
+            #expect(delegate.mainWindow.aiQuery.canInsert() == false)
+            delegate.capture.show()
+            delegate.capture.set(sharing: .private)
+            delegate.capture.set(Mention(kind: .tag, name: "neu"), isOn: true)
+            delegate.capture.save()
+            #expect(source() == before)
+            #expect(delegate.capture.panel.isVisible == false)
+            #expect(delegate.capture.draft == CaptureDraft(title: "", text: "Entwurf"))
+            // A tab that opens now is no way around it, and another folder waits.
+            opening = delegate.mainWindow.tabs.open(second, inNewTab: true)
+            general.useFolder(other)
+        }
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        await delegate.quitTask?.value
+        #expect(self.test.terminator.replies == [false])
+        #expect(self.test.alerts.messages.count == 1)
+        #expect(delegate.library?.folder == NoteFiles.canonical(url.deletingLastPathComponent()))
+        try self.makeWritable(folder)
+        await opening?.value
+        await delegate.libraryTask?.value
+        #expect(delegate.library?.folder == NoteFiles.canonical(other))
+        #expect(delegate.mainWindow.tabs.isFrozen == false)
+        #expect(try String(contentsOf: url, encoding: .utf8).contains("Neu ") == true)
+        // The draft doesn't belong to a folder.
+        #expect(delegate.capture.draft.body == "Entwurf")
+        await self.finish(delegate)
+    }
+
+    @Test func aTabThatOpensWhileFrozenCantBeEdited() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        delegate.mainWindow.tabs.isFrozen = true
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        #expect(editor.textView.isEditable == false)
+        #expect(editor.header.sharingBadge.isEnabled == false)
+        delegate.mainWindow.tabs.isFrozen = false
+        #expect(editor.textView.isEditable == true)
+        #expect(editor.header.sharingBadge.isEnabled == true)
+        await self.finish(delegate)
+    }
+
     @Test func cancellingOneFolderChangeLeavesALaterOneAlone() async throws {
         let (delegate, _, folder) = try await self.launchWithUnsavableNote()
         let general = try #require(delegate.settingsWindow.panes.first as? GeneralSettingsViewController)

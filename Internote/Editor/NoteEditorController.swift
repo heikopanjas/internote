@@ -320,7 +320,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.restyleAll()
         self.noteUndoManager = UndoManager()
         self.historyBehind = nil
-        self.textView.isEditable = true
+        self.updateEditing()
         self.failureLabel.isHidden = true
         self.updateBanner()
         self.go(to: place ?? NotePlace(id: url))
@@ -354,7 +354,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.following {
             self.textView.textStorage?.setAttributedString(NSAttributedString())
         }
-        self.textView.isEditable = false
+        self.updateEditing()
         self.updateBanner()
         self.failureLabel.isHidden = true
         self.updateHeader()
@@ -532,11 +532,17 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         return ShownMention.unique(fileTags + NoteRecord.sourceMentions(in: content).map { ShownMention(mention: $0, isRemovable: false) })
     }
 
-    /// Lets nothing be typed anymore, as while the app quits, when it could no longer be saved.
-    internal func freeze() -> Void {
-        self.textView.isEditable = false
-        self.titleView.textView.isEditable = false
-        self.header.sharingBadge.isEnabled = false
+    /// Whether nothing in the note can be changed, as while the app quits, when it could no longer be saved.
+    internal var isFrozen = false {
+        didSet {
+            self.updateEditing()
+        }
+    }
+
+    private func updateEditing() -> Void {
+        self.textView.isEditable = self.url != nil && self.isFrozen == false
+        self.titleView.textView.isEditable = self.isFrozen == false
+        self.header.sharingBadge.isEnabled = self.isFrozen == false
     }
 
     /// Takes names that are still being typed out of the text and the title, as before the user saves. Autosave leaves them alone.
@@ -585,7 +591,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     /// Adds a context or a tag to the note's file tags, or takes it out. The text stays the same, so its undo history does too,
     /// and the change is part of it.
     internal func set(_ mention: Mention, isOn: Bool) -> Void {
-        if self.editHeader({ $0.setMention(mention, isOn: isOn, in: $1) }) == true {
+        if self.isFrozen == false, self.editHeader({ $0.setMention(mention, isOn: isOn, in: $1) }) == true {
             self.noteUndoManager.registerUndo(withTarget: self) { editor in
                 editor.set(mention, isOn: isOn == false)
             }

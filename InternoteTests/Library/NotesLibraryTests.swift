@@ -936,6 +936,7 @@ struct NotesLibraryTests {
 
     @Test func outcomesSayWhatTheUserMustKnow() throws {
         #expect(NoteSaveOutcome.saved.needsDecision == false)
+        #expect([NoteSaveOutcome.saved, .conflict(.atRisk), .failed("x", .kept)].map(\.reason) == [nil, nil, "x"])
         #expect(NoteSaveOutcome.saved.isAtRisk == false)
         #expect(NoteSaveOutcome.conflict(.kept).needsDecision == false)
         #expect(NoteSaveOutcome.conflict(.atRisk).needsDecision == true)
@@ -1101,6 +1102,180 @@ struct NotesLibraryTests {
         #expect(library.openNotes.isEmpty == true)
         #expect(await waitUntil { self.recordExists(for: url) == false })
         await library.shutDown()
+    }
+
+    // MARK: - Closing
+
+    /// Lets neither notes nor recovery records be written, or both again.
+    func block(_ isBlocked: Bool) throws {
+        try self.notes.setPermissions(isBlocked == true ? 0o555 : 0o755)
+        try FileManager.default.setAttributes([.posixPermissions: isBlocked == true ? 0o555 : 0o755], ofItemAtPath: self.recovery.url.path(percentEncoded: false))
+    }
+
+    /// Puts a text at the end of the note, as the editor does.
+    func insert(_ text: String, into url: URL, of library: NotesLibrary) {
+        let end = library.live.session.documents[url]?.text.utf8Count ?? 0
+        #expect(library.replace(end ..< end, with: text, in: url).isEmpty == false)
+    }
+
+    /// Two open notes, the first with an edit that isn't saved yet.
+    func openTwo() async throws -> (library: NotesLibrary, first: URL, second: URL) {
+        let urls = try ["a.org", "b.org"].map { try self.notes.write($0, Self.withID.replacing("Einkauf", with: $0)) }
+        let library = self.makeLibrary()
+        await library.scan()
+        for url in urls {
+            _ = try await library.openView(on: url)
+        }
+        self.insert("# 1\n", into: urls[0], of: library)
+        return (library, urls[0], urls[1])
+    }
+
+    /// Runs `work` once, right after the first note was saved.
+    func afterTheFirstSave(of library: NotesLibrary, _ work: @escaping () -> Void) {
+        var isFirst = true
+        library.onEvent = { event in
+            self.recorder.record(event)
+            if case .indexed = event, isFirst == true {
+                isFirst = false
+                work()
+            }
+        }
+    }
+
+    @Test func aLateEditIsSavedBeforeTheLibraryCloses() async throws {
+        let (library, first, second) = try await self.openTwo()
+        self.afterTheFirstSave(of: library) {
+            self.insert("# 2\n", into: first, of: library)
+            self.insert("# 2\n", into: second, of: library)
+        }
+        let isClosed = await library.close { _ in
+            Issue.record("nothing to ask about")
+            return false
+        }
+        #expect(isClosed == true)
+        #expect(library.isClosed == true)
+        #expect(try self.notes.read("a.org").hasSuffix("# 1\n# 2\n") == true)
+        #expect(try self.notes.read("b.org").hasSuffix("# 2\n") == true)
+        await library.shutDown()
+    }
+
+    /// The first check went well, and then neither the file nor the record can be written.
+    @Test(arguments: [true, false])
+    func aLateEditThatWouldBeLostIsAskedAbout(isGivenUp: Bool) async throws {
+        let (library, first, second) = try await self.openTwo()
+        self.afterTheFirstSave(of: library) {
+            self.insert("# 2\n", into: second, of: library)
+            try? self.block(true)
+        }
+        var asked: [[URL: NoteSaveOutcome]] = []
+        let isClosed = await library.close { unsaved in
+            asked.append(unsaved)
+            return isGivenUp
+        }
+        #expect(isClosed == isGivenUp)
+        #expect(library.isClosed == isGivenUp)
+        #expect(asked.count == 1)
+        #expect(asked.first?.keys.map(\.self) == [second])
+        #expect(asked.first?.values.allSatisfy(\.isAtRisk) == true)
+        try self.block(false)
+        if isGivenUp == false {
+            // Everything goes on, with both texts.
+            self.insert("# 3\n", into: first, of: library)
+            #expect(await library.close { _ in false } == true)
+            #expect(try self.notes.read("a.org").hasSuffix("# 1\n# 3\n") == true)
+            #expect(try self.notes.read("b.org").hasSuffix("# 2\n") == true)
+        }
+        await library.shutDown()
+    }
+
+    /// An answer is about the text there was then: a note edited meanwhile is asked about again, and no other.
+    @Test func eachTextIsAskedAboutOnce() async throws {
+        let (library, first, second) = try await self.openTwo()
+        try self.block(true)
+        var asked: [[URL]] = []
+        let isClosed = await library.close { unsaved in
+            asked.append(unsaved.keys.map(\.self))
+            if asked.count < 3 {
+                self.insert("# \(asked.count + 1)\n", into: asked.count == 1 ? second : first, of: library)
+            }
+            return true
+        }
+        #expect(isClosed == true)
+        #expect(asked == [[first], [second], [first]])
+        try self.block(false)
+        await library.shutDown()
+    }
+
+    /// A file that disappears while the user is asked about another note is written again, as always.
+    @Test func whatHappensOnDiskDuringTheQuestionCountsToo() async throws {
+        let (library, _, second) = try await self.openTwo()
+        try self.notes.setPermissions(0o555)
+        let isClosed = await library.close { _ in
+            try? self.notes.setPermissions(0o755)
+            try? self.notes.remove("b.org")
+            await self.report(second, to: library)
+            return true
+        }
+        #expect(isClosed == true)
+        #expect(try self.notes.read("b.org") == Self.withID.replacing("Einkauf", with: "b.org"))
+        await library.shutDown()
+    }
+
+    @Test func changesUnderWayAreFinishedFirst() async throws {
+        let (library, _, second) = try await self.openTwo()
+        let third = try self.notes.write("c.org", Self.withID)
+        await self.report(third, to: library)
+        let changes = [second, third].map { url in Task { try await library.setTrashed(true, in: url) } }
+        while library.live.session.documents[second]?.text.string.contains("@Trash") == false {
+            await Task.yield()
+        }
+        #expect(await library.close { _ in false } == true)
+        for change in changes {
+            try await change.value
+        }
+        for name in ["b.org", "c.org"] {
+            #expect(try self.notes.read(name).contains("@Trash") == true)
+        }
+        await library.shutDown()
+    }
+
+    @Test func aClosedLibraryTakesNoMoreChanges() async throws {
+        let (library, url, _) = try await self.openTwo()
+        let view = try await library.openView(on: url)
+        #expect(await library.close { _ in false } == true)
+        let text = self.text(of: url, in: library)
+        #expect(library.replace(0 ..< 0, with: "x", in: url).isEmpty == true)
+        #expect(library.setTitle("x", in: url).isEmpty == true)
+        #expect(try library.perform(.type("x"), in: view).isEmpty == true)
+        #expect(await library.resolveConflict(in: url, keepingEdits: true).isEmpty == true)
+        #expect(await library.createNote(text: "x", fileName: NoteFileName(date: .now, title: "x")) == nil)
+        await #expect(throws: LibraryError.closed) {
+            try await library.setTrashed(true, in: url)
+        }
+        await #expect(throws: LibraryError.closed) {
+            try await library.toggleCheckbox(in: url, at: 0)
+        }
+        await #expect(throws: LibraryError.closed) {
+            try await library.recycle(url, with: RecyclerSpy())
+        }
+        #expect(LibraryError.closed.reason == nil)
+        #expect(self.text(of: url, in: library) == text)
+        await library.shutDown()
+        #expect(library.live.isDirty(url) == false)
+    }
+
+    /// The library of the next folder uses the same records, so nothing of the old one may write there afterwards.
+    @Test func nothingIsRecordedAfterShuttingDown() async throws {
+        let (library, url, _) = try await self.openTwo()
+        try self.notes.setPermissions(0o555)
+        await library.shutDown()
+        #expect(self.recordExists(for: url) == true)
+        let store = RecoveryStore(directory: self.recovery.url)
+        store.remove(for: url)
+        await store.finish()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(self.recordExists(for: url) == false)
+        try self.notes.setPermissions(0o755)
     }
 
     // MARK: - Spellings that only differ in their bytes

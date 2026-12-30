@@ -36,20 +36,25 @@ internal final class NoteTextView: MarkupTextView {
         self.insertText("\n", replacementRange: self.selectedRange())
     }
 
+    /// The undo manager would also change a text that can't be edited.
     @objc internal func undo(_ sender: Any?) {
-        self.undoManager?.undo()
+        if self.isEditable == true {
+            self.undoManager?.undo()
+        }
     }
 
     @objc internal func redo(_ sender: Any?) {
-        self.undoManager?.redo()
+        if self.isEditable == true {
+            self.undoManager?.redo()
+        }
     }
 
     override internal func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         switch item.action {
             case #selector(self.undo(_:)):
-                return self.undoManager?.canUndo == true
+                return self.isEditable == true && self.undoManager?.canUndo == true
             case #selector(self.redo(_:)):
-                return self.undoManager?.canRedo == true
+                return self.isEditable == true && self.undoManager?.canRedo == true
             default:
                 return super.validateUserInterfaceItem(item)
         }

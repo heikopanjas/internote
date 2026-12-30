@@ -4,6 +4,15 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.3, closing the library)
+
+- fixed f09 of the review: quitting and changing the notes folder decided after one save, and an edit that came in while they waited for the draft, a question or the tabs could be lost without a word when neither the note nor its recovery record could be written
+- the library now closes itself: it saves and asks until every open note is saved or has the text that was agreed to, and takes no more changes from that moment on. a check in the app alone could not do that, since changes also come from the disk, checkboxes and the sidebar
+- editing is off from the first decision on, in the tabs and in the new note panel, and comes back with cancel. undo changed a frozen note before
+- the draft is kept before the notes are saved now, so the library is the last thing that is decided
+- found by a test: a recovery record that was planned before a save could still be written after shutting down, where the next library reads it
+- version bump: 0.48.2 to 0.48.3 (PATCH - bug fix)
+
 ### 2026-12-30 (v0.48.2, exact bytes and conflicts without edits)
 
 - fixed f07 and f08 of the review, both with intertext 0.21.2, which this version needs

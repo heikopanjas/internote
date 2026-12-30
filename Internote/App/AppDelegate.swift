@@ -28,6 +28,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal private(set) var linkTask: Task<Void, Never>?
     /// The latest message about a version of a note that was kept as a file.
     internal private(set) var displacedTask: Task<Void, Never>?
+    /// The latest attempt to quit. While it runs, nothing can be changed, and another notes folder waits.
+    internal private(set) var quitTask: Task<Void, Never>?
     /// How many times a folder was opened, to tell the latest choice.
     private var folderChoices = 0
     /// Set until the first library restored the last session's tabs, and while a folder's tabs close or reopen, so the
@@ -186,25 +188,29 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return false
     }
 
-    /// Quitting waits for a change of the notes folder and for a note that is being captured, then until every note with unsaved edits is
-    /// saved and the draft of a new note is kept, and asks when that fails. A failed capture keeps the app running with its draft.
+    /// Quitting waits for a change of the notes folder and for a note that is being captured, then until the draft of a new note is kept and
+    /// every note with unsaved edits is saved, and asks when that fails. A failed capture keeps the app running with its draft. From the
+    /// first of these decisions on nothing can be changed, so they still hold when the app is gone; Cancel takes that back.
     internal func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard self.libraryTask != nil else {
             return .terminateNow
         }
-        Task {
-            await self.waitForLibrary()
+        let opening = self.libraryTask
+        self.quitTask = Task {
+            await opening?.value
             var mayQuit = await self.capture.finishSaving()
             if mayQuit == true, let current = self.current {
-                mayQuit = await self.mayGiveUp(current.library, by: String(localized: "Quit Anyway"))
+                mayQuit = await self.mayGiveUpDraft()
                 if mayQuit == true {
-                    mayQuit = await self.mayGiveUpDraft()
+                    mayQuit = await self.mayGiveUp(current.library, by: String(localized: "Quit Anyway"))
                 }
                 if mayQuit == true {
-                    self.mainWindow.tabs.freeze()
                     await current.shutDown()
                     // The user has to know about a version that was kept before the app is gone.
                     await self.displacedTask?.value
+                }
+                else {
+                    self.capture.isFrozen = false
                 }
             }
             self.environment.terminator.reply(toApplicationShouldTerminate: mayQuit)
@@ -212,24 +218,30 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return .terminateLater
     }
 
-    /// Saves every note of the library, which goes on running. When one can't be saved, the user decides whether to give the library
-    /// up anyway, with a button of this title.
+    /// Saves every note of the library and closes it, and the tabs, for changes. When a note can't be saved, the user decides whether to give
+    /// the library up anyway, with a button of this title; otherwise it goes on running.
     private func mayGiveUp(_ library: NotesLibrary, by title: String) async -> Bool {
-        self.mainWindow.tabs.finishMentions()
-        let unsaved = await library.saveAll().filter(\.value.needsDecision)
-        guard let (url, outcome) = unsaved.first else {
-            return true
+        let tabs = self.mainWindow.tabs
+        tabs.finishMentions()
+        tabs.isFrozen = true
+        let isClosed = await library.close { unsaved in
+            return await self.mayGiveUp(unsaved, of: library, by: title)
         }
-        var details: [String] = []
-        if case .failed(let reason, _) = outcome {
-            details.append(reason)
+        if isClosed == false {
+            tabs.isFrozen = false
         }
+        return isClosed
+    }
+
+    private func mayGiveUp(_ unsaved: [URL: NoteSaveOutcome], of library: NotesLibrary, by title: String) async -> Bool {
+        let names = unsaved.keys.map { library.title(of: $0) }
+        var details = [unsaved.values.lazy.compactMap(\.reason).first].compactMap(\.self)
         details.append(
             unsaved.values.contains(where: \.isAtRisk) == true
                 ? String(localized: "The unsaved text can't be kept elsewhere either and will be lost.")
                 : String(localized: "Internote keeps the unsaved text and brings it back the next time it opens this folder."))
         self.mainWindow.show()
-        let message = unsaved.count == 1 ? String(localized: "Internote couldn't save “\(library.title(of: url))”.") : String(localized: "Internote couldn't save \(unsaved.count) notes.")
+        let message = names.count == 1 ? String(localized: "Internote couldn't save “\(names[0])”.") : String(localized: "Internote couldn't save \(names.count) notes.")
         let buttons = [String(localized: "Cancel"), title]
         return await self.environment.alerts.show(message, detail: details.joined(separator: " "), buttons: buttons, in: self.mainWindow.window) == 1
     }
@@ -267,8 +279,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let waiting = self.libraryTask
         self.folderChoices += 1
         let choice = self.folderChoices
+        let quitting = self.quitTask
         self.libraryTask = Task {
             await waiting?.value
+            await quitting?.value
             let previous = self.current
             if let previous = previous, await self.mayGiveUp(previous.library, by: String(localized: "Change Folder Anyway")) == false {
                 // Another folder chosen while the question showed is stored already and comes next.
@@ -284,6 +298,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             self.isRestoringTabs = true
             await self.mainWindow.tabs.closeAll()
             self.show(nil)
+            self.mainWindow.tabs.isFrozen = false
             await previous?.shutDown()
             let library = NotesLibrary(folder: folder, configuration: self.environment.library)
             let indexer = await Self.openIndex(at: self.environment.library.indexFile, discardingExisting: previous != nil).map { NoteIndexer(library: library, store: $0) }
@@ -322,9 +337,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.aiQuery.notesChanged()
     }
 
-    /// Waits until no library is being opened, also when another change of the folder starts meanwhile.
+    /// Waits while the notes folder changes, until there is a library that takes changes, or none is on its way anymore.
     private func waitForLibrary() async -> Void {
-        while let task = self.libraryTask {
+        while self.library?.isClosed != false, let task = self.libraryTask {
             await task.value
             if task == self.libraryTask {
                 return
@@ -372,9 +387,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     /// Writes a captured draft as a new note in the running library, or in the next one while the notes folder changes.
     @discardableResult
     internal func createNote(from draft: CaptureDraft) async -> URL? {
-        if self.current == nil {
-            await self.waitForLibrary()
-        }
+        await self.waitForLibrary()
         guard let library = self.library else {
             return nil
         }
@@ -425,9 +438,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
-    /// Keeps the draft before the app quits. When that fails, the user decides whether to quit without it.
+    /// Keeps the draft before the app quits, as it is from now on. When that fails, the user decides whether to quit without it.
     private func mayGiveUpDraft() async -> Bool {
         self.capture.cancel()
+        self.capture.isFrozen = true
         if await self.draftKeeper.keep() == true {
             return true
         }
@@ -567,7 +581,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             settings?.websites.refresh()
         }
         popup.canInsert = { [weak self] in
-            return self?.mainWindow.editor?.url != nil
+            return self?.mainWindow.editor?.textView.isEditable == true
         }
         // An answer can't decide about sharing: a model could write that a note is public.
         popup.onInsert = { [weak self] answer in

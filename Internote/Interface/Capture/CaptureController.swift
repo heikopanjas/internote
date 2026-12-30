@@ -67,10 +67,17 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     /// While a draft is saved it can't be edited, so what the save clears is what it wrote.
     private var isSaving = false {
         didSet {
-            self.textView.isEditable = self.isSaving == false
-            self.titleView.textView.isEditable = self.isSaving == false
-            self.properties.reload()
+            self.updateEditing()
         }
+    }
+    /// Whether the panel stays closed and its draft as it is, while the app quits.
+    internal var isFrozen = false {
+        didSet {
+            self.updateEditing()
+        }
+    }
+    private var canEdit: Bool {
+        return self.isSaving == false && self.isFrozen == false
     }
     /// Whether the last save failed.
     private var hasFailed = false
@@ -136,7 +143,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         let properties = { [weak self] () -> NoteProperties? in
             return self.map { controller in
                 return NoteProperties(
-                    file: nil, sharing: controller.sharing, mentions: controller.header.mentions, isEditable: controller.isSaving == false, created: nil,
+                    file: nil, sharing: controller.sharing, mentions: controller.header.mentions, isEditable: controller.canEdit, created: nil,
                     text: controller.styler.snapshot(of: controller.textView.string).content.plainText)
             }
         }
@@ -198,6 +205,9 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     /// Opens the panel on the screen under the pointer with the draft as it was left, without activating the app. A new draft
     /// starts with its title.
     internal func show() -> Void {
+        guard self.isFrozen == false else {
+            return
+        }
         self.showStatus("")
         self.isReopened = true
         if let visibleFrame = self.screens.visibleFrameUnderPointer() {
@@ -218,7 +228,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     internal func save() -> Void {
         self.finishMentions()
         let draft = self.draft
-        guard draft.isEmpty == false, self.isSaving == false else {
+        guard draft.isEmpty == false, self.canEdit == true else {
             return
         }
         self.isSaving = true
@@ -280,6 +290,12 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
         self.panel.orderOut(nil)
     }
 
+    private func updateEditing() -> Void {
+        self.textView.isEditable = self.canEdit
+        self.titleView.textView.isEditable = self.canEdit
+        self.properties.reload()
+    }
+
     /// Hides the panel and keeps the draft.
     internal func cancel() -> Void {
         self.finishMentions()
@@ -309,7 +325,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
 
     /// Adds a context or a tag to the draft, or takes it out, as a change to undo.
     internal func set(_ mention: Mention, isOn: Bool) -> Void {
-        guard self.isSaving == false, self.mentions.contains(where: mention.isSame) != isOn else {
+        guard self.canEdit == true, self.mentions.contains(where: mention.isSame) != isOn else {
             return
         }
         self.mentions = isOn == true ? self.mentions + [mention] : self.mentions.filter { $0.isSame(as: mention) == false }
@@ -326,7 +342,7 @@ internal final class CaptureController: NSObject, NSTextViewDelegate {
     /// Gives the draft this sharing, or none of its own for nil, as a change to undo.
     internal func set(sharing: NoteSharing?) -> Void {
         let earlier = self.sharing
-        guard self.isSaving == false, sharing != earlier else {
+        guard self.canEdit == true, sharing != earlier else {
             return
         }
         self.textView.breakUndoCoalescing()

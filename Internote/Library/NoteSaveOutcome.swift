@@ -32,6 +32,14 @@ internal enum NoteSaveOutcome: Sendable, Equatable {
         }
     }
 
+    /// The system's reason for a failed save.
+    internal var reason: String? {
+        guard case .failed(let reason, _) = self else {
+            return nil
+        }
+        return reason
+    }
+
     /// Throws unless the note is saved.
     internal func check(_ url: URL) throws(LibraryError) -> Void {
         switch self {

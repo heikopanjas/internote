@@ -111,6 +111,7 @@ internal final class NoteTabsController: NSViewController {
         editor.sourceSettings = self.sourceSettings
         editor.header.propertiesDisplay = self.propertiesDisplay
         editor.apply(self.tone)
+        editor.isFrozen = self.isFrozen
         editor.onOpenLink = { [weak self, weak editor] destination in
             self?.onOpenLink(destination, editor?.url, self?.isCommandClick() == true)
         }
@@ -323,10 +324,12 @@ internal final class NoteTabsController: NSViewController {
         }
     }
 
-    /// Lets nothing be typed in any tab anymore.
-    internal func freeze() -> Void {
-        for editor in self.editors {
-            editor.freeze()
+    /// Whether nothing can be changed in any tab, also in one that opens now.
+    internal var isFrozen = false {
+        didSet {
+            for editor in self.editors {
+                editor.isFrozen = self.isFrozen
+            }
         }
     }
 
