@@ -98,7 +98,7 @@ You need Xcode 26 and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew i
 
 The tests need no certificate. The other two sign with the maintainer's Developer ID certificate and provisioning profile. To build the app yourself, put your own team, bundle ID, and profile into `project.yml` and `build.sh`, and for a release into `exportOptions.plist` too.
 
-Internote is the first app built on [Intertext](https://github.com/heikopanjas/intertext), which parses the org files. [AGENTS.md](AGENTS.md) explains how the app works inside, and [UPDATES.md](UPDATES.md) lists what changed and why.
+Internote is the first app built on [Intertext](https://github.com/heikopanjas/intertext), which parses the org files. The [software specification](Docs/Internote%20software%20specification.md) explains how the app works inside, [AGENTS.md](AGENTS.md) has the rules for working on it, and [UPDATES.md](UPDATES.md) lists what changed and why.
 
 ## License
 

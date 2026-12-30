@@ -524,6 +524,10 @@ internal final class NotesLibrary {
 
     /// The note's file, or why there is none.
     private func content(of url: URL) async throws -> NoteFileContent {
+        guard self.live.fileKey(for: url) != nil else {
+            // Not in the notes folder, so it is none of the library's business.
+            throw LibraryError.unknownNote(url)
+        }
         switch await NoteFiles.load(url) {
             case .content(let content):
                 return content

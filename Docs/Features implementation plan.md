@@ -75,7 +75,7 @@ Parts can't be swapped freely: step 5 needs ⌘B from step 4, step 18 reuses the
 - [ ] Write the tests with the code; load the skills `AGENTS.md` names
 - [ ] `./build.sh --test` passes: lint, String Catalog, 100% line coverage, a keystroke in a 100 KiB note under 16 ms
 - [ ] Look at the result as a rendered image or in the Debug build
-- [ ] Update `AGENTS.md`, `UPDATES.md`, `README.md` where a feature or shortcut changes, the status above, and `VERSION` (MINOR for a feature, PATCH for a fix)
+- [ ] Update `Docs/Internote software specification.md`, `UPDATES.md`, `README.md` where a feature or shortcut changes, the status above, and `VERSION` (MINOR for a feature, PATCH for a fix)
 - [ ] The maintainer tries the Debug build, then asks for the commit
 
 Two rules hold throughout: files change only through edits of the user, and what is only drawn never reaches a file.

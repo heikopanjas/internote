@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Checks the exit status of build.sh and of the gates, which decide whether a change passed, the check of the packages, and the publisher of
-# GitHub releases.
+# Checks the exit status of build.sh and of the gates, which decide whether a change passed, the check of the packages, the publisher of
+# GitHub releases, and the size of AGENTS.md.
 # build.sh --test runs it first.
 set -uo pipefail
 
@@ -48,10 +48,10 @@ expect_coverage 2 "a line count that is no number" ',"coveredLines":"10","execut
 printf '{"targets":[]}' >"${WORK}/report.json"
 expect 2 "coverage gate without the app target" env PATH="${WORK}/bin:${PATH}" "${ROOT}/Scripts/coverage-gate.sh" "${WORK}/Results.xcresult"
 
-# expect_layout <status> <what> <the log's JSON> [option]
+# expect_layout <status> <what> <the log's JSON>
 expect_layout() {
     printf '%s' "$3" >"${WORK}/report.json"
-    expect "$1" "layout gate with $2" env PATH="${WORK}/bin:${PATH}" "${ROOT}/Scripts/layout-gate.sh" ${4:+"$4"} "${WORK}/Results.xcresult"
+    expect "$1" "layout gate with $2" env PATH="${WORK}/bin:${PATH}" "${ROOT}/Scripts/layout-gate.sh" "${WORK}/Results.xcresult"
 }
 
 CONFLICT='{"title":"Test","subsections":[{"messages":[{"title":"Conflicting constraints detected: <NSLayoutConstraint:0x1 NSGridView:0x2.top >= NSTextField:0x3.top>"}]}]}'
@@ -60,8 +60,6 @@ expect 2 "layout gate with a missing result bundle" "${ROOT}/Scripts/layout-gate
 expect_layout 0 "no conflict" '{"title":"Test","subsections":[{"messages":[{"title":"Another warning"}]}]}'
 expect_layout 1 "a conflict" "$CONFLICT"
 grep -qF "1 times between NSGridView, NSTextField" "${WORK}/output" || { echo "Error: the layout gate doesn't name the views" >&2; FAILED=1; }
-expect_layout 0 "a conflict that is only reported" "$CONFLICT" --report
-grep -qF "::warning title=Broken layout constraints::" "${WORK}/output" || { echo "Error: the layout gate doesn't report to GitHub" >&2; FAILED=1; }
 expect_layout 2 "a log that is none" '[]'
 
 # Only the lines about stale files go, each with its blank line; other warnings, errors, and blank lines stay.
@@ -74,5 +72,12 @@ expect 0 "hide-stale-files.sh" diff "${WORK}/expected.log" "${WORK}/shown.log"
 expect 2 "make-appcast.sh without arguments" "${ROOT}/Scripts/make-appcast.sh"
 expect 0 "the tests of the package versions" python3 -B "${ROOT}/Scripts/test_package_versions.py"
 expect 0 "the tests of the release publisher" python3 -B "${ROOT}/.github/scripts/test_release.py"
+
+# Codex reads 32 KiB of instructions at most (project_doc_max_bytes) and leaves out the rest without a word.
+AGENTS_SIZE="$(wc -c <"${ROOT}/AGENTS.md" | tr -d ' ')"
+if [ "$AGENTS_SIZE" -gt 32768 ]; then
+    echo "Error: AGENTS.md has ${AGENTS_SIZE} bytes, and Codex reads only 32768: move what describes the app into Docs/Internote software specification.md" >&2
+    FAILED=1
+fi
 
 exit "$FAILED"

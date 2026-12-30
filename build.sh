@@ -200,8 +200,7 @@ run_tests() {
     echo "==> Checking coverage..."
     "${ROOT}/Scripts/coverage-gate.sh" "$RESULT_BUNDLE"
     echo "==> Checking the layout..."
-    # The runner has another macOS than the one the layout is checked on by hand, so there it is only reported.
-    "${ROOT}/Scripts/layout-gate.sh" ${GITHUB_ACTIONS:+--report} "$RESULT_BUNDLE"
+    "${ROOT}/Scripts/layout-gate.sh" "$RESULT_BUNDLE"
     echo "==> Tests, lint, and coverage passed."
 }
 

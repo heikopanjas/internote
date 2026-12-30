@@ -153,7 +153,7 @@ Carried over from Interdict:
 - `.swift-format`, `.editorconfig`, `VERSION`, `UPDATES.md`, and `AGENTS.md` plus `CLAUDE.md` managed by slopctl
 - `main.swift` plus an AppKit `AppDelegate` and a code-built `MainMenu`, no storyboards
 - Preferences in `UserDefaults` behind a `Preferences` type; `KeyboardShortcuts` persists the hotkey
-- Swift Testing in a unit-test bundle hosted by the app; CI on GitHub Actions since 0.12.12 (see `AGENTS.md`)
+- Swift Testing in a unit-test bundle hosted by the app; CI on GitHub Actions since 0.12.12 (see `Docs/Internote software specification.md`)
 
 Dependencies, in `project.yml`:
 
@@ -357,7 +357,7 @@ Intertext phases use Intertext’s own definition of done. An app phase is done 
 - [ ] `./build.sh --test` passes with warnings treated as errors, and `swift format lint --strict` reports nothing
 - [ ] `Store/`, `Model/`, `Library/`, and the theme and attribute mapping have Swift Testing tests, using temporary folders and databases; the app target has 100% line coverage, enforced as in Interdict’s `scripts/coverage-gate.sh`
 - [ ] The phase’s acceptance checks were run by hand on the signed Debug build, and the results are noted in `UPDATES.md`
-- [ ] `AGENTS.md` records every decision the phase made; `VERSION` gets a MINOR bump per phase until 1.0
+- [ ] `Docs/Internote software specification.md` records every decision the phase made; `VERSION` gets a MINOR bump per phase until 1.0
 - [ ] The maintainer reviewed and approved the commits; work lands on `develop`, never on `main`
 
 One decision is still open: the Intertext version to depend on. Until Intertext tags its first release, the app uses branch `develop`.

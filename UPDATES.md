@@ -4,6 +4,43 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.11, going back to an older version)
+
+- checked the last open item of the review: the released apps 0.13.3, 0.26.2, 0.29.2, 0.34.0, 0.41.0, 0.48.0, 0.48.1 and 0.48.8 were each started on what 0.48.9 left behind after a session that ended in the middle of its work, and then 0.48.9 on what they left. all quit normally, and nothing but the index was replaced
+- the state had made-up notes, one of them with another encoding and two with a byte order mark, four unsaved texts (one for a changed file, one for a missing one), a displaced file, a draft that can't be read, a current draft, the index and settings. each app ran as a copy with its own bundle id and home folder, without access to the real data or the network, on macos 15
+- unsaved texts were saved or stayed as conflicts, as they should. displaced files and settings were kept, and the index went to the older version's and back to 9
+- an older version does less, but loses nothing: before 0.48.0 the draft isn't shown and waits in its file, 0.48.0 and 0.48.1 show a draft again that had just become a note, and before 0.48.9 an unsaved text of a file with a byte order mark becomes a conflict
+- the specification says what keeps it that way
+- the plan of the review is deleted, since nothing is left in it. the whole review stays in git: `git show "2b1714e:Docs/Internote and Intertext review and fix plan.md"`
+- each run of the tests left empty settings files in `~/Library/Preferences`, 794 by now. the tests keep theirs in a temporary folder that goes away (`TemporaryUserDefaults`), and the old files are removed
+- version bump: 0.48.10 to 0.48.11 (PATCH - docs and tests)
+
+### 2026-12-30 (v0.48.10, a software specification)
+
+- the maintainer asked for a smaller `AGENTS.md`: it had 114 kb, and codex reads 32 kib at most and leaves out the rest. it has 23 kb now
+- "development guidelines" and "build and release" mixed rules for agents with descriptions of the app. the descriptions are in `Docs/Internote software specification.md`, 140 entries word for word (three got a missing period), in 15 sections by area
+- `AGENTS.md` keeps the rules for every change in short form, and a table that says which section to read before changing what
+- new decisions about a part of the app go into the specification, so `AGENTS.md` doesn't grow back. `./build.sh --test` fails when it is larger than 32 kib
+- the readme and the plans point to the specification
+- decided by the maintainer: files managed by slopctl stay unchanged, except `AGENTS.md` and `UPDATES.md`, since slopctl relies on it
+- version bump: 0.48.9 to 0.48.10 (PATCH - docs and a check in the build)
+
+### 2026-12-30 (v0.48.9, difficult notes and a plan that looks ahead)
+
+- the plan of the review only has what is still to do. all 54 findings are out of it, after each piece of evidence it named was looked up in the tests and each number in this log; the full text stays in git
+- decided by the maintainer: plans look into the future and releases are a thing of the past, so a plan says nothing about versions that were published
+- the maintainer did the checks by hand, all of them done: everyday use on macos 15 and 26, keyboard and voiceover in the popups and the settings, and an update through sparkle in an installed copy
+- new tests say which error difficult notes have to cause: files that can't be read, ids that are used twice, line ends of other systems, deleted notes and all of it together (`DifficultNotesTests`). they found three bugs:
+  - a byte order mark at the start of a file hid its id, title and tags, and the first edit would have put a second id in front of it. it is no part of the text anymore, as in emacs, and stays in the file. the index has version 9 and is rebuilt once
+  - a link to a heading whose id is in the note twice failed without a message
+  - a file outside the notes folder was refused with an error of intertext, and the step that moves a file to the system's trash didn't look. nothing in the app leads there
+- measured, from a keystroke in the search field to the list in the window, with 5,000 notes and 400 tags in an optimized build: 250 ms at most, when 14,000 rows open. 100 ms of it are the wait for more letters, 25 ms reading, 90 ms making the rows
+- org was measured in intertext 0.23.1: it is 10 to 25% faster than markdown
+- left in the plan is one item, going back to an older version
+- one more was cleared on the way: the localization export has exactly the 393 strings of the catalog
+- a broken layout constraint fails the run on github too. before, it was only reported there, but the first runs on macos 26 had none
+- version bump: 0.48.8 to 0.48.9 (PATCH - bug fixes, build script and docs)
+
 ### 2026-12-30 (v0.48.8, words that were taken back)
 
 - fixed a bug of 0.48.6 that the first run on github found: when words typed during a save were taken back and the watcher told about the saved file right then, the search index got the words that aren't in the file, and kept them until the note changed again. the files were never affected, and no build with it was published

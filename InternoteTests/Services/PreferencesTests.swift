@@ -130,8 +130,8 @@ struct PreferencesTests {
         #expect(preferences.notesFolderBookmark == nil)
     }
 
-    @Test func valuesPersistAcrossInstances() {
-        let temporary = TemporaryUserDefaults()
+    @Test func valuesPersistAcrossInstances() throws {
+        let temporary = try TemporaryUserDefaults()
         let first = Preferences(store: temporary.defaults)
         first.notesFolderBookmark = Data([4, 5])
 

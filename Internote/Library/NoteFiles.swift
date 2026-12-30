@@ -5,6 +5,9 @@ import IntertextHost
 /// Reads and writes note files. Every function is nonisolated and async ones run off the main actor, so disk access never blocks
 /// the interface.
 internal enum NoteFiles {
+    /// What some editors on Windows put at the start of a UTF-8 file.
+    internal static let byteOrderMark = Data([0xEF, 0xBB, 0xBF])
+
     /// Whether `url`, a file inside `folder`, is a note: an `.org` file whose path below the folder has no hidden component, so
     /// Emacs lock files (`.#name.org`) and anything in hidden folders such as `.git` are skipped, as are backups (`name.org~`).
     internal static func isNote(_ url: URL, in folder: URL) -> Bool {
@@ -74,10 +77,11 @@ internal enum NoteFiles {
         }
         do {
             let data = try Data(contentsOf: url)
-            guard let text = String(data: data, encoding: .utf8) else {
+            let isMarked = data.starts(with: Self.byteOrderMark)
+            guard let text = String(data: isMarked == true ? data.dropFirst(Self.byteOrderMark.count) : data, encoding: .utf8) else {
                 return .unreadable(String(localized: "The file isn't UTF-8 text."))
             }
-            return .content(NoteFileContent(url: url, text: text, version: Self.version(of: data), dates: Self.dates(info)))
+            return .content(NoteFileContent(url: url, text: text, version: Self.version(of: data), dates: Self.dates(info), isMarked: isMarked))
         }
         catch {
             return .unreadable(error.localizedDescription)

@@ -5,7 +5,11 @@ import Testing
 
 @MainActor
 struct KeyValueStoringTests {
-    let temporary = TemporaryUserDefaults()
+    let temporary: TemporaryUserDefaults
+
+    init() throws {
+        self.temporary = try TemporaryUserDefaults()
+    }
 
     @Test func userDefaultsStoresReadsAndRemovesValues() {
         let store: any KeyValueStoring = self.temporary.defaults

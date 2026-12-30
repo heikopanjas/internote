@@ -12,13 +12,13 @@ extension NoteFiles {
     /// exchange their names, and what comes out is checked: if it isn't the expected file, it goes back. When yet another version comes out
     /// then, nothing moves anymore, since every further exchange can push out a newer one: that version goes into `directory`.
     internal static func replace(_ note: URL, with text: String, expecting expected: DiskVersion, keepingIn directory: URL, moves: FileMoves = .live) -> NoteWriteResult {
-        guard Self.read(note).content?.version == expected else {
+        guard let current = Self.read(note).content, current.version == expected else {
             return Self.refusal(at: note)
         }
         // Renaming a symbolic link would leave the file itself alone. What is found there is still reported as the note's.
         let url = note.resolvingSymlinksInPath()
         let temporary = Self.temporary(for: url)
-        let data = Data(text.utf8)
+        let data = (current.isMarked == true ? Self.byteOrderMark : Data()) + Data(text.utf8)
         do {
             try data.write(to: temporary)
             let code = moves.copyMetadata(url, temporary)
