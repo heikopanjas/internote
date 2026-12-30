@@ -42,7 +42,7 @@ A link has the address first and then the text to show:
 
 A link with =file:= needs the name of the other note's file. Open that note's [[file:properties-and-sharing.org][properties]] to see it. Changing a note's title doesn't rename its file, so the link keeps working.
 
-A link with =id:= also works after you rename the file. You find a note's ID at the top of its source, which =⌘.= shows.
+A link with =id:= also works after you rename the file. You find a note's ID at the top of its source, which =⌘.= shows. Each ID may be there only once: when you copy a file and two notes have the same one, Internote opens neither of them. Remove the ID from the copy then.
 
 * Links to headings from other apps
 

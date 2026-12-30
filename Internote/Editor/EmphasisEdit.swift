@@ -73,7 +73,7 @@ internal struct EmphasisEdit {
     private func ranges(in selection: NSRange) -> [NSRange] {
         var ranges: [NSRange] = []
         var location = self.text.paragraphRange(for: NSRange(location: selection.location, length: 0)).location
-        var isInBlock = OrgBlocks.isInside(location, of: self.text)
+        var blocks = OrgBlocks(before: location, in: self.text)
         repeat {
             var range = self.text.paragraphRange(for: NSRange(location: location, length: 0))
             if self.isText(range) == true {
@@ -87,12 +87,12 @@ internal struct EmphasisEdit {
                 {
                     range = NSUnionRange(range, below)
                 }
-                if isInBlock == false {
+                if blocks.isInside == false {
                     ranges.append(range)
                 }
             }
             else {
-                isInBlock = OrgBlocks.isBorder(self.text.substring(with: range)) ?? isInBlock
+                blocks.advance(self.text.substring(with: range))
             }
             location = range.upperBound
         } while location < selection.upperBound

@@ -95,10 +95,11 @@ struct NotePagesTests {
         #expect(try Self.document(Self.note(title: nil, properties: "", body: "Text")).string?.contains("Text") == true)
     }
 
-    /// Where a line was taken out, no more than one blank line is left. A block that isn't closed is text to its end.
+    /// Where a line was taken out, no more than one blank line is left. A block that isn't closed is text to its end, and so is a drawer that isn't whole.
     @Test(arguments: [
         ("a\n\n# x\n\nb\n", "a\n\nb\n"), ("# x\n\nb\n", "b\n"), ("a\n\n\nb\n", "a\n\n\nb\n"), ("a\n  # x\nb\n", "a\nb\n"), ("#tag\n", "#tag\n"),
-        ("#+begin_example\n#+end_src\n# x\n", ""), ("#+begin_quote\n# x\n\n\ny", "# x\n\n\ny"), (":properties:\n:A: b\n#+begin_x\n:end:\na", "a")
+        ("#+begin_example\n#+end_src\n# x\n#+end_example\n# y\n", "#+end_src\n# x\n"), ("#+begin_quote\n# x\n\n\ny", "# x\n\n\ny"), (":properties:\n:A: b\n:end:\na", "a"),
+        (":properties:\n:A: b\nc\n:end:\na", ":properties:\n:A: b\nc\n:end:\na")
     ])
     func linesOrgDoesNotExportAreLeftOut(source: String, expected: String) {
         #expect(Self.note(body: source).text.string == expected)

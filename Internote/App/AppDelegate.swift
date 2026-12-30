@@ -1,5 +1,6 @@
 import AppKit
 import IntertextHost
+import IntertextOrg
 
 /// Receives the application's lifecycle events and wires the app's components together.
 ///
@@ -24,8 +25,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal private(set) var current: OpenLibrary?
     /// The latest library switch: shutting down the old library, then starting the new one.
     internal private(set) var libraryTask: Task<Void, Never>?
-    /// The latest link that was followed.
+    /// The latest link that was followed or written.
     internal private(set) var linkTask: Task<Void, Never>?
+    private var linkCount = 0
     /// The latest message about a version of a note that was kept as a file.
     internal private(set) var displacedTask: Task<Void, Never>?
     /// The latest attempt to quit. While it runs, nothing can be changed, and another notes folder waits.
@@ -95,8 +97,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.onClose = { [weak self] in
             self?.saveNotes(nil)
         }
-        self.mainWindow.onDelete = { [unowned self] path, isTrashed in
-            self.deleteNote(path, isTrashed: isTrashed)
+        self.mainWindow.onDelete = { [unowned self] path, version in
+            self.deleteNote(path, trashedAt: version)
         }
         self.mainWindow.onPrint = { [unowned self] in
             self.printNote()
@@ -313,6 +315,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 self?.reportDisplaced(event)
             }
             self.show(OpenLibrary(library: library, indexer: indexer))
+            if indexer == nil {
+                self.reportMissingIndex()
+            }
             await library.start()
             // Recovered text that no longer fits its file, or can't be written, waits for a decision, which the note's tab asks for.
             let unsettled = library.unsavedNotes
@@ -370,6 +375,15 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             if await self.environment.alerts.show(message, detail: detail, buttons: buttons, in: self.mainWindow.window) == 1 {
                 self.environment.revealer.activateFileViewerSelecting([copy])
             }
+        }
+    }
+
+    /// Lists and search are empty without the index, which would look as if the notes were gone.
+    private func reportMissingIndex() -> Void {
+        Task {
+            let message = String(localized: "Internote can't list your notes right now.")
+            let detail = String(localized: "Its index couldn't be opened, perhaps because another copy of Internote is using it. Your notes are safe. Quit Internote and open it again.")
+            _ = await self.environment.alerts.show(message, detail: detail, buttons: [String(localized: "OK")], in: self.mainWindow.window)
         }
     }
 
@@ -613,15 +627,21 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     }
 
     /// Opens a link: links to notes, headings, and other parts of notes in the editor, anything else in its default app. A path is relative to `note`,
-    /// the one the link is in; without one, as in the capture panel, to the notes folder, where the note will be. What isn't there gets a message.
+    /// the one the link is in; without one, as in the capture panel, to the notes folder, where the note will be. What isn't there gets a message. Only
+    /// the latest link is followed, and only while the user is still where it was clicked.
     internal func openLink(_ destination: String, from note: URL?, inNewTab: Bool = false) -> Void {
         guard let library = self.library else {
             return
         }
-        let links = NoteLinks(library: library, store: self.indexer?.store)
+        let tabs = self.mainWindow.tabs
+        let origin = tabs.activeEditor?.requestedURL
+        let isCurrent = self.startLink(in: library)
         self.linkTask = Task {
-            let tabs = self.mainWindow.tabs
-            switch await links.target(of: destination, from: note) {
+            let target = await NoteLinks(library: library).currentTarget(of: destination, from: note)
+            guard isCurrent() == true, tabs.activeEditor?.requestedURL == origin else {
+                return
+            }
+            switch target {
                 case .note(let url, let place):
                     await tabs.open(url, inNewTab: inNewTab, isLink: true, target: place).value
                 case .partMissing(let url, let name):
@@ -629,9 +649,20 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                     self.notice(String(localized: "“\(name)” isn't in this note."))
                 case .missing:
                     self.notice(String(localized: "The target of this link isn't in your notes."))
+                case .ambiguous:
+                    self.notice(String(localized: "Several notes or headings have the ID of this link."))
                 case .external(let url):
                     self.environment.urlOpener.open(url)
             }
+        }
+    }
+
+    /// Counts a link that is followed or written, and returns whether it is still the latest one, in the same library.
+    private func startLink(in library: NotesLibrary) -> () -> Bool {
+        self.linkCount += 1
+        let number = self.linkCount
+        return { [unowned self] in
+            return number == self.linkCount && self.library === library
         }
     }
 
@@ -644,23 +675,28 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.mainWindow.link.onChoose = { [unowned self] choice in
             if let editor = self.mainWindow.editor {
-                self.insertLink(to: choice, into: editor.textView, from: editor.url, in: self.mainWindow.window)
+                let note = editor.url
+                self.insertLink(to: choice, into: editor.textView, from: note, in: self.mainWindow.window) { editor.url == note }
             }
         }
         self.capture.link.onChoose = { [unowned self] choice in
-            self.insertLink(to: choice, into: self.capture.textView, from: nil, in: self.capture.panel)
+            let draft = self.capture.draft
+            self.insertLink(to: choice, into: self.capture.textView, from: nil, in: self.capture.panel) { self.capture.draft == draft }
         }
     }
 
-    /// Writes a link into a text. A heading gets its ID first, so there is never a link that leads nowhere.
-    private func insertLink(to choice: LinkChoice, into textView: MarkupTextView, from note: URL?, in window: NSWindow) -> Void {
-        guard let library = self.library else {
+    /// Writes a link into a text. A heading gets its ID first, so there is never a link that leads nowhere, but only when the link can be written. It goes
+    /// where it was asked for or, when `isSameText` says that the view shows another text by now, or that one has changed, nowhere.
+    private func insertLink(to choice: LinkChoice, into textView: MarkupTextView, from note: URL?, in window: NSWindow, isSameText: @escaping () -> Bool) -> Void {
+        guard let library = self.library, let link = textView.pendingLink(title: choice.title) else {
+            NSSound.beep()
             return
         }
+        let isCurrent = self.startLink(in: library)
         self.linkTask = Task {
             do {
                 let target = try await self.target(of: choice, from: note, in: library)
-                if textView.insert(linkTo: target, title: choice.title) == false {
+                if isCurrent() == false || isSameText() == false || textView.insert(link, to: target) == false {
                     NSSound.beep()
                 }
             }
@@ -686,7 +722,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 let id = try await library.makeID(for: heading, in: url)
                 // A note that is open shows the source without the ID until now, and a link in the same note is only written into the latest.
                 self.mainWindow.tabs.editor(of: url)?.followSource()
-                return NoteLinks.idPrefix + id
+                return OrgLinkEscape.escaped(NoteLinks.idPrefix + id)
         }
     }
 
@@ -723,20 +759,20 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.scheduleReload()
     }
 
-    /// Deletes a note: it goes into the Trash context, or, when its row says that it is there already, its file goes to the system's
-    /// Trash. Its tab closes, and the index change refreshes the sidebar; a failed deletion reloads it.
+    /// Deletes a note: it goes into the Trash context, or, when its row says that it is there already, its file goes to the system's Trash, as long as it
+    /// is still at the version of that row. Its tab closes, and the index change refreshes the sidebar; a failed deletion reloads it.
     @discardableResult
-    internal func deleteNote(_ path: String, isTrashed: Bool) -> Task<Void, Never>? {
+    internal func deleteNote(_ path: String, trashedAt version: DiskVersion? = nil) -> Task<Void, Never>? {
         guard let library = self.library else {
             return nil
         }
         let url = library.folder.appending(path: path)
         return Task {
             do {
-                if isTrashed == true {
+                if let version = version {
                     // An open note whose file disappears counts as unsaved and would be written again, so it is closed first.
                     await self.mainWindow.closeDeletedNote(at: url)?.value
-                    try await library.recycle(url, with: self.environment.recycler)
+                    try await library.recycle(url, at: version, with: self.environment.recycler)
                 }
                 else {
                     try await library.setTrashed(true, in: url)

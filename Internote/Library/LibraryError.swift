@@ -10,6 +10,8 @@ internal enum LibraryError: Error, Equatable, Sendable {
     case unreadable(String)
     /// The note couldn't be written, with the system's reason.
     case writeFailed(String)
+    /// A heading's `:ID:` can't be used for a link: it isn't one, there are several, or something else has it too.
+    case unusableID
     /// The library is about to be given up, with the app or for another folder, and takes no more changes.
     case closed
 
@@ -18,6 +20,8 @@ internal enum LibraryError: Error, Equatable, Sendable {
         switch self {
             case .unknownNote, .noteChanged, .closed:
                 return nil
+            case .unusableID:
+                return String(localized: "The heading has an ID that doesn't work for links, or that is used twice. Show the source (⌘.) to correct it.")
             case .unreadable(let reason), .writeFailed(let reason):
                 return reason
         }

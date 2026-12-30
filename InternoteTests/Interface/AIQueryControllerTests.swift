@@ -661,6 +661,51 @@ struct AIQueryControllerTests {
         #expect(self.view.stateLabel.stringValue == "Stopped. The answer from Claude isn't complete.")
     }
 
+    /// The model asked for a link, and Internote was still reading it when the user pressed Stop. Nothing may ask then, or change what shows.
+    @Test func anAnswerThatWasStoppedDoesntAskAnymore() async {
+        let (gate, open) = AsyncStream.makeStream(of: Void.self)
+        let model = self.model
+        self.controller.answer = { _, handlers async throws(AIError) in
+            for await _ in gate {}
+            model.allowed.append(await handlers.allows(.note("A")))
+            handlers.onProgress(.text("zu spät"))
+            handlers.onReading(.note("A"))
+            handlers.onReport(LinkReport(request: .note("A"), outcome: .refused))
+            throw .stopped
+        }
+        await self.open()
+        defer { self.controller.close() }
+        await self.type("Was fehlt?")
+        self.controller.panel.editor.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await Task.yield()
+        self.controller.stop(nil)
+        open.finish()
+        await self.controller.answerTask?.value
+        #expect(model.allowed == [false])
+        #expect(self.view.question == nil)
+        #expect(self.controller.text.isEmpty == true)
+        #expect(self.controller.reports.isEmpty == true)
+        #expect(self.view.stateLabel.stringValue.hasPrefix("Stopped.") == true)
+        #expect(self.model.spoken.contains { $0.contains("“A”") } == false)
+        // The next question works as ever.
+        self.controller.answer = { _, handlers async throws(AIError) in handlers.onProgress(.text("Ja")) }
+        await self.ask("Und jetzt?")
+        #expect(self.controller.text == "Ja")
+    }
+
+    /// Consent that comes together with Stop is none.
+    @Test func stoppingRightAfterAllowingReadsNothing() async {
+        await self.open()
+        defer { self.controller.close() }
+        await self.askUntilAsked([.note("A")])
+        self.controller.allow(nil)
+        self.controller.stop(nil)
+        await self.controller.answerTask?.value
+        #expect(self.model.allowed == [false])
+        #expect(self.model.states.isEmpty == true)
+        #expect(self.view.question == nil)
+    }
+
     @Test func aQuestionWaitsWhileThePopupIsClosed() async {
         self.model.pieces = ["Ja"]
         await self.open()

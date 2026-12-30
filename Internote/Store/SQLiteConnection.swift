@@ -5,6 +5,8 @@ import SQLite3
 ///
 /// Not thread-safe: `NoteIndexStore`, an actor, is its only owner. Foreign keys are on.
 internal final class SQLiteConnection {
+    /// How long to wait for a lock of another connection, in milliseconds.
+    private static let patience: Int32 = 2_000
     /// Tells SQLite to copy bound text, which Swift frees after the call.
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
@@ -22,6 +24,7 @@ internal final class SQLiteConnection {
             throw error
         }
         self.handle = opened
+        sqlite3_busy_timeout(opened, Self.patience)
         try self.execute("PRAGMA foreign_keys = ON")
     }
 

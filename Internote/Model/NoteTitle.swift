@@ -8,6 +8,12 @@ internal enum NoteTitle {
         return title.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespaces)
     }
 
+    /// The title as the source has it, in the last title line; nil without one, or an empty one.
+    internal static func title(in source: String) -> String? {
+        let title = NoteKeywordLines(source).titles.last.map { Self.normalized($0.value) }
+        return title?.isEmpty == false ? title : nil
+    }
+
     /// The edits that give the note this title, in its last title line, which is the one that counts, or in a new one after the
     /// property drawer. Without a title the line stays, empty, so the header keeps its place while a title is typed anew.
     internal static func setting(_ title: String, in source: String) -> [TextReplacement] {

@@ -65,6 +65,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     internal private(set) var bodyStart = 0
     /// The source revision the text shows.
     internal private(set) var revision: SourceRevision?
+    /// The source the text shows, from `bodyStart` on: the one of `revision`, with everything typed since then while the note's own has moved on.
+    /// Places in the text are places in this one.
+    private var displayed = TextSnapshot()
     /// The latest switch between notes; switches run one after the other.
     internal private(set) var switchTask: Task<Void, Never>?
     /// The open note's undo history.
@@ -366,7 +369,10 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
             return nil
         }
         let fileName = url.deletingPathExtension().lastPathComponent
-        return self.snapshot.map { NoteRecord.title(of: $0.content, fileName: fileName) } ?? fileName
+        guard let content = self.snapshot?.content, let source = self.source else {
+            return fileName
+        }
+        return NoteRecord.title(of: content, source: source, fileName: fileName)
     }
 
     /// The text the editor shows of a source, and where it starts in the source: the body, or the whole source while it
@@ -477,10 +483,9 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         let values = await NotePropertyValues.load(for: note)
         let mentions = display[.mentions].isInHeader == true ? note.mentions.map { "\($0.mention.kind.rawValue)\(Mention.displayName($0.mention.name))" } : []
         let texts = note.lineTexts(of: Set(NoteProperty.allCases.filter { display[$0].isInHeader == true }), values: values)
-        let title = NoteTitle.normalized(fields["title"] ?? "")
         let properties = [mentions.joined(separator: " ")].filter { $0.isEmpty == false } + texts
         return PrintedNote(
-            title: title.isEmpty == true ? nil : title, name: name, properties: properties.joined(separator: PropertyLineView.separator),
+            title: NoteTitle.title(in: source), name: name, properties: properties.joined(separator: PropertyLineView.separator),
             body: String(decoding: source.utf8.dropFirst(NoteHeader.end(of: source)), as: UTF8.self), language: fields["language"], settings: settings)
     }
 
@@ -522,7 +527,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         }
         self.header.isHidden = false
         self.header.sharingBadge.own = self.sharing
-        self.titleView.show(NoteTitle.normalized(content.metadata.fields["title"] ?? ""))
+        self.titleView.show(NoteTitle.title(in: document.text.string) ?? "")
         self.header.show(Self.mentions(in: document.text.string, content))
         self.header.propertyLine.noteChanged(url)
     }
@@ -580,6 +585,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
                 self.snapshot = updated
                 self.tracker = tracker
                 self.revision = document.revision
+                self.displayed = document.text
                 self.bodyStart = shown.bodyStart
                 self.updateHeader()
             }
@@ -630,7 +636,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
     /// text, and a conflict or a failed save shows the banner.
     internal func handle(_ event: LibraryEvent) -> Void {
         switch event {
-            case .reloaded(let url, _) where url == self.url, .indexed(let url) where url == self.url:
+            case .reloaded(let url, _) where url == self.url, .indexed(let url) where url == self.url, .edited(let url) where url == self.url:
                 self.followSource()
                 self.propertiesChanged()
             case .conflict(let url) where url == self.url, .saveFailed(let url) where url == self.url:
@@ -705,6 +711,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.snapshot = snapshot
         self.tracker = tracker
         self.revision = document.revision
+        self.displayed = document.text
         self.styler.language = snapshot.content.metadata.fields["language"]
         self.showColumn()
         let whole = NSRange(location: 0, length: storage.length)
@@ -783,38 +790,61 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         guard let url = self.url, let library = self.library, let document = library.live.session.documents[url] else {
             return
         }
-        guard document.revision == self.revision else {
-            // The source moved on, such as by a deletion in the sidebar, before the text followed it: the text follows now, which
-            // takes this change back; characters can't change while the text storage processes an edit.
-            Task {
-                self.followSource()
-            }
-            return
-        }
+        // Both ends come from the text the view had, whatever the note's source is by now.
         let string = storage.mutableString
-        let before = document.text.utf8Count
+        let displayed = self.displayed
+        let before = displayed.utf8Count
         let start = self.bodyStart + SourceMap.utf8Length(of: string, in: NSRange(location: 0, length: edited.location))
         let end = before - SourceMap.utf8Length(of: string, in: NSRange(location: edited.upperBound, length: string.length - edited.upperBound))
         var replacement = string.substring(with: edited)
         // A header without a final newline gets one before the body's first text.
-        let needsNewline = start == before && start == self.bodyStart && start > 0 && document.text.text(in: (start - 1) ..< start)?.utf8.first.map(SourceLines.isBreak) != true
+        let needsNewline = start == before && start == self.bodyStart && start > 0 && displayed.text(in: (start - 1) ..< start)?.utf8.first.map(SourceLines.isBreak) != true
         replacement = needsNewline == true ? "\n" + replacement : replacement
-        let changes = library.replace(start ..< end, with: replacement, in: url).filter { $0.document == url }
         self.bodyStart += needsNewline == true ? 1 : 0
+        guard document.revision == self.revision else {
+            self.merge(TextReplacement(range: start ..< end, text: replacement), into: document, of: library)
+            self.show(TextReplacement(range: start ..< end, text: replacement), in: edited, of: storage)
+            return
+        }
+        let changes = library.replace(start ..< end, with: replacement, in: url).filter { $0.document == url }
         // The first change brings the note's ID, mostly into the header, which moves the body. In a whole source, or in a drawer the text
         // shows because it isn't on the first line, the ID shows up in the text.
         if let id = changes.dropFirst().last?.replacements.first, self.isShowingSource == false, id.range.lowerBound <= self.bodyStart {
             self.bodyStart += id.text.utf8.count
         }
-        else if changes.count > 1 {
-            // Characters can't change while the text storage processes an edit.
-            Task {
-                self.followSource(force: true)
-            }
+        else if let first = changes.first, changes.count > 1 {
+            self.revision = first.revision
+            self.show(TextReplacement(range: start ..< end, text: replacement), in: edited, of: storage)
+            return
         }
         if let changed = library.live.session.documents[url], let snapshot = self.snapshot, let tracker = self.tracker {
             let changesHeader = document.text.text(in: start ..< end).map { Self.changesHeader(string, edited: edited, removed: $0) } != false
             self.update(snapshot, tracker: tracker, through: changes, to: changed, edited: edited, storage: storage, changesHeader: changesHeader)
+        }
+    }
+
+    /// Takes an edit into a source that moved on before the text followed it, such as by its new ID, a deletion in the sidebar, or a ticked checkbox.
+    private func merge(_ edit: TextReplacement, into document: SourceDocument, of library: NotesLibrary) -> Void {
+        let merge = SourceMerge(edit, from: self.displayed, to: document.text)
+        if let merged = merge.edit {
+            _ = library.replace(merged.range, with: merged.text, in: document.identity.uri)
+        }
+        if merge.isOverlapping == true {
+            self.notice.show(String(localized: "This passage was changed elsewhere while you were typing. Check what is there now."))
+        }
+    }
+
+    /// The text has the edit, but not yet what else changed in the source. It follows at once, only not while the text storage processes an edit, since
+    /// characters can't change then.
+    private func show(_ edit: TextReplacement, in edited: NSRange, of storage: NSTextStorage) -> Void {
+        if let displayed = self.displayed.replacing(edit.range, with: edit.text) {
+            self.displayed = displayed
+        }
+        if self.isShowingSource == true {
+            self.sourceSettings.style(storage, in: edited)
+        }
+        Task {
+            self.followSource(force: true)
         }
     }
 
@@ -844,6 +874,7 @@ internal final class NoteEditorController: NSViewController, NSTextViewDelegate,
         self.snapshot = updated
         self.tracker = tracker
         self.revision = document.revision
+        self.displayed = document.text
         // The source restyles just the edited lines: a line that became blank, or stopped being blank, changes its spacing.
         guard self.isShowingSource == false else {
             self.sourceSettings.style(storage, in: edited)

@@ -161,6 +161,62 @@ struct NoteIndexStoreTests {
         #expect(try await store.paths() == [Self.idea.path])
     }
 
+    /// The number of the file, which another file at the same path doesn't have.
+    func fileNumber() throws -> UInt64? {
+        return try FileManager.default.attributesOfItem(atPath: self.url.path(percentEncoded: false))[.systemFileNumber] as? UInt64
+    }
+
+    /// A lock passes, so it is no reason to throw the index away, neither a good one nor one of another version.
+    @Test(arguments: [NoteIndexSchema.version, 1])
+    func aLockedIndexIsLeftAlone(version: Int64) async throws {
+        let store = try await self.filled()
+        await store.close()
+        var locking: SQLiteConnection? = try SQLiteConnection(url: self.url)
+        try locking?.execute("PRAGMA journal_mode = DELETE")
+        try locking?.setUserVersion(version)
+        try locking?.execute("BEGIN EXCLUSIVE")
+        let number = try self.fileNumber()
+        #expect(throws: SQLiteError.self) {
+            _ = try NoteIndexStore(url: self.url)
+        }
+        #expect(try self.fileNumber() == number)
+        try locking?.execute("COMMIT")
+        locking = nil
+        let reopened = try NoteIndexStore(url: self.url)
+        #expect(try await reopened.paths().count == (version == 1 ? 0 : 3))
+    }
+
+    @Test func anIndexThatMayNotBeReadIsLeftAlone() async throws {
+        let store = try await self.filled()
+        await store.close()
+        let path = self.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: path)
+        #expect(throws: SQLiteError.self) {
+            _ = try NoteIndexStore(url: self.url)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: path)
+        #expect(try await NoteIndexStore(url: self.url).paths().count == 3)
+    }
+
+    /// Only files of the index are deleted. With anything else at one of its places all stay, and so does what is in it.
+    @Test(arguments: ["", "-wal", "-shm"])
+    func aFolderInThePlaceOfAFileStays(suffix: String) throws {
+        let folder = URL(filePath: self.url.path(percentEncoded: false) + suffix, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let sentinel = folder.appending(path: "wichtig.org")
+        try Data("x".utf8).write(to: sentinel)
+        if suffix.isEmpty == false {
+            try Data("not a database".utf8).write(to: self.url)
+        }
+        #expect(throws: (any Error).self) {
+            _ = try NoteIndexStore(url: self.url, discardingExisting: true)
+        }
+        #expect(try Data(contentsOf: sentinel) == Data("x".utf8))
+        if suffix.isEmpty == false {
+            #expect(try Data(contentsOf: self.url) == Data("not a database".utf8))
+        }
+    }
+
     @Test func unreadableFileIsRebuilt() async throws {
         try FileManager.default.createDirectory(at: self.url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try Data("not a database".utf8).write(to: self.url)

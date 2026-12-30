@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 import Testing
 
 @testable import Internote
@@ -20,7 +21,11 @@ struct LinkControllerTests {
         self.controller.list.announce = { _ in }
         self.controller.store = self.store
         self.controller.headings = { path in
-            path != "a.org" ? [] : [("Bakery", 1), ("Bread rolls", 2), ("Market", 1)].enumerated().map { NoteHeading(title: $1.0, level: $1.1, place: $0, id: nil, customID: nil) }
+            path != "a.org"
+                ? []
+                : [("Bakery", 1), ("Bread rolls", 2), ("Market", 1)].enumerated().map {
+                    NoteHeading(title: $1.0, level: $1.1, place: $0, id: nil, customID: nil, version: DiskVersion("1"))
+                }
         }
     }
 

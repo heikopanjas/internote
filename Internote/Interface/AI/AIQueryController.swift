@@ -385,16 +385,35 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     private var handlers: AIAnswerHandlers {
         return AIAnswerHandlers(
-            onProgress: { self.receive($0) }, allows: { await self.ask(about: $0) }, onReading: { self.show(.reading($0)) }, onReport: { self.add($0) })
+            onProgress: { progress in
+                Self.unlessStopped { self.receive(progress) }
+            }, allows: { await self.ask(about: $0) },
+            onReading: { request in
+                Self.unlessStopped { self.show(.reading(request)) }
+            },
+            onReport: { report in
+                Self.unlessStopped { self.add(report) }
+            })
     }
 
-    /// Asks the user about a link and waits for the answer, also while the popup is closed.
+    /// Runs `work` unless the answer whose task this is was stopped. What it still had under way then no longer matters to anyone.
+    private static func unlessStopped(_ work: () -> Void) -> Void {
+        if Task.isCancelled == false {
+            work()
+        }
+    }
+
+    /// Asks the user about a link and waits for the answer, also while the popup is closed. An answer that was stopped before it came to asking doesn't
+    /// ask anymore: nobody would expect the question, and it would wait forever.
     private func ask(about request: LinkRequest) async -> Bool {
+        guard Task.isCancelled == false else {
+            return false
+        }
         self.show(.asking(request))
         self.announce(self.view.questionLabel.stringValue)
         let isAllowed = await withCheckedContinuation { self.decision = $0 }
-        self.show(.waiting)
-        return isAllowed
+        Self.unlessStopped { self.show(.waiting) }
+        return isAllowed && Task.isCancelled == false
     }
 
     private func show(_ state: State) -> Void {

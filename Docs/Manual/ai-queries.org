@@ -13,7 +13,7 @@ Internote keeps the key in your keychain. If you use iCloud Keychain, your other
 
 * Ask
 
-Press =⇧⌘I=, type your question, and press Return. The open note goes along with it, or only the text you selected.
+Press =⇧⌘I=, type your question, and press Return. The open note goes along with it, or only the text you selected. A selection stays one, also when you add a context or tag that its note has.
 
 To add more notes, type =@= or =#= and choose a context or a tag. The line below the question says how many notes and characters go along, and to whom.
 

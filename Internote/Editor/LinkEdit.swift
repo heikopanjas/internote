@@ -20,13 +20,13 @@ internal struct LinkEdit {
         guard selection.upperBound <= end, OutlineLine.isMarkup(line) == false, self.isInVerbatimBlock(start) == false else {
             return nil
         }
-        for match in line.matches(of: /\[\[[^\[\]]+\](?:\[([^\[\]]+)\])?\]/) {
+        for match in OrgLinks.matches(in: line) {
             let range = NSRange(match.range, in: line)
             let link = NSRange(location: start + range.location, length: range.length)
             // At its edges the caret is beside it.
             let isInside = selection.location > link.location && selection.upperBound < link.upperBound
             if isInside == true || selection == link {
-                return Place(range: link, label: match.output.1.map(String.init))
+                return Place(range: link, label: match.label.map(String.init))
             }
             if NSIntersectionRange(selection, link).length > 0 {
                 return nil
@@ -42,13 +42,12 @@ internal struct LinkEdit {
         return outline.blockEnds.contains { outline.lines[$0.key].start <= start && start <= outline.lines[$0.value].start }
     }
 
-    /// The link to `target` at a place, with `title` as its text when the place has none; the target itself shows without either. Nil for a target org
-    /// couldn't read.
+    /// The link to `target`, as org writes targets, at a place, with `title` as its text when the place has none; the target itself shows without
+    /// either. Nil when org would read something else.
     internal static func link(to target: String, title: String?, at place: Place) -> String? {
-        guard target.isEmpty == false, target.contains(where: { "[]".contains($0) == true || $0.isNewline == true }) == false else {
-            return nil
-        }
-        let label = (place.label ?? title ?? "").replacing("[", with: "(").replacing("]", with: ")").trimmingCharacters(in: .whitespaces)
-        return label.isEmpty == true ? "[[\(target)]]" : "[[\(target)][\(label)]]"
+        let label = OrgLinks.label((place.label ?? title ?? "").trimmingCharacters(in: .whitespaces))
+        let link = label.isEmpty == true ? "[[\(target)]]" : "[[\(target)][\(label)]]"
+        let read = OrgLinks.matches(in: link)
+        return target.contains(where: \.isNewline) == false && read.count == 1 && read[0].range == link.startIndex ..< link.endIndex && read[0].target == target ? link : nil
     }
 }

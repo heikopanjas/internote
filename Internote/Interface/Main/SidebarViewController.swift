@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 
 /// The sidebar: a source list tree of the library entries, contexts, and tags with their counts, each holding its notes
 /// behind a disclosure triangle.
@@ -32,8 +33,8 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         let isClick = event?.type == .leftMouseDown || event?.type == .leftMouseUp
         return isClick && event?.modifierFlags.contains(.command) == true
     }
-    /// Called with the note to delete, and whether it is in the Trash already.
-    internal var onDelete: (String, Bool) -> Void = { _, _ in }
+    /// Called with the note to delete and, when it is in the Trash already, the version of its file the row is about.
+    internal var onDelete: (String, DiskVersion?) -> Void = { _, _ in }
     /// Called with the note to take out of the Trash.
     internal var onPutBack: (String) -> Void = { _ in }
     /// Called with a note and the sharing to give it, or nil to take its own away.
@@ -235,8 +236,8 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
 
     /// Deletes the selected note, through Edit › Delete or the Delete keys.
     @objc internal func delete(_ sender: Any?) -> Void {
-        if case .note(let path, _, _, let filter)? = self.selectedNode?.kind {
-            self.onDelete(path, filter == .trash)
+        if case .note(let path, _, _, let version, let filter)? = self.selectedNode?.kind {
+            self.onDelete(path, filter == .trash ? version : nil)
         }
     }
 
@@ -267,7 +268,7 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
             return self.targetNode?.notePath != nil && self.targetNode?.filter == .trash
         }
         if menuItem.action == #selector(self.setSharing(_:)) {
-            guard case .note(_, _, let sharing, _)? = self.targetNode?.kind else {
+            guard case .note(_, _, let sharing, _, _)? = self.targetNode?.kind else {
                 menuItem.state = .off
                 return false
             }
@@ -331,7 +332,7 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
                 return SidebarSectionView(title: title)
             case .entry(_, let title, let symbol, let count):
                 view = SidebarEntryView(title: title, symbol: symbol, count: count)
-            case .note(_, let title, let sharing, _):
+            case .note(_, let title, let sharing, _, _):
                 view = SidebarEntryView(title: title, symbol: "doc.text", count: nil, sharing: self.showsSharing == true ? sharing : nil)
         }
         view.textField?.font = self.rowFont

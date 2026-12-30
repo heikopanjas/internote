@@ -42,9 +42,6 @@ internal struct Outline {
     /// The entries that aren't finished yet, from the outside in, while the text is read.
     private var open: [Int] = []
 
-    /// Blocks whose text org doesn't read.
-    private static let verbatimBlocks: Set<String> = ["src", "example", "export", "comment", "verse"]
-
     internal init(_ text: NSString) {
         self.text = text
         let lines = OutlineLine.lines(of: text)
@@ -104,7 +101,7 @@ internal struct Outline {
         var ends: [Int: Int] = [:]
         var next: [String: Int] = [:]
         for (index, line) in lines.enumerated().reversed() {
-            if case .blockBorder(_, let isStart, let name) = line.kind, Self.verbatimBlocks.contains(name) == true {
+            if case .blockBorder(_, let isStart, let name) = line.kind, OrgBlocks.verbatim.contains(name) == true {
                 if isStart == true {
                     ends[index] = next[name]
                 }

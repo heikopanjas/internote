@@ -20,8 +20,8 @@ internal struct HeadingDrawers: Equatable {
 
     /// A heading's line, its planning line if there is one, and the drawer. One pattern for all of it, since a note is searched again for many changes.
     private static let pattern = try? NSRegularExpression(
-        pattern: #"^(\*+(?: [^\r\n]*)?)(?:\r?\n([ \t]*(?:SCHEDULED|DEADLINE|CLOSED):[^\r\n]*))?\r?\n"#
-            + #"([ \t]*:PROPERTIES:[ \t]*\r?\n(?:(?![ \t]*:END:)[ \t]*:\S+:(?:[ \t][^\r\n]*)?\r?\n)*[ \t]*:END:[ \t]*(?:\r?\n|\z))"#,
+        pattern: #"^(\*+(?: [^\r\n]*)?)(?:(?:\r\n?|\n)([ \t]*(?:SCHEDULED|DEADLINE|CLOSED):[^\r\n]*))?(?:\r\n?|\n)"#
+            + #"([ \t]*:PROPERTIES:[ \t]*(?:\r\n?|\n)(?:(?![ \t]*:END:)[ \t]*:\S+:(?:[ \t][^\r\n]*)?(?:\r\n?|\n))*[ \t]*:END:[ \t]*(?:(?:\r\n?|\n)|\z))"#,
         options: [.anchorsMatchLines, .caseInsensitive])
 
     internal init(in text: NSString) {
@@ -151,20 +151,27 @@ internal struct HeadingDrawers: Equatable {
 
     // MARK: - IDs
 
-    /// A text without the `:ID:` of every heading for which `isKnown` holds, and without a drawer that has nothing else in it.
+    /// A text without the `:ID:` of every heading for which `isKnown` holds, or that has the one of a heading before it, and without a drawer that has
+    /// nothing else in it.
     internal static func removingIDs(from text: String, where isKnown: (String) -> Bool) -> String {
         let result = NSMutableString(string: text)
-        for drawer in HeadingDrawers(in: result).drawers.reversed() {
-            let source = result.substring(with: drawer.hidden)
-            let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
+        var seen = Set<String>()
+        var changes: [(range: NSRange, text: String)] = []
+        for drawer in HeadingDrawers(in: result).drawers {
+            let lines = Array(SourceLines(result.substring(with: drawer.hidden)))
             let kept = lines.filter { line in
-                return line.wholeMatch(of: /[ \t]*:ID:[ \t]+(.*?)\s*/.ignoresCase()).map { isKnown(String($0.output.1)) } != true
+                guard let id = line.text.wholeMatch(of: /[ \t]*:ID:[ \t]+(.*?)\s*/.ignoresCase()).map({ String($0.output.1) }) else {
+                    return true
+                }
+                return isKnown(id) == false && seen.insert(id).inserted == true
             }
             if kept.count < lines.count {
                 // Only the first and the last line are left of an empty one.
-                let isEmpty = kept.filter { $0.allSatisfy(\.isWhitespace) == false }.count == 2
-                result.replaceCharacters(in: drawer.hidden, with: isEmpty == true ? "" : kept.joined(separator: "\n"))
+                changes.append((drawer.hidden, kept.count == 2 ? "" : kept.map { $0.text + String(decoding: $0.ending, as: UTF8.self) }.joined()))
             }
+        }
+        for change in changes.reversed() {
+            result.replaceCharacters(in: change.range, with: change.text)
         }
         return result as String
     }

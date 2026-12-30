@@ -424,18 +424,80 @@ struct NoteEditorControllerTests {
         #expect(try self.notes.read("a.org").contains("Alt!") == true)
     }
 
-    @Test func changesTheTextDidntFollowYetAreShownBeforeTheNextEdit() async throws {
+    @Test func whatIsTypedBeforeTheTextFollowedStays() async throws {
         let url = try await self.open("Eins\n")
         let view = try #require(self.editor.sessionView)
         _ = try self.library.perform(.move(.documentEnd, extending: false), in: view)
         _ = try self.library.perform(.type("A"), in: view)
         try self.caret(after: "Eins")
         self.type("x")
-        #expect(await waitUntil { self.shown == "Eins\nA" })
-        #expect(self.session(url).hasSuffix("Eins\nA") == true)
+        #expect(await waitUntil { self.shown == "Einsx\nA" })
+        #expect(self.session(url).hasSuffix("Einsx\nA") == true)
+        #expect(self.editor.textView.selectedRange() == NSRange(location: 5, length: 0))
         self.editor.handle(.indexed(url))
         self.editor.handle(.removed(URL(filePath: "/elsewhere.org")))
-        #expect(self.shown == "Eins\nA")
+        #expect(self.shown == "Einsx\nA")
+    }
+
+    /// The header changes from the sidebar while the user types: both stay, and typing is one step to undo.
+    @Test func typingAndAChangeOfTheHeaderBothStay() async throws {
+        let url = try await self.open(Self.header + "Text\n")
+        try self.caret(after: "Text")
+        let home = Mention(kind: .context, name: "Home")
+        _ = self.library.setMention(home, isOn: true, in: url)
+        self.type("e")
+        self.type(" mehr")
+        #expect(self.session(url).hasSuffix("Texte mehr\n") == true)
+        #expect(self.session(url).contains(":@Home:") == true)
+        #expect(await waitUntil { self.editor.mentionBar.chips.isEmpty == false })
+        #expect(self.shown == "Texte mehr\n")
+        self.editor.noteUndoManager.undo()
+        #expect(self.shown == "Text\n")
+        #expect(self.session(url).contains(":@Home:") == true)
+        #expect(self.session(url).hasSuffix("Text\n") == true)
+    }
+
+    /// The change shows at once, not only when it is on disk.
+    @Test func aChangeFromTheSidebarShowsBeforeItIsSaved() async throws {
+        let url = try await self.open(Self.header + "Text\n")
+        var isShown: [Bool] = []
+        self.library.onEvent = { event in
+            self.editor.handle(event)
+            isShown.append(self.editor.mentionBar.chips.isEmpty == false)
+        }
+        try await self.library.setTrashed(true, in: url)
+        #expect(isShown.first == true)
+        #expect(try self.notes.read("a.org").contains("@Trash") == true)
+    }
+
+    /// Both changed the same words, so what was typed goes behind, and the user is told.
+    @Test(arguments: [("x", "Zweix\n", true), ("", "Zwei\n", true)])
+    func whatIsTypedIntoAChangedPassageStays(typed: String, expected: String, isNoticed: Bool) async throws {
+        let url = try await self.open(Self.header + "Eins\n")
+        let start = Self.header.utf8.count
+        _ = self.library.replace(start ..< start + 4, with: "Zwei", in: url)
+        self.editor.textView.insertText(typed, replacementRange: NSRange(location: 1, length: 2))
+        #expect(self.session(url) == Self.header + expected)
+        #expect((self.editor.notice.isHidden == false) == isNoticed)
+        #expect(await waitUntil { self.shown == expected })
+    }
+
+    /// The first edit in the source brings an ID, which the text gets a moment later. An input method can change the text again before that.
+    @Test(arguments: ["Text\n", "\n:PROPERTIES:\n:X: y\n:END:\nText\n"])
+    func severalEditsAtOnceFindTheirPlaces(source: String) async throws {
+        let url = try await self.open(source)
+        self.editor.toggleSource()
+        let end = (source as NSString).range(of: "Text").upperBound
+        self.editor.textView.insertText("a", replacementRange: NSRange(location: end, length: 0))
+        self.editor.textView.insertText("bc", replacementRange: NSRange(location: end, length: 1))
+        self.editor.textView.insertText("<", replacementRange: NSRange(location: end - 4, length: 0))
+        #expect(await waitUntil { self.shown == self.session(url) })
+        let text = self.session(url)
+        #expect(text.hasSuffix("<Textbc\n") == true)
+        #expect(text.components(separatedBy: ":ID:").count == 2)
+        #expect(text.components(separatedBy: ":PROPERTIES:").count == 2)
+        await self.library.save(url)
+        #expect(try self.notes.read("a.org") == text)
     }
 
     @Test func commandPeriodShowsTheWholeSourceWhereTheTitleCanChange() async throws {

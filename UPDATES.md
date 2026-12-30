@@ -4,6 +4,19 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.4, all p1 findings of the review)
+
+- fixed the remaining p1 findings of the review of 2026-12-29: f10, f19, f20, f25 to f33, f35, f38 to f40 and f53. f14 to f18 and f34 are in intertext 0.22.0, which this version needs, with parts of f27, f30 and f33
+- drawers, blocks and tags (f25 to f28): one reader each for the file drawer, blocks and file tags. a new title or tag no longer goes above a drawer that comes after blank lines, a title in a source block is left alone, a broken drawer shows instead of hiding text, `#+FILETAGS: @Trash foo` means the same to the index, the trash and a model, and pasted headings lose a known id with any line ending
+- links (f29 to f33, f35): an id that several notes or headings have leads nowhere, with a message, since any choice could be the wrong note. ids are found without sqlite now. headings are never found by their place anymore, a link that waits for an id goes in only where it was asked for, and labels and paths are written so that org reads the same
+- typing (f19, f20): what is typed while the source is ahead of the text goes to its place in the new source, and never is dropped. where both changed the same words, both stay and a notice says so
+- index (f38, f39): opening a note tells the index about its file. a locked index stays, instead of being deleted and rebuilt, and nothing but the index's own files is ever removed. new: a message when the index can't be opened, since an empty list looked as if the notes were gone
+- ai (f10, f40): a selection stays one when a context or tag of its note is added, and after stop no question about a link comes anymore
+- trash (f53): the system's trash gets only the version of a note the list showed
+- the index has version 8 and is rebuilt once, because file tags are read differently
+- two tests of printing changed: they expected that any end closes a block and that a broken drawer is left out, which is what f26 is about
+- version bump: 0.48.3 to 0.48.4 (PATCH - bug fixes)
+
 ### 2026-12-30 (v0.48.3, closing the library)
 
 - fixed f09 of the review: quitting and changing the notes folder decided after one save, and an edit that came in while they waited for the draft, a question or the tabs could be lost without a word when neither the note nor its recovery record could be written

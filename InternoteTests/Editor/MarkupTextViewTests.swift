@@ -207,6 +207,30 @@ struct MarkupTextViewTests {
         #expect(self.textView.string == "Ein Wort\n")
     }
 
+    /// A link goes only where it was asked for. An ID for a heading may come before it meanwhile, and nothing else.
+    @Test(arguments: [
+        ("* H\n:PROPERTIES:\n:ID: n\n:END:\nEin Wort\n", 4, true), ("* H\n:ID: n\nEin Wort\n", 4, true), ("* H\nEin Wort\n", 0, true), ("* H\nneu\nEin Wort\n", 4, false),
+        ("* H\nEin Wert\n", 0, false)
+    ])
+    func aPendingLinkNeedsItsText(text: String, line: Int, isWritten: Bool) throws {
+        try self.show("* H\nEin |Wort|\n")
+        let link = try #require(self.textView.pendingLink(title: nil))
+        self.textView.string = text
+        let end = (text as NSString).length
+        self.textView.setSelectedRange(NSRange(location: end - 5, length: 4))
+        #expect(self.textView.insert(link, to: "id:n") == isWritten)
+        #expect(self.textView.string.contains("[[id:n][Wort]]") == isWritten)
+    }
+
+    @Test func aPendingLinkNeedsItsSelection() throws {
+        try self.show("Ein |Wort|\n")
+        let link = try #require(self.textView.pendingLink(title: nil))
+        self.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        #expect(self.textView.insert(link, to: "id:n") == false)
+        self.textView.isEditable = false
+        #expect(self.textView.pendingLink(title: nil) == nil)
+    }
+
     @Test func aLinkIsAskedForAndWritten() throws {
         try self.show("Ein |Wort| hier\n")
         let item = NSMenuItem(title: "", action: #selector(MarkupTextView.insertLink(_:)), keyEquivalent: "l")
@@ -216,9 +240,13 @@ struct MarkupTextViewTests {
         self.textView.onInsertLink = { asked += 1 }
         self.textView.insertLink(nil)
         #expect(asked == 1)
-        #expect(self.textView.insert(linkTo: "id:x", title: "T") == true)
+        let link = try #require(self.textView.pendingLink(title: "T"))
+        #expect(self.textView.insert(link, to: "a[1]") == false)
+        #expect(self.textView.insert(link, to: "id:x") == true)
         #expect(self.textView.string == "Ein [[id:x][Wort]] hier\n")
-        #expect(self.textView.insert(linkTo: "a[1]", title: "T") == false)
+        // It belongs to the text there was.
+        #expect(self.textView.insert(link, to: "id:y") == false)
+        #expect(self.textView.string == "Ein [[id:x][Wort]] hier\n")
         // Where none can go nothing is asked.
         try self.show("# Ein| Wort\n")
         self.textView.insertLink(nil)

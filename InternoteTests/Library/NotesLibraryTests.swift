@@ -447,7 +447,7 @@ struct NotesLibraryTests {
         let recycler = RecyclerSpy()
         let refuses = { (expected: LibraryError) async in
             await #expect(throws: expected) {
-                try await library.recycle(url, with: recycler)
+                try await library.recycle(url, at: self.notes.version("a.org") ?? DiskVersion("none"), with: recycler)
             }
             #expect(recycler.recycled.isEmpty == true)
         }
@@ -468,10 +468,31 @@ struct NotesLibraryTests {
         await refuses(.writeFailed(CocoaError(.featureUnsupported).localizedDescription))
         #expect(library.noteCount == 1)
         recycler.error = nil
-        try await library.recycle(url, with: recycler)
+        try await library.recycle(url, at: self.notes.version("a.org") ?? DiskVersion("none"), with: recycler)
         #expect(recycler.recycled == [url])
         #expect(library.noteCount == 0)
         #expect(self.recorder.events.last == .removed(url))
+    }
+
+    /// The user saw another note than the one that is there now, though both are deleted. Nothing may go away that nobody looked at.
+    @Test func anotherDeletedNoteAtTheSamePlaceStays() async throws {
+        let url = try self.notes.write("a.org", "#+FILETAGS: :@Trash:\nAlt\n")
+        let library = self.makeLibrary()
+        await library.scan()
+        let seen = try #require(self.notes.version("a.org"))
+        let other = "#+FILETAGS: :@Trash:\nWichtig\n"
+        try self.notes.write("a.org", other)
+        let recycler = RecyclerSpy()
+        await #expect(throws: LibraryError.noteChanged(url)) {
+            try await library.recycle(url, at: seen, with: recycler)
+        }
+        #expect(recycler.recycled.isEmpty == true)
+        #expect(try self.notes.read("a.org") == other)
+        // The row follows, and then the user can decide about this one.
+        #expect(self.recorder.events.last == .indexed(url))
+        #expect(library.live.diskVersion(of: url) == self.notes.version("a.org"))
+        try await library.recycle(url, at: try #require(self.notes.version("a.org")), with: recycler)
+        #expect(recycler.recycled == [url])
     }
 
     @Test func trashingUnknownOrMissingNotesThrows() async throws {
@@ -733,7 +754,7 @@ struct NotesLibraryTests {
         #expect(await library.save(url) == .saved)
         #expect(try self.notes.read("a.org") == Self.withID + "mine")
         #expect(library.live.isDirty(url) == false)
-        #expect(self.recorder.events == [.indexed(url)])
+        #expect(self.recorder.events == [.indexed(url), .indexed(url)])
     }
 
     /// A note that is a symbolic link to a file outside the folder.
@@ -831,7 +852,7 @@ struct NotesLibraryTests {
         try self.notes.remove("a.org")
         await self.report(url, to: library)
         #expect(library.conflicts.isEmpty == true)
-        #expect(self.recorder.events == [.conflict(url), .conflict(url)])
+        #expect(self.recorder.events == [.indexed(url), .conflict(url), .conflict(url)])
     }
 
     @Test func eventsForFilesOutsideTheFolderChangeNothing() async throws {
@@ -983,7 +1004,7 @@ struct NotesLibraryTests {
         try self.notes.write("a.org", Self.withID + "same")
         #expect(await waitUntil { self.recordExists(for: url) })
         await self.report(url, to: library)
-        #expect(self.recorder.events == [.indexed(url), .conflict(url)])
+        #expect(self.recorder.events == [.indexed(url), .indexed(url), .conflict(url)])
         #expect(library.live.isDirty(url) == false)
         #expect(await waitUntil { self.recordExists(for: url) == false })
     }
@@ -996,7 +1017,8 @@ struct NotesLibraryTests {
         async let second = library.save(url)
         _ = await (first, second)
         #expect(try self.notes.read("a.org") == Self.withID + "x")
-        #expect(self.recorder.events == [.indexed(url)])
+        // Once for opening a note nobody had seen yet, and once for the save.
+        #expect(self.recorder.events == [.indexed(url), .indexed(url)])
         #expect(library.live.isDirty(url) == false)
     }
 
@@ -1256,7 +1278,7 @@ struct NotesLibraryTests {
             try await library.toggleCheckbox(in: url, at: 0)
         }
         await #expect(throws: LibraryError.closed) {
-            try await library.recycle(url, with: RecyclerSpy())
+            try await library.recycle(url, at: DiskVersion("1"), with: RecyclerSpy())
         }
         #expect(LibraryError.closed.reason == nil)
         #expect(self.text(of: url, in: library) == text)

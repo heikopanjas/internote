@@ -53,6 +53,24 @@ struct AttachmentCollectorTests {
         #expect(result.notes.map(\.source) == ["<note title=\"Einkauf\" excerpt=\"yes\">\n- [ ] Milch\n</note>"])
     }
 
+    /// The user chose a part of the note, so its context doesn't bring the rest along, in whatever order they are added.
+    @Test func aSelectionStaysOneWhenItsTagIsAttachedToo() async throws {
+        let selection = AISource.selection("- [ ] Milch", of: "- [ ] Milch\n\n", in: self.url("list"))
+        let context = AISource.mention(Mention(kind: .context, name: "Zwei_Orte"))
+        for sources in [[selection, Self.shopping, context], [Self.shopping, context, selection], [selection, selection, Self.shopping]] {
+            let result = await self.collect(sources)
+            let expected = sources.filter { $0 == selection }.map { _ in "- [ ] Milch" } + ["Brot"]
+            #expect(result.notes.map(\.text) == expected)
+            #expect(result.notes.map(\.isExcerpt) == expected.map { $0 != "Brot" })
+            #expect(result.characterCount == expected.reduce(0) { $0 + $1.count })
+        }
+        // The note itself, picked by hand, is another matter.
+        #expect(await self.collect([selection, .note(self.url("list"))]).notes.map(\.isExcerpt) == [true, false])
+        // Nor does it come along when the selection can't.
+        let old = AISource.selection("Alt", of: "Alt\n", in: self.url("list"))
+        #expect(await self.collect([old, context]) == AIAttachments(leftOut: ["Einkauf"]))
+    }
+
     @Test func editsThatAreNotSavedYetGoAlong() async throws {
         _ = try await self.library.openView(on: self.url("other"))
         _ = self.library.replace(0 ..< 0, with: "Neu: ", in: self.url("other"))

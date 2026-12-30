@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 import Testing
 
 @testable import Internote
@@ -214,7 +215,7 @@ struct MainWindowControllerTests {
         let controller = self.make()
         var deleted: [String] = []
         var selected: [String] = []
-        controller.onDelete = { path, isTrashed in deleted.append("\(path) \(isTrashed)") }
+        controller.onDelete = { path, version in deleted.append("\(path) \(version != nil)") }
         var restored: [String] = []
         controller.onPutBack = { restored.append($0) }
         var newTabs: [String] = []
@@ -226,7 +227,7 @@ struct MainWindowControllerTests {
                 selected.append(path)
             }
         }
-        controller.sidebar.onDelete("a.org", true)
+        controller.sidebar.onDelete("a.org", DiskVersion("1"))
         controller.sidebar.onPutBack("b.org")
         #expect(restored == ["b.org"])
         controller.sidebar.onSelectNote("a.org")
@@ -680,7 +681,7 @@ struct MainWindowControllerTests {
     @Test func defaultCallbacksDoNothing() {
         let controller = self.make()
         controller.onClose()
-        controller.onDelete("a", false)
+        controller.onDelete("a", nil)
         controller.onPutBack("a")
         controller.onOpenNote("a", false)
     }

@@ -182,6 +182,37 @@ struct NoteIndexerTests {
         return isSame && expected.isEmpty == false
     }
 
+    /// Another app changed the note, and it is opened before anyone noticed. Whichever comes first, the index has the new text.
+    @Test(arguments: ["watcher first", "open first", "closed at once", "edited", "during the scan"])
+    func openingANoteTellsTheIndexToo(order: String) async throws {
+        let url = try self.notes.write("b.org", ":PROPERTIES:\n:ID: b\n:END:\n#+TITLE: Old\n\nAlt\n")
+        let (library, indexer) = try self.make()
+        await library.scan()
+        await indexer.flush()
+        try self.notes.write("b.org", ":PROPERTIES:\n:ID: neu\n:END:\n#+TITLE: Updated\n#+FILETAGS: :tag:\n#+INTERNOTE_SHARING: private\n\nWorte\n")
+        if order == "watcher first" {
+            await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        }
+        async let scan: Void = order == "during the scan" ? library.scan() : ()
+        let view = try await library.openView(on: url)
+        if order == "edited" {
+            // What isn't saved yet is not in the file, and the row is about the file.
+            let end = try #require(library.live.session.documents[url]?.text.utf8Count)
+            _ = library.replace(end ..< end, with: "mehr\n", in: url)
+        }
+        else if order == "closed at once" {
+            await library.closeView(view)
+        }
+        await scan
+        await library.scan()
+        #expect(try await self.isUpToDate(indexer) == true)
+        #expect(try await indexer.store.search("worte", in: .tag("tag")).map(\.title) == ["Updated"])
+        #expect(NoteLinks(library: library).target(of: "id:neu", from: nil) == .note(url, place: nil))
+        await library.shutDown()
+        #expect(try await self.isUpToDate(indexer) == true)
+        await indexer.shutDown()
+    }
+
     /// Edits that are taken back during a conflict leave the file's text, in the index too.
     @Test(arguments: [true, false])
     func theIndexTakesTheFileOnceTheEditsAreGone(isClosed: Bool) async throws {

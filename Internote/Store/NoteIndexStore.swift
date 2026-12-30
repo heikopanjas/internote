@@ -1,4 +1,5 @@
 import Foundation
+import IntertextHost
 
 /// The derived SQLite index of the notes: one row per note with its tags, checklist items, and full text.
 ///
@@ -11,22 +12,28 @@ internal actor NoteIndexStore {
     internal let url: URL
     private var connection: SQLiteConnection?
 
-    /// Opens the index at `url`, creating it, or rebuilding it empty when its schema version differs or it can't be read.
+    /// Opens the index at `url`, creating it, or rebuilding it empty when its schema version differs or the file is damaged.
     /// `discardingExisting` starts empty in any case, as after choosing another notes folder.
+    /// - Throws: What keeps the index from being used now, such as another process that has it locked. It is left as it is then.
     internal init(url: URL, discardingExisting: Bool = false) throws {
         self.url = url
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         if discardingExisting == true {
-            Self.removeFiles(at: url)
+            try Self.removeFiles(at: url)
         }
         self.connection = try Self.open(url)
     }
 
     private static func open(_ url: URL) throws -> SQLiteConnection {
-        if let existing = try? Self.openExisting(url) {
-            return existing
+        do {
+            if let existing = try Self.openExisting(url) {
+                return existing
+            }
         }
-        Self.removeFiles(at: url)
+        catch let error as SQLiteError where error.isDamage == true {
+            // Reading it again wouldn't help. Anything else may pass, and is no reason to lose the index.
+        }
+        try Self.removeFiles(at: url)
         let connection = try SQLiteConnection(url: url)
         try connection.execute(NoteIndexSchema.pragmas)
         try connection.transaction {
@@ -40,6 +47,8 @@ internal actor NoteIndexStore {
     private static func openExisting(_ url: URL) throws -> SQLiteConnection? {
         let existing = try SQLiteConnection(url: url)
         guard try existing.userVersion() == NoteIndexSchema.version else {
+            // Not while somebody else works with it.
+            try existing.execute("BEGIN EXCLUSIVE; ROLLBACK")
             return nil
         }
         try existing.execute(NoteIndexSchema.pragmas)
@@ -53,14 +62,25 @@ internal actor NoteIndexStore {
     internal func rebuild() throws -> Void {
         // SQLite must let go of the file before it is deleted.
         self.connection = nil
-        Self.removeFiles(at: self.url)
+        try Self.removeFiles(at: self.url)
         self.connection = try Self.open(self.url)
     }
 
-    /// Deletes the database and its write-ahead log files.
-    private static func removeFiles(at url: URL) -> Void {
-        for suffix in ["", "-wal", "-shm"] {
-            try? FileManager.default.removeItem(at: URL(filePath: url.path(percentEncoded: false) + suffix))
+    /// Deletes the database and its write-ahead log files, and nothing else: with a folder or a link in the place of one of them, all stay.
+    private static func removeFiles(at url: URL) throws -> Void {
+        let paths = ["", "-wal", "-shm"].map { url.path(percentEncoded: false) + $0 }
+        let files = try paths.filter { path in
+            var info = stat()
+            guard lstat(path, &info) == 0 else {
+                return false
+            }
+            guard info.st_mode & S_IFMT == S_IFREG else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: path])
+            }
+            return true
+        }
+        for file in files {
+            try FileManager.default.removeItem(atPath: file)
         }
     }
 
@@ -191,7 +211,7 @@ internal actor NoteIndexStore {
             LIMIT \(limit ?? -1)
             """,
             (relevance.map { [.text($0)] } ?? []) + condition.values
-        ) { (note: Self.summary($0), row: $0.integer(7)) }
+        ) { (note: Self.summary($0), row: $0.integer(8)) }
         guard let relevance = relevance else {
             return found.map(\.note)
         }
@@ -237,17 +257,12 @@ internal actor NoteIndexStore {
         return counts
     }
 
-    /// The path of the note with this org `:ID:`, for `id:` links.
-    internal func path(forID id: String) throws -> String? {
-        return try self.open().query("SELECT path FROM notes WHERE id = ? COLLATE NOCASE ORDER BY path LIMIT 1", [.text(id)]) { $0.text(0) }.first
-    }
-
     /// What `summary(_:)` reads, before the excerpt.
     private static let summaryColumns = """
         n.path, n.title, n.modified,
           (SELECT group_concat(name, char(31)) FROM note_contexts c WHERE c.path = n.path),
           (SELECT group_concat(name, char(31)) FROM note_tags t WHERE t.path = n.path),
-          n.sharing
+          n.sharing, n.disk_version
         """
     /// The first line of a note's body in the full-text table, aliased `f`.
     private static let firstLine = "substr(f.body, 1, instr(f.body || char(10), char(10)) - 1)"
@@ -263,7 +278,7 @@ internal actor NoteIndexStore {
         return NoteSummary(
             path: row.text(0), title: row.text(1), contexts: Self.names(row.optionalText(3)), tags: Self.names(row.optionalText(4)),
             modified: Date(timeIntervalSince1970: TimeInterval(row.integer(2))),
-            sharing: row.optionalText(5).flatMap(NoteSharing.init(rawValue:)), excerpt: row.text(6))
+            sharing: row.optionalText(5).flatMap(NoteSharing.init(rawValue:)), version: DiskVersion(row.text(6)), excerpt: row.text(7))
     }
 
     private static func nameCount(_ row: SQLiteRow) -> NameCount {

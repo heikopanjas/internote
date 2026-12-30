@@ -16,7 +16,7 @@ struct LinkEditTests {
 
     @Test(arguments: [
         ("a |b", "a [[x][T]]b"), ("|", "[[x][T]]"), ("a |two words| b", "a [[x][two words]] b"), ("|*bold*|", "[[x][*bold*]]"), ("| |", "[[x][T]]"), ("* Ko|pf", "* Ko[[x][T]]pf"),
-        ("- [ ] |Milch|\nb", "- [ ] [[x][Milch]]\nb"), ("a\n|b [1/2]|", "a\n[[x][b (1/2)]]"),
+        ("- [ ] |Milch|\nb", "- [ ] [[x][Milch]]\nb"), ("a\n|b [1/2]|", "a\n[[x][b [1/2]\u{200B}]]"), ("|b [1] c|", "[[x][b [1] c]]"), ("a [[y][b [1] |c]]", "a [[x][b [1] c]]"),
         // In a link it gets another target, beside it there is another link.
         ("a [[y][L|ink]] b", "a [[x][Link]] b"), ("a |[[y][Link]]| b", "a [[x][Link]] b"), ("a [[y|]] b", "a [[x][T]] b"), ("a [[y][L]]| b", "a [[y][L]][[x][T]] b"),
         ("a |[[y][L]] b", "a [[x][T]][[y][L]] b"), ("#+BEGIN_QUOTE\na|\n#+END_QUOTE", "#+BEGIN_QUOTE\na[[x][T]]\n#+END_QUOTE")

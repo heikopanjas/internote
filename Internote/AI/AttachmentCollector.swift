@@ -26,14 +26,17 @@ internal struct AttachmentCollector {
 
     /// What the user picked by hand always goes along, whatever its size. Then come the notes of contexts and tags, the newest first, as
     /// long as there is room; one that is too long doesn't keep out the shorter ones after it. Deleted notes stay out, and private ones
-    /// in every case, a selection from one included. So do notes whose file has another text than the open note, and a selection from a text
+    /// in every case, a selection from one included. Of a note with something selected only that goes along, whatever contexts and tags the note has: the
+    /// user chose a part of it. Notes stay out too whose file has another text than the open note, and a selection from a text
     /// that isn't there anymore.
     internal func attachments(for sources: [AISource]) async -> AIAttachments {
         var result = AIAttachments()
         var attached: Set<URL> = []
+        var excerpted: Set<URL> = []
         for source in sources {
             switch source {
                 case .selection(let text, let shown, let url):
+                    excerpted.insert(url.standardizedFileURL)
                     guard let current = await self.library.current(url) else {
                         result.leftOut.append(self.library.title(of: url))
                         break
@@ -64,7 +67,7 @@ internal struct AttachmentCollector {
         var room = self.limit - result.characterCount
         for note in await self.notes(with: mentions) {
             let url = self.library.folder.appending(path: note.path).standardizedFileURL
-            guard attached.insert(url).inserted == true else {
+            guard excerpted.contains(url) == false, attached.insert(url).inserted == true else {
                 continue
             }
             // Hardly any note fits into the last bit, so the rest isn't even read.

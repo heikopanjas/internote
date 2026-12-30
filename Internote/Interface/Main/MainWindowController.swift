@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 
 /// The main window: the sidebar with its search field and the tree of entries and their notes, and the open notes in tabs.
 ///
@@ -24,8 +25,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal let popups: PopupSwitcher
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
-    /// Called with the note to delete, and whether it is in the Trash already.
-    internal var onDelete: (String, Bool) -> Void = { _, _ in }
+    /// Called with the note to delete and, when it is in the Trash already, the version of its file the user saw.
+    internal var onDelete: (String, DiskVersion?) -> Void = { _, _ in }
     internal var onPutBack: (String) -> Void = { _ in }
     /// Called to print the active tab's note, or to export it as a PDF.
     internal var onPrint: () -> Void = {}
@@ -170,8 +171,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.tabs.onActivate = { [weak self] url in
             self?.sidebar.reveal(url.flatMap { self?.path(of: $0) })
         }
-        self.sidebar.onDelete = { [weak self] path, isTrashed in
-            self?.onDelete(path, isTrashed)
+        self.sidebar.onDelete = { [weak self] path, version in
+            self?.onDelete(path, version)
         }
         self.sidebar.onPutBack = { [weak self] path in
             self?.onPutBack(path)

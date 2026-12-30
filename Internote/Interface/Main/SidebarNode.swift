@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 
 /// One row of the sidebar tree: a section heading, an entry that selects notes, or a note under an entry.
 @MainActor
@@ -6,7 +7,7 @@ internal final class SidebarNode: NSObject {
     internal enum Kind: Equatable {
         case section(String)
         case entry(NoteFilter, title: String, symbol: String, count: Int)
-        case note(path: String, title: String, sharing: NoteSharing?, in: NoteFilter)
+        case note(path: String, title: String, sharing: NoteSharing?, version: DiskVersion, in: NoteFilter)
     }
 
     internal let kind: Kind
@@ -27,7 +28,7 @@ internal final class SidebarNode: NSObject {
         switch self.kind {
             case .section:
                 return nil
-            case .entry(let filter, _, _, _), .note(_, _, _, let filter):
+            case .entry(let filter, _, _, _), .note(_, _, _, _, let filter):
                 return filter
         }
     }
@@ -35,7 +36,7 @@ internal final class SidebarNode: NSObject {
     /// The note of a note row.
     internal var notePath: String? {
         switch self.kind {
-            case .note(let path, _, _, _):
+            case .note(let path, _, _, _, _):
                 return path
             default:
                 return nil
@@ -49,7 +50,7 @@ internal final class SidebarNode: NSObject {
                 return "section:\(title)"
             case .entry(let filter, _, _, _):
                 return "entry:\(filter)"
-            case .note(let path, _, _, let filter):
+            case .note(let path, _, _, _, let filter):
                 return "note:\(filter):\(path)"
         }
     }
@@ -84,7 +85,7 @@ internal final class SidebarNode: NSObject {
     }
 
     private static func entry(_ filter: NoteFilter, title: String, symbol: String, count: Int, content: SidebarContent) -> SidebarNode {
-        let children = content.notes[filter, default: []].map { SidebarNode(.note(path: $0.path, title: $0.title, sharing: $0.sharing, in: filter)) }
+        let children = content.notes[filter, default: []].map { SidebarNode(.note(path: $0.path, title: $0.title, sharing: $0.sharing, version: $0.version, in: filter)) }
         let shown = content.isSearching == true ? children.count : count
         return SidebarNode(.entry(filter, title: title, symbol: symbol, count: shown), children: children)
     }
