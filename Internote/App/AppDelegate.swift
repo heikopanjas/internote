@@ -1,5 +1,6 @@
 import AppKit
 import IntertextHost
+import IntertextOrg
 
 /// Receives the application's lifecycle events and wires the app's components together.
 ///
@@ -24,10 +25,15 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     internal private(set) var current: OpenLibrary?
     /// The latest library switch: shutting down the old library, then starting the new one.
     internal private(set) var libraryTask: Task<Void, Never>?
-    /// The latest link that was followed.
+    /// The latest link that was followed or written.
     internal private(set) var linkTask: Task<Void, Never>?
+    private var linkCount = 0
     /// The latest message about a version of a note that was kept as a file.
     internal private(set) var displacedTask: Task<Void, Never>?
+    /// The names an index had when it was asked last.
+    private var knownSuggestions: (store: NoteIndexStore, names: MentionSuggestions)?
+    /// The latest attempt to quit. While it runs, nothing can be changed, and another notes folder waits.
+    internal private(set) var quitTask: Task<Void, Never>?
     /// How many times a folder was opened, to tell the latest choice.
     private var folderChoices = 0
     /// Set until the first library restored the last session's tabs, and while a folder's tabs close or reopen, so the
@@ -62,7 +68,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.settingsWindow = SettingsWindowController(panes: [general, typography, paper, source, properties, ai, self.about], application: environment.application)
         self.capture = CaptureController(screens: environment.screens, settings: settings)
         self.help = HelpWindowController(manual: environment.manual, application: environment.application, settings: settings)
-        self.draftKeeper = DraftKeeper(file: environment.library.draftFile, interval: environment.library.recordInterval)
+        self.draftKeeper = DraftKeeper(
+            file: environment.library.draftFile, keepingIn: RecoveryStore(directory: environment.library.recoveryDirectory).displacedDirectory,
+            interval: environment.library.recordInterval)
         super.init()
         self.connectHelp()
         self.connectDraft()
@@ -77,9 +85,6 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.tabs.mentionSuggestions = { [unowned self] in
             return await self.mentionSuggestions()
         }
-        self.capture.onSave = { [unowned self] draft in
-            return await self.createNote(from: draft) != nil
-        }
         self.welcomeWindow.onFolderChosen = { [weak self] folder in
             self?.start(in: folder)
         }
@@ -93,8 +98,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.onClose = { [weak self] in
             self?.saveNotes(nil)
         }
-        self.mainWindow.onDelete = { [unowned self] path, isTrashed in
-            self.deleteNote(path, isTrashed: isTrashed)
+        self.mainWindow.onDelete = { [unowned self] path, version in
+            self.deleteNote(path, trashedAt: version)
         }
         self.mainWindow.onPrint = { [unowned self] in
             self.printNote()
@@ -186,25 +191,29 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return false
     }
 
-    /// Quitting waits for a change of the notes folder and for a note that is being captured, then until every note with unsaved edits is
-    /// saved and the draft of a new note is kept, and asks when that fails. A failed capture keeps the app running with its draft.
+    /// Quitting waits for a change of the notes folder and for a note that is being captured, then until the draft of a new note is kept and
+    /// every note with unsaved edits is saved, and asks when that fails. A failed capture keeps the app running with its draft. From the
+    /// first of these decisions on nothing can be changed, so they still hold when the app is gone; Cancel takes that back.
     internal func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard self.libraryTask != nil else {
             return .terminateNow
         }
-        Task {
-            await self.waitForLibrary()
+        let opening = self.libraryTask
+        self.quitTask = Task {
+            await opening?.value
             var mayQuit = await self.capture.finishSaving()
             if mayQuit == true, let current = self.current {
-                mayQuit = await self.mayGiveUp(current.library, by: String(localized: "Quit Anyway"))
+                mayQuit = await self.mayGiveUpDraft()
                 if mayQuit == true {
-                    mayQuit = await self.mayGiveUpDraft()
+                    mayQuit = await self.mayGiveUp(current.library, by: String(localized: "Quit Anyway"))
                 }
                 if mayQuit == true {
-                    self.mainWindow.tabs.freeze()
                     await current.shutDown()
                     // The user has to know about a version that was kept before the app is gone.
                     await self.displacedTask?.value
+                }
+                else {
+                    self.capture.isFrozen = false
                 }
             }
             self.environment.terminator.reply(toApplicationShouldTerminate: mayQuit)
@@ -212,24 +221,30 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return .terminateLater
     }
 
-    /// Saves every note of the library, which goes on running. When one can't be saved, the user decides whether to give the library
-    /// up anyway, with a button of this title.
+    /// Saves every note of the library and closes it, and the tabs, for changes. When a note can't be saved, the user decides whether to give
+    /// the library up anyway, with a button of this title; otherwise it goes on running.
     private func mayGiveUp(_ library: NotesLibrary, by title: String) async -> Bool {
-        self.mainWindow.tabs.finishMentions()
-        let unsaved = await library.saveAll().filter(\.value.needsDecision)
-        guard let (url, outcome) = unsaved.first else {
-            return true
+        let tabs = self.mainWindow.tabs
+        tabs.finishMentions()
+        tabs.isFrozen = true
+        let isClosed = await library.close { unsaved in
+            return await self.mayGiveUp(unsaved, of: library, by: title)
         }
-        var details: [String] = []
-        if case .failed(let reason, _) = outcome {
-            details.append(reason)
+        if isClosed == false {
+            tabs.isFrozen = false
         }
+        return isClosed
+    }
+
+    private func mayGiveUp(_ unsaved: [URL: NoteSaveOutcome], of library: NotesLibrary, by title: String) async -> Bool {
+        let names = unsaved.keys.map { library.title(of: $0) }
+        var details = [unsaved.values.lazy.compactMap(\.reason).first].compactMap(\.self)
         details.append(
             unsaved.values.contains(where: \.isAtRisk) == true
                 ? String(localized: "The unsaved text can't be kept elsewhere either and will be lost.")
                 : String(localized: "Internote keeps the unsaved text and brings it back the next time it opens this folder."))
         self.mainWindow.show()
-        let message = unsaved.count == 1 ? String(localized: "Internote couldn't save “\(library.title(of: url))”.") : String(localized: "Internote couldn't save \(unsaved.count) notes.")
+        let message = names.count == 1 ? String(localized: "Internote couldn't save “\(names[0])”.") : String(localized: "Internote couldn't save \(names.count) notes.")
         let buttons = [String(localized: "Cancel"), title]
         return await self.environment.alerts.show(message, detail: details.joined(separator: " "), buttons: buttons, in: self.mainWindow.window) == 1
     }
@@ -255,6 +270,11 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.environment.application.activate()
         self.mainWindow.show()
+        if let copy = self.draftKeeper.unreadable {
+            self.report(
+                copy, message: String(localized: "Internote couldn't read the draft of your new note."),
+                detail: String(localized: "It kept the file, so you can see what is in it:\n\(copy.path(percentEncoded: false))"))
+        }
         self.openLibrary(in: folder)
     }
 
@@ -267,8 +287,10 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         let waiting = self.libraryTask
         self.folderChoices += 1
         let choice = self.folderChoices
+        let quitting = self.quitTask
         self.libraryTask = Task {
             await waiting?.value
+            await quitting?.value
             let previous = self.current
             if let previous = previous, await self.mayGiveUp(previous.library, by: String(localized: "Change Folder Anyway")) == false {
                 // Another folder chosen while the question showed is stored already and comes next.
@@ -284,6 +306,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             self.isRestoringTabs = true
             await self.mainWindow.tabs.closeAll()
             self.show(nil)
+            self.mainWindow.tabs.isFrozen = false
             await previous?.shutDown()
             let library = NotesLibrary(folder: folder, configuration: self.environment.library)
             let indexer = await Self.openIndex(at: self.environment.library.indexFile, discardingExisting: previous != nil).map { NoteIndexer(library: library, store: $0) }
@@ -298,7 +321,11 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 self?.reportDisplaced(event)
             }
             self.show(OpenLibrary(library: library, indexer: indexer))
+            if indexer == nil {
+                self.reportMissingIndex()
+            }
             await library.start()
+            await self.forgetSavedDraft(in: library)
             // Recovered text that no longer fits its file, or can't be written, waits for a decision, which the note's tab asks for.
             let unsettled = library.unsavedNotes
             let urls = reopened.paths.map { library.folder.appending(path: $0) }.filter { FileManager.default.fileExists(atPath: $0.path(percentEncoded: false)) }
@@ -322,9 +349,9 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.aiQuery.notesChanged()
     }
 
-    /// Waits until no library is being opened, also when another change of the folder starts meanwhile.
+    /// Waits while the notes folder changes, until there is a library that takes changes, or none is on its way anymore.
     private func waitForLibrary() async -> Void {
-        while let task = self.libraryTask {
+        while self.library?.isClosed != false, let task = self.libraryTask {
             await task.value
             if task == self.libraryTask {
                 return
@@ -340,21 +367,35 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
-    /// Says where the version of another app is that lost its place while the note was saved. Several messages come one after the other.
+    /// Says where the version of another app is that lost its place while the note was saved.
     private func reportDisplaced(_ event: LibraryEvent) -> Void {
         guard case .displaced(_, let title, let copy) = event else {
             return
         }
+        self.report(
+            copy, message: String(localized: "Another app changed “\(title)” while Internote saved it."),
+            detail: String(localized: "One version isn't in the note now. Internote kept it as a file:\n\(copy.path(percentEncoded: false))"))
+    }
+
+    /// Says that a file was kept, and shows it on request. Several messages come one after the other.
+    private func report(_ copy: URL, message: String, detail: String) -> Void {
         let earlier = self.displacedTask
         self.displacedTask = Task {
             await earlier?.value
             self.mainWindow.show()
-            let message = String(localized: "Another app changed “\(title)” while Internote saved it.")
-            let detail = String(localized: "One version isn't in the note now. Internote kept it as a file:\n\(copy.path(percentEncoded: false))")
             let buttons = [String(localized: "OK"), String(localized: "Show in Finder")]
             if await self.environment.alerts.show(message, detail: detail, buttons: buttons, in: self.mainWindow.window) == 1 {
                 self.environment.revealer.activateFileViewerSelecting([copy])
             }
+        }
+    }
+
+    /// Lists and search are empty without the index, which would look as if the notes were gone.
+    private func reportMissingIndex() -> Void {
+        Task {
+            let message = String(localized: "Internote can't list your notes right now.")
+            let detail = String(localized: "Its index couldn't be opened, perhaps because another copy of Internote is using it. Your notes are safe. Quit Internote and open it again.")
+            _ = await self.environment.alerts.show(message, detail: detail, buttons: [String(localized: "OK")], in: self.mainWindow.window)
         }
     }
 
@@ -371,25 +412,28 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     /// Writes a captured draft as a new note in the running library, or in the next one while the notes folder changes.
     @discardableResult
-    internal func createNote(from draft: CaptureDraft) async -> URL? {
-        if self.current == nil {
-            await self.waitForLibrary()
-        }
+    internal func createNote(from draft: CaptureDraft, id: String? = nil) async -> URL? {
+        await self.waitForLibrary()
         guard let library = self.library else {
             return nil
         }
         let now = self.environment.now()
-        let text = NoteTemplate.text(id: self.environment.makeID(), created: now, draft: draft)
+        let text = NoteTemplate.text(id: id ?? self.environment.makeID(), created: now, draft: draft)
         return await library.createNote(text: text, fileName: NoteFileName(date: now, title: draft.name))
     }
 
-    /// The contexts and tags the index knows, for the mention pickers; none without an index. The Trash isn't offered: choosing it
+    /// The contexts and tags the index knows, for the mention pickers; none without an index, and those of the last time when it can't be read. The Trash isn't offered: choosing it
     /// would delete the note.
     internal func mentionSuggestions() async -> MentionSuggestions {
-        guard let counts = try? await self.indexer?.store.counts() else {
+        guard let store = self.indexer?.store else {
             return MentionSuggestions()
         }
-        return MentionSuggestions(contexts: counts.contexts.filter { $0.key != NoteTrash.key }.map(\.name), tags: counts.tags.map(\.name))
+        if let counts = try? await store.counts() {
+            let names = MentionSuggestions(contexts: counts.contexts.filter { $0.key != NoteTrash.key }.map(\.name), tags: counts.tags.map(\.name))
+            self.knownSuggestions = (store, names)
+            return names
+        }
+        return self.knownSuggestions.flatMap { $0.store === store ? $0.names : nil } ?? MentionSuggestions()
     }
 
     /// Saves every note with unsaved edits, with a context or a tag that is still being typed.
@@ -414,8 +458,16 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
 
     /// Brings back the draft of the last session, which the panel shows when it opens, and keeps every change from now on.
     private func connectDraft() -> Void {
-        if let draft = self.draftKeeper.kept() {
+        if let draft = self.draftKeeper.restore() {
             self.capture.show(draft)
+        }
+        self.capture.onSave = { [unowned self] draft in
+            let id = self.environment.makeID()
+            await self.draftKeeper.startSaving(draft, as: id)
+            return await self.createNote(from: draft, id: id) != nil
+        }
+        self.capture.onSaveEnd = { [unowned self] in
+            await self.draftKeeper.finishSaving()
         }
         self.draftKeeper.draft = { [unowned self] in
             return self.capture.draft
@@ -425,9 +477,18 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
     }
 
-    /// Keeps the draft before the app quits. When that fails, the user decides whether to quit without it.
+    /// Empties the panel when its draft became a note right before the app went away, or the note would be there twice.
+    private func forgetSavedDraft(in library: NotesLibrary) async -> Void {
+        if self.draftKeeper.isSaved(isKnown: library.isKnownID) == true {
+            self.capture.show(CaptureDraft())
+            await self.draftKeeper.finishSaving()
+        }
+    }
+
+    /// Keeps the draft before the app quits, as it is from now on. When that fails, the user decides whether to quit without it.
     private func mayGiveUpDraft() async -> Bool {
         self.capture.cancel()
+        self.capture.isFrozen = true
         if await self.draftKeeper.keep() == true {
             return true
         }
@@ -567,7 +628,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             settings?.websites.refresh()
         }
         popup.canInsert = { [weak self] in
-            return self?.mainWindow.editor?.url != nil
+            return self?.mainWindow.editor?.textView.isEditable == true
         }
         // An answer can't decide about sharing: a model could write that a note is public.
         popup.onInsert = { [weak self] answer in
@@ -580,8 +641,23 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
             self.mainWindow.tabs.open(url, inNewTab: true)
             return true
         }
+        popup.onUnsaved = { [weak self] answer in
+            self?.reportUnsaved(answer)
+        }
         popup.onOpenLink = { [weak self] destination in
             self?.openLink(destination, from: nil)
+        }
+    }
+
+    /// An answer that couldn't be saved is nowhere anymore once another question was asked, so the user can still copy it.
+    private func reportUnsaved(_ answer: String) -> Void {
+        Task {
+            let message = String(localized: "Internote couldn't save the answer as a note.")
+            let detail = String(localized: "You asked another question meanwhile. Copy the answer to paste it somewhere else.")
+            let buttons = [String(localized: "Copy Answer"), String(localized: "Don't Copy")]
+            if await self.environment.alerts.show(message, detail: detail, buttons: buttons, in: self.mainWindow.window) == 0 {
+                self.mainWindow.aiQuery.copy(answer)
+            }
         }
     }
 
@@ -599,15 +675,21 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     }
 
     /// Opens a link: links to notes, headings, and other parts of notes in the editor, anything else in its default app. A path is relative to `note`,
-    /// the one the link is in; without one, as in the capture panel, to the notes folder, where the note will be. What isn't there gets a message.
+    /// the one the link is in; without one, as in the capture panel, to the notes folder, where the note will be. What isn't there gets a message. Only
+    /// the latest link is followed, and only while the user is still where it was clicked.
     internal func openLink(_ destination: String, from note: URL?, inNewTab: Bool = false) -> Void {
         guard let library = self.library else {
             return
         }
-        let links = NoteLinks(library: library, store: self.indexer?.store)
+        let tabs = self.mainWindow.tabs
+        let origin = tabs.activeEditor?.requestedURL
+        let isCurrent = self.startLink(in: library)
         self.linkTask = Task {
-            let tabs = self.mainWindow.tabs
-            switch await links.target(of: destination, from: note) {
+            let target = await NoteLinks(library: library).currentTarget(of: destination, from: note)
+            guard isCurrent() == true, tabs.activeEditor?.requestedURL == origin else {
+                return
+            }
+            switch target {
                 case .note(let url, let place):
                     await tabs.open(url, inNewTab: inNewTab, isLink: true, target: place).value
                 case .partMissing(let url, let name):
@@ -615,9 +697,20 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                     self.notice(String(localized: "“\(name)” isn't in this note."))
                 case .missing:
                     self.notice(String(localized: "The target of this link isn't in your notes."))
+                case .ambiguous:
+                    self.notice(String(localized: "Several notes or headings have the ID of this link."))
                 case .external(let url):
                     self.environment.urlOpener.open(url)
             }
+        }
+    }
+
+    /// Counts a link that is followed or written, and returns whether it is still the latest one, in the same library.
+    private func startLink(in library: NotesLibrary) -> () -> Bool {
+        self.linkCount += 1
+        let number = self.linkCount
+        return { [unowned self] in
+            return number == self.linkCount && self.library === library
         }
     }
 
@@ -630,23 +723,28 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         }
         self.mainWindow.link.onChoose = { [unowned self] choice in
             if let editor = self.mainWindow.editor {
-                self.insertLink(to: choice, into: editor.textView, from: editor.url, in: self.mainWindow.window)
+                let note = editor.url
+                self.insertLink(to: choice, into: editor.textView, from: note, in: self.mainWindow.window) { editor.url == note }
             }
         }
         self.capture.link.onChoose = { [unowned self] choice in
-            self.insertLink(to: choice, into: self.capture.textView, from: nil, in: self.capture.panel)
+            let draft = self.capture.draft
+            self.insertLink(to: choice, into: self.capture.textView, from: nil, in: self.capture.panel) { self.capture.draft == draft }
         }
     }
 
-    /// Writes a link into a text. A heading gets its ID first, so there is never a link that leads nowhere.
-    private func insertLink(to choice: LinkChoice, into textView: MarkupTextView, from note: URL?, in window: NSWindow) -> Void {
-        guard let library = self.library else {
+    /// Writes a link into a text. A heading gets its ID first, so there is never a link that leads nowhere, but only when the link can be written. It goes
+    /// where it was asked for or, when `isSameText` says that the view shows another text by now, or that one has changed, nowhere.
+    private func insertLink(to choice: LinkChoice, into textView: MarkupTextView, from note: URL?, in window: NSWindow, isSameText: @escaping () -> Bool) -> Void {
+        guard let library = self.library, let link = textView.pendingLink(title: choice.title) else {
+            NSSound.beep()
             return
         }
+        let isCurrent = self.startLink(in: library)
         self.linkTask = Task {
             do {
                 let target = try await self.target(of: choice, from: note, in: library)
-                if textView.insert(linkTo: target, title: choice.title) == false {
+                if isCurrent() == false || isSameText() == false || textView.insert(link, to: target) == false {
                     NSSound.beep()
                 }
             }
@@ -672,7 +770,7 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
                 let id = try await library.makeID(for: heading, in: url)
                 // A note that is open shows the source without the ID until now, and a link in the same note is only written into the latest.
                 self.mainWindow.tabs.editor(of: url)?.followSource()
-                return NoteLinks.idPrefix + id
+                return OrgLinkEscape.escaped(NoteLinks.idPrefix + id)
         }
     }
 
@@ -709,20 +807,20 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         self.mainWindow.scheduleReload()
     }
 
-    /// Deletes a note: it goes into the Trash context, or, when its row says that it is there already, its file goes to the system's
-    /// Trash. Its tab closes, and the index change refreshes the sidebar; a failed deletion reloads it.
+    /// Deletes a note: it goes into the Trash context, or, when its row says that it is there already, its file goes to the system's Trash, as long as it
+    /// is still at the version of that row. Its tab closes, and the index change refreshes the sidebar; a failed deletion reloads it.
     @discardableResult
-    internal func deleteNote(_ path: String, isTrashed: Bool) -> Task<Void, Never>? {
+    internal func deleteNote(_ path: String, trashedAt version: DiskVersion? = nil) -> Task<Void, Never>? {
         guard let library = self.library else {
             return nil
         }
         let url = library.folder.appending(path: path)
         return Task {
             do {
-                if isTrashed == true {
+                if let version = version {
                     // An open note whose file disappears counts as unsaved and would be written again, so it is closed first.
                     await self.mainWindow.closeDeletedNote(at: url)?.value
-                    try await library.recycle(url, with: self.environment.recycler)
+                    try await library.recycle(url, at: version, with: self.environment.recycler)
                 }
                 else {
                     try await library.setTrashed(true, in: url)

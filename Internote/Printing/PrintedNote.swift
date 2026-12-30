@@ -55,23 +55,19 @@ internal struct PrintedNote: Equatable, Sendable {
     /// two would be left. What is in a block is text, also when it looks like one of these.
     internal static func unprinted(in text: NSString) -> IndexSet {
         var removed = IndexSet()
-        var isInBlock = false
-        var isInDrawer = false
+        var blocks = OrgBlocks()
+        // Only whole drawers in their places are hidden on the screen, so any other is text on paper too.
+        let drawers = IndexSet(HeadingDrawers(in: text).drawers.flatMap { $0.hidden.location ..< $0.hidden.upperBound } + (Self.fileDrawer(in: text) ?? 0 ..< 0))
         var isAfterRemoved = false
         var isAfterBlank = true
         text.enumerateSubstrings(in: NSRange(location: 0, length: text.length), options: .byLines) { _, content, range, _ in
             let line = text.substring(with: content).trimmingCharacters(in: .whitespaces)
             let isRemoved: Bool
-            if let isStart = OrgBlocks.isBorder(line), isInDrawer == false, isStart != isInBlock {
-                isInBlock = isStart
+            if drawers.contains(range.location) == true || blocks.advance(line) == true {
                 isRemoved = true
             }
-            else if isInBlock == true {
+            else if blocks.isInside == true {
                 isRemoved = false
-            }
-            else if isInDrawer == true || line.uppercased() == ":PROPERTIES:" {
-                isInDrawer = line.uppercased() != ":END:"
-                isRemoved = true
             }
             else {
                 isRemoved = line == "#" || line.hasPrefix("# ") == true || line.hasPrefix("#+") == true || (line.isEmpty == true && isAfterRemoved == true && isAfterBlank == true)
@@ -85,5 +81,14 @@ internal struct PrintedNote: Equatable, Sendable {
             isAfterRemoved = isRemoved
         }
         return removed
+    }
+
+    /// A drawer of the file that isn't on its first line, so it isn't in the header.
+    private static func fileDrawer(in text: NSString) -> Range<Int>? {
+        let source = text as String
+        return FileDrawer.range(in: source).map { range in
+            let places = [range.lowerBound, range.upperBound].map { String(decoding: source.utf8.prefix($0), as: UTF8.self).utf16.count }
+            return places[0] ..< places[1]
+        }
     }
 }

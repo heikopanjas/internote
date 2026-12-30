@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 
 /// The main window: the sidebar with its search field and the tree of entries and their notes, and the open notes in tabs.
 ///
@@ -24,8 +25,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal let popups: PopupSwitcher
     /// Called when the user closes the window.
     internal var onClose: () -> Void = {}
-    /// Called with the note to delete, and whether it is in the Trash already.
-    internal var onDelete: (String, Bool) -> Void = { _, _ in }
+    /// Called with the note to delete and, when it is in the Trash already, the version of its file the user saw.
+    internal var onDelete: (String, DiskVersion?) -> Void = { _, _ in }
     internal var onPutBack: (String) -> Void = { _ in }
     /// Called to print the active tab's note, or to export it as a PDF.
     internal var onPrint: () -> Void = {}
@@ -38,7 +39,9 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     internal var store: NoteIndexStore? {
         didSet {
             if self.store !== oldValue {
+                self.loading?.cancel()
                 self.sidebar.show(SidebarContent())
+                self.sidebar.hasFailed = false
             }
             self.query.store = self.store
             self.link.store = self.store
@@ -47,6 +50,10 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     }
     internal private(set) var reloadTask: Task<Void, Never>?
     private var reloadCount = 0
+    /// The latest reload whose result shows.
+    private var shownReload = 0
+    /// Reads what the sidebar shows next.
+    private var loading: Task<SidebarContent, any Error>?
     /// The paper tones of the title bar, the sidebar, and the notes.
     internal var paper = PaperSettings() {
         didSet {
@@ -157,6 +164,9 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.window.delegate = self
         self.sidebar.loadViewIfNeeded()
         self.sidebar.searchField.delegate = self
+        self.sidebar.onRetry = { [weak self] in
+            self?.scheduleReload()
+        }
         // Without tabs the focus starts in the sidebar's list; a tab takes it for its text.
         self.window.initialFirstResponder = self.sidebar.outlineView
         self.sidebar.onSelectNote = { [weak self] path in
@@ -170,8 +180,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         self.tabs.onActivate = { [weak self] url in
             self?.sidebar.reveal(url.flatMap { self?.path(of: $0) })
         }
-        self.sidebar.onDelete = { [weak self] path, isTrashed in
-            self?.onDelete(path, isTrashed)
+        self.sidebar.onDelete = { [weak self] path, version in
+            self?.onDelete(path, version)
         }
         self.sidebar.onPutBack = { [weak self] path in
             self?.onPutBack(path)
@@ -316,13 +326,16 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
         let delay = self.reloadDelay
         self.reloadTask = Task { [weak self] in
             try? await Task.sleep(for: delay)
+            // One that is still running ends first: otherwise none ever would while changes keep coming.
+            _ = await self?.loading?.result
             self?.reloadTask = nil
             await self?.reload()
         }
     }
 
-    /// Shows what the index has for the search text. Reloads can overlap, and an older one may end last, so only the latest shows, and
-    /// only while its index and its text are still the ones in the window.
+    /// Shows what the index has for the search text. Reloads can overlap: none shows after a newer one did, or once its index or its text are not the
+    /// ones in the window anymore, in which case it is cancelled too. When the index can't be read, what shows stays, with a word about it; one
+    /// that was closed has nothing to show anymore.
     internal func reload() async -> Void {
         if self.query.isShown == true {
             self.query.reload()
@@ -334,9 +347,25 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
             return
         }
         let text = self.searchText
-        let content = (try? await store.sidebar(matching: text)) ?? SidebarContent()
-        if number == self.reloadCount, self.store === store, self.searchText == text {
-            self.sidebar.show(content)
+        let loading = Task { try await store.sidebar(matching: text) }
+        self.loading = loading
+        let result = await loading.result
+        if number == self.reloadCount {
+            self.loading = nil
+        }
+        guard number > self.shownReload, self.store === store, self.searchText == text else {
+            return
+        }
+        self.shownReload = number
+        switch result {
+            case .success(let content):
+                self.sidebar.hasFailed = false
+                self.sidebar.show(content)
+            case .failure(let error) where error as? SQLiteError == .closed:
+                self.sidebar.show(SidebarContent())
+            case .failure(let error):
+                // One that was cancelled says nothing about the index.
+                self.sidebar.hasFailed = self.sidebar.hasFailed || error is CancellationError == false
         }
     }
 
@@ -429,6 +458,8 @@ internal final class MainWindowController: NSObject, NSWindowDelegate, NSSearchF
     }
 
     internal func controlTextDidChange(_ notification: Notification) {
+        // Nobody waits for the notes of the text before.
+        self.loading?.cancel()
         self.scheduleReload()
     }
 

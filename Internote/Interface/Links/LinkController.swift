@@ -11,8 +11,15 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
 
     internal let panel: FieldPopupPanel
     internal let list = PopupListView(label: String(localized: "Notes and headings"))
-    /// The index to search.
-    internal var store: NoteIndexStore?
+    /// The index to search. With another one, what was found so far belongs to other notes, also when their paths are the same.
+    internal var store: NoteIndexStore? {
+        didSet {
+            if self.store !== oldValue {
+                self.close()
+                self.forget()
+            }
+        }
+    }
     /// The path of the open note, which comes first, for links within it; nil in the New Note panel.
     internal var openNote: () -> String? = { nil }
     /// The headings of the note at a path.
@@ -24,7 +31,10 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
     internal private(set) var note: NoteSummary?
     internal private(set) var loadTask: Task<Void, Never>?
     internal private(set) var chooseTask: Task<Void, Never>?
+    /// Counts the searches, so what belongs to an earlier one, or to an earlier popup, is told apart.
     private var loadCount = 0
+    /// Whether the last search couldn't read the index.
+    private var hasFailed = false
     /// What was typed to find the note whose headings show.
     private var noteText = ""
 
@@ -47,10 +57,7 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
 
     /// Opens the popup at a place on the screen, empty: each link is another one.
     internal func show(over window: NSWindow, at place: @escaping () -> NSRect?) -> Void {
-        self.note = nil
-        self.panel.field.stringValue = ""
-        self.showPlaceholder()
-        self.show([])
+        self.forget()
         self.panel.show(over: window, at: place, needing: PopupListView.statusHeight + PopupListView.padding + CGFloat(PopupListView.maximumRows) * QueryResultView.height)
         self.search()
     }
@@ -61,6 +68,16 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
             self.loadCount += 1
             self.panel.dismiss()
         }
+    }
+
+    /// Starts over with nothing typed and nothing found. What is still searched for doesn't count anymore.
+    private func forget() -> Void {
+        self.loadCount += 1
+        self.note = nil
+        self.noteText = ""
+        self.panel.field.stringValue = ""
+        self.showPlaceholder()
+        self.show([])
     }
 
     // MARK: - Finding
@@ -74,6 +91,8 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         self.loadCount += 1
         let number = self.loadCount
         let text = self.panel.field.stringValue
+        self.loadTask?.cancel()
+        self.hasFailed = false
         if let note = self.note {
             self.show(Self.matching(text, in: self.headings(note.path)).map { .heading($0, in: note) })
             return
@@ -81,9 +100,11 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         let address = LinkAddress.address(text).map { [LinkChoice.address($0)] } ?? []
         let store = self.store
         self.loadTask = Task {
-            let found = (try? await store?.search(text, in: .all)) ?? []
+            // Without an index there are no notes to find.
+            let found = store == nil ? [] : try? await store?.search(text, in: .all)
             if number == self.loadCount {
-                self.show(address + self.sorted(found, isSearch: text.isEmpty == false).map { .note($0) })
+                self.hasFailed = found == nil
+                self.show(address + self.sorted(found ?? [], isSearch: text.isEmpty == false).map { .note($0) })
             }
         }
     }
@@ -105,7 +126,7 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         let height = self.note == nil ? QueryResultView.height : LinkRowView.height
         self.list.show(choices.map(Self.row), height: height, selecting: 0, in: self.panel)
         self.list.keysLabel.stringValue = self.note == nil ? String(localized: "↩ Link   ⇥ Headings") : String(localized: "↩ Link   ⇧⇥ Notes")
-        self.list.say(self.status, isShown: self.isShown)
+        self.list.say(self.status, isError: self.hasFailed, isShown: self.isShown)
     }
 
     private static func row(_ choice: LinkChoice) -> PopupListView.Row {
@@ -123,6 +144,10 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         if self.note != nil {
             return self.choices.count == 1
                 ? String(localized: "1 heading") : self.choices.isEmpty == true ? String(localized: "No headings") : String(localized: "\(self.choices.count) headings")
+        }
+        guard self.hasFailed == false else {
+            return self.choices.isEmpty == true
+                ? String(localized: "The search didn't work. Press Return to try again.") : String(localized: "The search for notes didn't work.")
         }
         return self.choices.isEmpty == true && self.panel.field.stringValue.isEmpty == false
             ? String(localized: "No notes") : String(localized: "Type to find a note, or enter a web address")
@@ -146,7 +171,12 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
                 self.list.moveSelection(by: -1)
             case #selector(NSResponder.insertNewline(_:)):
                 self.afterSearching { controller in
-                    controller.selected.map(controller.choose)
+                    if let choice = controller.selected {
+                        controller.choose(choice)
+                    }
+                    else if controller.hasFailed == true {
+                        controller.search()
+                    }
                 }
             case #selector(NSResponder.insertTab(_:)):
                 self.afterSearching { controller in
@@ -167,12 +197,14 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         return true
     }
 
-    /// The selection is only right once the search for what is typed is done.
+    /// The selection is only right once the search for what is typed is done. The key was pressed for that search: when another one follows, or the
+    /// popup closes, it does nothing, also when the popup is open again by then.
     private func afterSearching(_ action: @escaping (LinkController) -> Void) -> Void {
+        let search = self.loadTask
+        let number = self.loadCount
         self.chooseTask = Task {
-            await self.loadTask?.value
-            // The popup may have closed during the search.
-            if self.isShown == true {
+            await search?.value
+            if self.isShown == true, number == self.loadCount {
                 action(self)
             }
         }

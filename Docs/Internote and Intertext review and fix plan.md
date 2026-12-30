@@ -1,6 +1,6 @@
 # Internote and Intertext review and fix plan
 
-**29 December 2026 · Open findings · Proposed work order**
+**29 December 2026 · Findings and proposed work order · All resolved on 30 December 2026**
 
 **Hold the next user-facing Internote build for F01–F06.** A contested save lost the newest external edit in a disposable directory. Five other paths can weaken sharing or include data from a private revision in an AI attachment. No provider received any data during this review. **Hold the next Intertext release for F13.** Shared history can undo the wrong character after a peer document closes. Internote normally uses AppKit undo, so that reproduction applies directly to framework clients.
 
@@ -15,10 +15,56 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F03](#f03) | Internote 0.48.1 | `HeaderInverseTests` and `EditorSharingTests`, compared by bytes. |
 | [F04](#f04) | Internote 0.48.1 | `AIQueryControllerTests` and `LinkReaderTests`, with suspended collection and changes during the prompt. |
 | [F05](#f05) | Internote 0.48.1 | `SourceLinesTests`, also for mixed endings and a byte order mark. Intertext needed no change. |
+| [F07](#f07) | Internote 0.48.2, Intertext 0.21.2 | `ExactBytesTests`, `PresentationTrackerTests`, `NotesLibraryTests` and `NoteEditorControllerTests`, with spellings of equal and other length. Both survive two launches with opening and closing until one is chosen. |
+| [F08](#f08) | Internote 0.48.2, Intertext 0.21.2 | `NotesLibraryTests.withoutEditsAConflictTakesTheFile` for saving, closing, quitting and another change, each with a restart, and `NoteIndexerTests`, which compares with a rebuilt index. The note adopts the file. |
+| [F09](#f09) | Internote 0.48.3 | `NotesLibraryTests` (Closing) and `AppDelegateTests.aLateEditIsNeverLostUnasked` for quitting and changing the folder, with edits right after the first save and during the question, and both ways to write blocked. |
+| [F10](#f10) | Internote 0.48.4 | `AttachmentCollectorTests.aSelectionStaysOneWhenItsTagIsAttachedToo`, in every order. The excerpt was given precedence. |
+| [F11](#f11) | Internote 0.48.5 | `NoteReplacementTests` with a failed copy, which exchanges nothing, and a real access control list; `NoteFilesTests` for the other attributes. |
+| [F12](#f12) | Internote 0.48.5 | `DraftKeeperTests` and `AppDelegateTests` for a start right after the note was made, a new draft during the save, and an unreadable draft followed by quitting. |
 | [F13](#f13) | Intertext 0.21.1 | `SharedHistoryTests`, with the named example and 40 random sequences compared with full texts. |
-| [F49](#f49) | Internote 0.48.1 | `test_release.py`, and `make-appcast.sh` with a throwaway key. The workflows have not run on GitHub yet. |
+| [F14](#f14) | Intertext 0.22.0 | `StaleWorkTests`, also with a batch in which only one edit is stale. Revisions are never used twice in a session, so public initializers of edits stayed. |
+| [F15](#f15) | Intertext 0.22.0 | `RecoveryTests.aJournalOfAnotherFileIsRefused`, with an embedded base and with empty files. |
+| [F16](#f16) | Intertext 0.22.0 | `StaleWorkTests`, for repeated and swapped completions, a conflict, reopening and edits during a save. |
+| [F17](#f17) | Intertext 0.22.0 | `CaretBoundaryTests`, with touching and reversed selections. |
+| [F18](#f18) | Intertext 0.22.0 | `CaretBoundaryTests` and `EditCommandTests`, with marks, emoji, flags and CRLF in two views. |
+| [F19](#f19) | Internote 0.48.4 | `NoteEditorControllerTests.severalEditsAtOnceFindTheirPlaces` and `SourceMergeTests`. |
+| [F20](#f20) | Internote 0.48.4 | `NoteEditorControllerTests` for typing during a change of the header, one undo, and a change of the same words. Both texts stay, and a notice says so. |
+| [F21](#f21) | Intertext 0.23.0 | `IncrementalAnalysisTests` with another theme, another transclusion target and the same revision, in both formats, and `PresentationTracker` for the order. An analyzer has a generation for what can't be compared. |
+| [F22](#f22) | Intertext 0.23.0 | `IncrementalAnalysisTests.wrongChangesNeverShowWrongText` and `anyChangesGiveTheRightResult`. The snapshot keeps its text, so changes are checked. A typed character takes 1.5 ms for 1 MiB, as before. |
+| [F23](#f23) | Intertext 0.23.0 | `TextPositionTests.theLargestPositionsAreClampedToo`, in both encodings. Without the fix the test crashes. |
+| [F24](#f24) | Intertext 0.23.0 | `PlainTextTests.literalBlocksLoseOneLineEnd`, for all line ends in code and verbatim blocks. |
+| [F25](#f25) | Internote 0.48.4 | `FileDrawerTests`, which compare with the parser on random texts. |
+| [F26](#f26) | Internote 0.48.4 | `OrgBlocksTests` and `NotePagesTests`, which compare screen and paper. |
+| [F27](#f27) | Internote 0.48.4, Intertext 0.22.0 | `NoteFileTagsTests.everyoneReadsTheSameTags`. Tags are split at colons and white space, as in org 9.8.7, and stay as they are written. |
+| [F28](#f28) | Internote 0.48.4 | `HeadingDrawersTests`, `OrgBlocksTests` and the list tests, with LF, CRLF and CR. |
+| [F29](#f29) | Internote 0.48.4 | `NoteLinksTests.anIDThatSeveralHaveLeadsNowhere` and `LinkReaderTests.anIDHasToNameOneNote`. IDs differ by case as in Emacs, and one that only differs in it is found when it is the only one. |
+| [F30](#f30) | Internote 0.48.4, Intertext 0.22.0 | `LinkRoundTripTests` and `NoteLinksTests.aHeadingWithAnUnusableIDGetsNoOther`. |
+| [F31](#f31) | Internote 0.48.4 | `NoteLinksTests.aHeadingIsNeverTakenForAnother`, after reordering, renaming and deleting. |
+| [F32](#f32) | Internote 0.48.4 | `AppDelegateTests.aLinkGoesOnlyWhereItWasAskedFor`, with a switched note, folder and draft, a moved caret and a second link. |
+| [F33](#f33) | Internote 0.48.4, Intertext 0.22.0 | `LinkRoundTripTests`, `OrgLinkSyntaxTests` and `OrgLinksTests`. A path with two colons can't be written in org, so an ID is used or there is no link. |
+| [F34](#f34) | Intertext 0.22.0 | `WorkspaceCodeTests.markersOnlyGoWhereTheyAreSafe`, for PHP, Swift manifests, shebangs, Docker and TeX. |
+| [F35](#f35) | Internote 0.48.4 | `NoteLinksTests.idsMayHaveTwoColons`. The longest ID that somebody has counts, and links to a note with such an ID name its file. |
+| [F36](#f36) | Intertext 0.23.0 | `WorkspaceExpansionTests`: an excerpt of any length shows the beginning of the text, with tables, lists, quotes and nested transclusions. The recommended rule was adopted. |
+| [F37](#f37) | Internote 0.48.5 | `LinkControllerTests.anotherLibraryStartsOver`, with the same path in two folders and Return or Tab still waiting. |
+| [F38](#f38) | Internote 0.48.4 | `NoteIndexerTests.openingANoteTellsTheIndexToo` in five orders, compared with a rebuilt index. |
+| [F39](#f39) | Internote 0.48.4 | `NoteIndexStoreTests` with an exclusive lock, missing permission and a folder at each of the three paths. The app says when it has no index. |
+| [F40](#f40) | Internote 0.48.4 | `AIQueryControllerTests` for Stop before the question, during it and right after consent. |
+| [F41](#f41) | Internote 0.48.5 | `AttachmentCollectorTests.aDeletedNoteNeverGoesAlong` and `AIQueryControllerTests`, also for a note deleted after the preview. The recommendation was adopted: notes in the Trash stay out. |
+| [F42](#f42) | Internote 0.48.6 | `NoteIndexerTests.newDatesOfAFileReachTheIndex`, in both directions, with a replaced file and dates that change while the row is written. The comparison with a rebuilt index includes the dates. 0.48.8 corrects this fix: `newDatesNeverBringBackWhatWasTakenBack`. |
+| [F43](#f43) | Internote 0.48.6 | `QueryStoreTests.aThousandResultsNeedTheSameStatements`, also compared with row numbers written into the statement, and `SQLiteConnectionTests.onlySoManyStatementsAreKept`. |
+| [F44](#f44) | Internote 0.48.6 | `NoteIndexerTests` for retries, a path that is used again, and a single rebuild; the tests of the sidebar, both popups, `AttachmentCollector` and the AI popup with reads that fail. An incomplete AI query is not sent. |
+| [F45](#f45) | Internote 0.48.6 | `NoteIndexStoreTests.theSidebarHasWhatEachFilterFinds` and `theSidebarNeedsFewStatements`. With 5,000 notes and 400 tags a load took 0.8 to 1.1 s before and about 50 ms after, in a debug build. |
+| [F46](#f46) | Internote 0.48.5 | `AIQueryControllerTests` with a suspended save, for a second click and for another question, and both ways the save can end. |
+| [F47](#f47) | Internote 0.48.7 | `NotePagesTests.aLongHeaderGoesOnOnTheNextPage` on three sizes of paper and in two of text. The old code lost the first line of the text; pages of an ordinary note look the same as before. |
+| [F48](#f48) | Internote 0.48.7 | `OrgTimestampTests`, with days and times that don't exist, leap days, both changes of daylight saving time, and the Gregorian year in files and names. |
+| [F49](#f49) | Internote 0.48.1 | `test_release.py`, `make-appcast.sh` with a throwaway key, and the release of 0.48.1, whose online feed has the address and length of the published zip. |
+| [F50](#f50) | Internote 0.48.7 | `test_package_versions.py`, and a trial with Xcode and two commits of Intertext: the tested one stays after the branch moved on, and another one is refused. The first run on GitHub is still to come. |
+| [F51](#f51) | Internote 0.48.7 | `GridLayoutTests` and `Scripts/layout-gate.sh`: no broken constraints in the whole test run, from 1,771. The cause was the priority of the grids' height. The rendered tabs and popup were compared by eye. |
+| [F52](#f52) | Intertext 0.23.0 | A clean build with Swift 6.2.4 and 6.4.4 has no warnings. `WorkspaceMoveTests.editsThatDontFitFailTheTest` shows that the helper still fails. |
+| [F53](#f53) | Internote 0.48.4 | `NotesLibraryTests.anotherDeletedNoteAtTheSamePlaceStays` and `AppDelegateTests.aRowInTheTrashDeletesOnlyTheNoteItShows`. |
+| [F54](#f54) | Internote 0.48.6 | `MentionPickerTests.onlyNamesThatNotesHaveAreOfferedElsewhere`, for order, unknown names and growth in both modes. |
 
-These are all P0 findings and the one that comes before publishing. The other 46 findings and the manual checks are open. The counts and descriptions below are those of the review.
+These are all 54 findings. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. What was fixed after 0.48.1 is not released yet. No finding is open. The counts and descriptions below are those of the review.
 
 ## First actions
 
@@ -806,12 +852,12 @@ The Swift 6.2.4 coverage build reported two redundant `#require` warnings around
 
 ### Manual checks carried forward from December 24
 
-Use a signed Debug build and disposable notes. These checks remain open.
+The maintainer ran them on 2026-12-29 with 0.48.1 and disposable notes. All succeeded.
 
-- [ ] Use VoiceOver to identify the active tab, select another tab and close it.
-- [ ] Make the notes folder read-only after opening a note. Edit it and try Quit and Change Folder. Verify Cancel and the explicit proceed action in separate runs, including a failed recovery write.
-- [ ] Relaunch with a pending conflict. Verify the tab opens with its banner and both texts remain available.
-- [ ] Save and reopen on a network share or exFAT volume without atomic exchange support. Verify the fallback and retain both versions after a competing edit.
+- [x] Use VoiceOver to identify the active tab, select another tab and close it.
+- [x] Make the notes folder read-only after opening a note. Edit it and try Quit and Change Folder. Verify Cancel and the explicit proceed action in separate runs, including a failed recovery write.
+- [x] Relaunch with a pending conflict. Verify the tab opens with its banner and both texts remain available.
+- [x] Save and reopen on a network share or exFAT volume without atomic exchange support. Verify the fallback and retain both versions after a competing edit.
 
 ### Cross-repository completion checklist
 

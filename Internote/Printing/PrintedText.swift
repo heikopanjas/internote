@@ -1,6 +1,6 @@
 import AppKit
 
-/// Lays out a printed note's text in one long column and hands out its lines, which pages draw one by one. TextKit has no pages of its
+/// Lays out a text of a printed note in one long column and hands out its lines, which pages draw one by one. TextKit has no pages of its
 /// own in TextKit 2.
 @MainActor
 internal final class PrintedText: NSObject, @preconcurrency NSTextContentStorageDelegate {
@@ -13,6 +13,11 @@ internal final class PrintedText: NSObject, @preconcurrency NSTextContentStorage
         internal let x: CGFloat
         /// The web links in it, with their place from the line's start.
         internal let links: [(url: URL, x: ClosedRange<CGFloat>)]
+
+        /// The line in a text that starts further down, after this many other paragraphs.
+        internal func moved(by distance: CGFloat, paragraphs: Int) -> Line {
+            return Line(fragment: self.fragment, place: self.place.moved(by: distance, paragraphs: paragraphs), x: self.x, links: self.links)
+        }
     }
 
     internal private(set) var lines: [Line] = []

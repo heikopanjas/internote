@@ -8,6 +8,8 @@ internal enum NoteLinkTarget: Equatable {
     case partMissing(URL, String)
     /// No note of the folder.
     case missing
+    /// Several notes or headings have the ID.
+    case ambiguous
     /// Anything another app opens, such as a web address.
     case external(URL)
 }

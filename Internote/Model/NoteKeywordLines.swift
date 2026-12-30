@@ -3,7 +3,8 @@ import IntertextText
 
 /// The `#+TITLE:` and `#+FILETAGS:` lines of a note's source, and where its property drawer ends.
 ///
-/// As in org, a line counts anywhere except in a block, such as an example.
+/// As in org, a line counts anywhere except in a block, such as an example. This is the only reader of both, for lists and the index as well as for
+/// changes, so what is shown is always what a change would find.
 internal struct NoteKeywordLines {
     /// A keyword line: its place in the source, without the line ending, in UTF-8 bytes.
     internal struct Line {
@@ -17,32 +18,21 @@ internal struct NoteKeywordLines {
 
     internal private(set) var titles: [Line] = []
     internal private(set) var fileTags: [Line] = []
-    /// The end of the property drawer at the start, or the start without one.
-    internal private(set) var drawerEnd = 0
+    /// The end of the file's property drawer, or the start without one.
+    internal let drawerEnd: Int
 
     internal init(_ source: String) {
-        var isInBlock = false
-        var isInDrawer = source.prefix(12).uppercased() == ":PROPERTIES:"
-        for line in SourceLines(source) {
-            // Most lines are text; only markup is looked at.
-            if let first = line.bytes.first(where: { $0 != UInt8(ascii: " ") }), first == UInt8(ascii: "#") || first == UInt8(ascii: ":") {
-                let text = line.text
-                let markup = text.trimmingCharacters(in: .whitespaces).uppercased()
-                if markup.hasPrefix("#+BEGIN_") == true || markup.hasPrefix("#+END_") == true {
-                    isInBlock = markup.hasPrefix("#+BEGIN_")
+        self.drawerEnd = FileDrawer.range(in: source)?.upperBound ?? 0
+        var blocks = OrgBlocks()
+        for line in SourceLines(source) where line.bytes.first(where: { $0 != UInt8(ascii: " ") && $0 != UInt8(ascii: "\t") }) == UInt8(ascii: "#") {
+            let text = line.text
+            if blocks.advance(text) == false, blocks.isInside == false, let match = text.wholeMatch(of: /(?is)(\s*#\+(title|filetags):\s*)(.*?)\s*/) {
+                let found = Line(range: line.range, keyword: String(match.1), value: String(match.3), end: line.end)
+                if match.2.lowercased() == "title" {
+                    self.titles.append(found)
                 }
-                else if isInBlock == false, let match = text.wholeMatch(of: /(?is)(\s*#\+(title|filetags):\s*)(.*?)\s*/) {
-                    let found = Line(range: line.range, keyword: String(match.1), value: String(match.3), end: line.end)
-                    if match.2.lowercased() == "title" {
-                        self.titles.append(found)
-                    }
-                    else {
-                        self.fileTags.append(found)
-                    }
-                }
-                else if isInDrawer == true, markup == ":END:" {
-                    self.drawerEnd = line.end
-                    isInDrawer = false
+                else {
+                    self.fileTags.append(found)
                 }
             }
         }

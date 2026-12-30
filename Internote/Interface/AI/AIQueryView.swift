@@ -13,6 +13,10 @@ internal final class AIQueryView: NSView {
     internal let leftOutLabel = AIQueryView.label()
     /// The titles of private notes.
     internal let withheldLabel = AIQueryView.label()
+    /// The notes that don't go along because they are in the Trash.
+    internal let deletedLabel = AIQueryView.label()
+    /// The contexts and tags whose notes couldn't be looked for.
+    internal let unsearchedLabel = AIQueryView.label()
     /// Whether links can be read, and which ones were.
     internal let linksLabel = AIQueryView.label()
     /// Asks whether protected notes may be sent, or a link be read. It shows all of an address, on as many lines as that takes.
@@ -43,6 +47,8 @@ internal final class AIQueryView: NSView {
         super.init(frame: frameRect)
         self.leftOutLabel.textColor = .systemOrange
         self.withheldLabel.textColor = .systemOrange
+        self.deletedLabel.textColor = .systemOrange
+        self.unsearchedLabel.textColor = .systemRed
         self.answerView.isEditable = false
         self.answerView.isRichText = false
         self.answerView.drawsBackground = false
@@ -71,7 +77,7 @@ internal final class AIQueryView: NSView {
         self.question = nil
         self.website = nil
         self.isAskingToSend = false
-        let labels = NSStackView(views: [self.summaryLabel, self.withheldLabel, self.leftOutLabel, self.linksLabel])
+        let labels = NSStackView(views: [self.summaryLabel, self.unsearchedLabel, self.withheldLabel, self.deletedLabel, self.leftOutLabel, self.linksLabel])
         labels.orientation = .vertical
         labels.alignment = .leading
         labels.spacing = 2

@@ -296,7 +296,7 @@ struct NotesLibraryTests {
 
     @Test func createdNotesAreWrittenAndIndexed() async throws {
         let library = self.makeLibrary()
-        let name = NoteFileName(date: NoteFileNameTests.date, title: "Einkauf", calendar: NoteFileNameTests.calendar)
+        let name = NoteFileName(date: NoteFileNameTests.date, title: "Einkauf", timeZone: NoteFileNameTests.calendar.timeZone)
         let url = try #require(await library.createNote(text: Self.withID, fileName: name))
         #expect(url == self.notes.url("20261220T152704-einkauf.org"))
         #expect(try self.notes.read("20261220T152704-einkauf.org") == Self.withID)
@@ -317,7 +317,7 @@ struct NotesLibraryTests {
     }
 
     @Test func creatingGivesUpAfterTooManyClashes() async throws {
-        let name = NoteFileName(date: NoteFileNameTests.date, title: "busy", calendar: NoteFileNameTests.calendar)
+        let name = NoteFileName(date: NoteFileNameTests.date, title: "busy", timeZone: NoteFileNameTests.calendar.timeZone)
         for attempt in 1 ... NotesLibrary.maximumNameAttempts {
             try self.notes.write(name.name(attempt: attempt), "taken")
         }
@@ -447,7 +447,7 @@ struct NotesLibraryTests {
         let recycler = RecyclerSpy()
         let refuses = { (expected: LibraryError) async in
             await #expect(throws: expected) {
-                try await library.recycle(url, with: recycler)
+                try await library.recycle(url, at: self.notes.version("a.org") ?? DiskVersion("none"), with: recycler)
             }
             #expect(recycler.recycled.isEmpty == true)
         }
@@ -468,10 +468,31 @@ struct NotesLibraryTests {
         await refuses(.writeFailed(CocoaError(.featureUnsupported).localizedDescription))
         #expect(library.noteCount == 1)
         recycler.error = nil
-        try await library.recycle(url, with: recycler)
+        try await library.recycle(url, at: self.notes.version("a.org") ?? DiskVersion("none"), with: recycler)
         #expect(recycler.recycled == [url])
         #expect(library.noteCount == 0)
         #expect(self.recorder.events.last == .removed(url))
+    }
+
+    /// The user saw another note than the one that is there now, though both are deleted. Nothing may go away that nobody looked at.
+    @Test func anotherDeletedNoteAtTheSamePlaceStays() async throws {
+        let url = try self.notes.write("a.org", "#+FILETAGS: :@Trash:\nAlt\n")
+        let library = self.makeLibrary()
+        await library.scan()
+        let seen = try #require(self.notes.version("a.org"))
+        let other = "#+FILETAGS: :@Trash:\nWichtig\n"
+        try self.notes.write("a.org", other)
+        let recycler = RecyclerSpy()
+        await #expect(throws: LibraryError.noteChanged(url)) {
+            try await library.recycle(url, at: seen, with: recycler)
+        }
+        #expect(recycler.recycled.isEmpty == true)
+        #expect(try self.notes.read("a.org") == other)
+        // The row follows, and then the user can decide about this one.
+        #expect(self.recorder.events.last == .indexed(url))
+        #expect(library.live.diskVersion(of: url) == self.notes.version("a.org"))
+        try await library.recycle(url, at: try #require(self.notes.version("a.org")), with: recycler)
+        #expect(recycler.recycled == [url])
     }
 
     @Test func trashingUnknownOrMissingNotesThrows() async throws {
@@ -733,7 +754,7 @@ struct NotesLibraryTests {
         #expect(await library.save(url) == .saved)
         #expect(try self.notes.read("a.org") == Self.withID + "mine")
         #expect(library.live.isDirty(url) == false)
-        #expect(self.recorder.events == [.indexed(url)])
+        #expect(self.recorder.events == [.indexed(url), .indexed(url)])
     }
 
     /// A note that is a symbolic link to a file outside the folder.
@@ -831,7 +852,7 @@ struct NotesLibraryTests {
         try self.notes.remove("a.org")
         await self.report(url, to: library)
         #expect(library.conflicts.isEmpty == true)
-        #expect(self.recorder.events == [.conflict(url), .conflict(url)])
+        #expect(self.recorder.events == [.indexed(url), .conflict(url), .conflict(url)])
     }
 
     @Test func eventsForFilesOutsideTheFolderChangeNothing() async throws {
@@ -936,6 +957,7 @@ struct NotesLibraryTests {
 
     @Test func outcomesSayWhatTheUserMustKnow() throws {
         #expect(NoteSaveOutcome.saved.needsDecision == false)
+        #expect([NoteSaveOutcome.saved, .conflict(.atRisk), .failed("x", .kept)].map(\.reason) == [nil, nil, "x"])
         #expect(NoteSaveOutcome.saved.isAtRisk == false)
         #expect(NoteSaveOutcome.conflict(.kept).needsDecision == false)
         #expect(NoteSaveOutcome.conflict(.atRisk).needsDecision == true)
@@ -982,7 +1004,7 @@ struct NotesLibraryTests {
         try self.notes.write("a.org", Self.withID + "same")
         #expect(await waitUntil { self.recordExists(for: url) })
         await self.report(url, to: library)
-        #expect(self.recorder.events == [.indexed(url), .conflict(url)])
+        #expect(self.recorder.events == [.indexed(url), .indexed(url), .conflict(url)])
         #expect(library.live.isDirty(url) == false)
         #expect(await waitUntil { self.recordExists(for: url) == false })
     }
@@ -995,7 +1017,8 @@ struct NotesLibraryTests {
         async let second = library.save(url)
         _ = await (first, second)
         #expect(try self.notes.read("a.org") == Self.withID + "x")
-        #expect(self.recorder.events == [.indexed(url)])
+        // Once for opening a note nobody had seen yet, and once for the save.
+        #expect(self.recorder.events == [.indexed(url), .indexed(url)])
         #expect(library.live.isDirty(url) == false)
     }
 
@@ -1101,6 +1124,295 @@ struct NotesLibraryTests {
         #expect(library.openNotes.isEmpty == true)
         #expect(await waitUntil { self.recordExists(for: url) == false })
         await library.shutDown()
+    }
+
+    // MARK: - Closing
+
+    /// Lets neither notes nor recovery records be written, or both again.
+    func block(_ isBlocked: Bool) throws {
+        try self.notes.setPermissions(isBlocked == true ? 0o555 : 0o755)
+        try FileManager.default.setAttributes([.posixPermissions: isBlocked == true ? 0o555 : 0o755], ofItemAtPath: self.recovery.url.path(percentEncoded: false))
+    }
+
+    /// Puts a text at the end of the note, as the editor does.
+    func insert(_ text: String, into url: URL, of library: NotesLibrary) {
+        let end = library.live.session.documents[url]?.text.utf8Count ?? 0
+        #expect(library.replace(end ..< end, with: text, in: url).isEmpty == false)
+    }
+
+    /// Two open notes, the first with an edit that isn't saved yet.
+    func openTwo() async throws -> (library: NotesLibrary, first: URL, second: URL) {
+        let urls = try ["a.org", "b.org"].map { try self.notes.write($0, Self.withID.replacing("Einkauf", with: $0)) }
+        let library = self.makeLibrary()
+        await library.scan()
+        for url in urls {
+            _ = try await library.openView(on: url)
+        }
+        self.insert("# 1\n", into: urls[0], of: library)
+        return (library, urls[0], urls[1])
+    }
+
+    /// Runs `work` once, right after the first note was saved.
+    func afterTheFirstSave(of library: NotesLibrary, _ work: @escaping () -> Void) {
+        var isFirst = true
+        library.onEvent = { event in
+            self.recorder.record(event)
+            if case .indexed = event, isFirst == true {
+                isFirst = false
+                work()
+            }
+        }
+    }
+
+    @Test func aLateEditIsSavedBeforeTheLibraryCloses() async throws {
+        let (library, first, second) = try await self.openTwo()
+        self.afterTheFirstSave(of: library) {
+            self.insert("# 2\n", into: first, of: library)
+            self.insert("# 2\n", into: second, of: library)
+        }
+        let isClosed = await library.close { _ in
+            Issue.record("nothing to ask about")
+            return false
+        }
+        #expect(isClosed == true)
+        #expect(library.isClosed == true)
+        #expect(try self.notes.read("a.org").hasSuffix("# 1\n# 2\n") == true)
+        #expect(try self.notes.read("b.org").hasSuffix("# 2\n") == true)
+        await library.shutDown()
+    }
+
+    /// The first check went well, and then neither the file nor the record can be written.
+    @Test(arguments: [true, false])
+    func aLateEditThatWouldBeLostIsAskedAbout(isGivenUp: Bool) async throws {
+        let (library, first, second) = try await self.openTwo()
+        self.afterTheFirstSave(of: library) {
+            self.insert("# 2\n", into: second, of: library)
+            try? self.block(true)
+        }
+        var asked: [[URL: NoteSaveOutcome]] = []
+        let isClosed = await library.close { unsaved in
+            asked.append(unsaved)
+            return isGivenUp
+        }
+        #expect(isClosed == isGivenUp)
+        #expect(library.isClosed == isGivenUp)
+        #expect(asked.count == 1)
+        #expect(asked.first?.keys.map(\.self) == [second])
+        #expect(asked.first?.values.allSatisfy(\.isAtRisk) == true)
+        try self.block(false)
+        if isGivenUp == false {
+            // Everything goes on, with both texts.
+            self.insert("# 3\n", into: first, of: library)
+            #expect(await library.close { _ in false } == true)
+            #expect(try self.notes.read("a.org").hasSuffix("# 1\n# 3\n") == true)
+            #expect(try self.notes.read("b.org").hasSuffix("# 2\n") == true)
+        }
+        await library.shutDown()
+    }
+
+    /// An answer is about the text there was then: a note edited meanwhile is asked about again, and no other.
+    @Test func eachTextIsAskedAboutOnce() async throws {
+        let (library, first, second) = try await self.openTwo()
+        try self.block(true)
+        var asked: [[URL]] = []
+        let isClosed = await library.close { unsaved in
+            asked.append(unsaved.keys.map(\.self))
+            if asked.count < 3 {
+                self.insert("# \(asked.count + 1)\n", into: asked.count == 1 ? second : first, of: library)
+            }
+            return true
+        }
+        #expect(isClosed == true)
+        #expect(asked == [[first], [second], [first]])
+        try self.block(false)
+        await library.shutDown()
+    }
+
+    /// A file that disappears while the user is asked about another note is written again, as always.
+    @Test func whatHappensOnDiskDuringTheQuestionCountsToo() async throws {
+        let (library, _, second) = try await self.openTwo()
+        try self.notes.setPermissions(0o555)
+        let isClosed = await library.close { _ in
+            try? self.notes.setPermissions(0o755)
+            try? self.notes.remove("b.org")
+            await self.report(second, to: library)
+            return true
+        }
+        #expect(isClosed == true)
+        #expect(try self.notes.read("b.org") == Self.withID.replacing("Einkauf", with: "b.org"))
+        await library.shutDown()
+    }
+
+    @Test func changesUnderWayAreFinishedFirst() async throws {
+        let (library, _, second) = try await self.openTwo()
+        let third = try self.notes.write("c.org", Self.withID)
+        await self.report(third, to: library)
+        let changes = [second, third].map { url in Task { try await library.setTrashed(true, in: url) } }
+        while library.live.session.documents[second]?.text.string.contains("@Trash") == false {
+            await Task.yield()
+        }
+        #expect(await library.close { _ in false } == true)
+        for change in changes {
+            try await change.value
+        }
+        for name in ["b.org", "c.org"] {
+            #expect(try self.notes.read(name).contains("@Trash") == true)
+        }
+        await library.shutDown()
+    }
+
+    @Test func aClosedLibraryTakesNoMoreChanges() async throws {
+        let (library, url, _) = try await self.openTwo()
+        let view = try await library.openView(on: url)
+        #expect(await library.close { _ in false } == true)
+        let text = self.text(of: url, in: library)
+        #expect(library.replace(0 ..< 0, with: "x", in: url).isEmpty == true)
+        #expect(library.setTitle("x", in: url).isEmpty == true)
+        #expect(try library.perform(.type("x"), in: view).isEmpty == true)
+        #expect(await library.resolveConflict(in: url, keepingEdits: true).isEmpty == true)
+        #expect(await library.createNote(text: "x", fileName: NoteFileName(date: .now, title: "x")) == nil)
+        await #expect(throws: LibraryError.closed) {
+            try await library.setTrashed(true, in: url)
+        }
+        await #expect(throws: LibraryError.closed) {
+            try await library.toggleCheckbox(in: url, at: 0)
+        }
+        await #expect(throws: LibraryError.closed) {
+            try await library.recycle(url, at: DiskVersion("1"), with: RecyclerSpy())
+        }
+        #expect(LibraryError.closed.reason == nil)
+        #expect(self.text(of: url, in: library) == text)
+        await library.shutDown()
+        #expect(library.live.isDirty(url) == false)
+    }
+
+    /// The library of the next folder uses the same records, so nothing of the old one may write there afterwards.
+    @Test func nothingIsRecordedAfterShuttingDown() async throws {
+        let (library, url, _) = try await self.openTwo()
+        try self.notes.setPermissions(0o555)
+        await library.shutDown()
+        #expect(self.recordExists(for: url) == true)
+        let store = RecoveryStore(directory: self.recovery.url)
+        store.remove(for: url)
+        await store.finish()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(self.recordExists(for: url) == false)
+        try self.notes.setPermissions(0o755)
+    }
+
+    // MARK: - Spellings that only differ in their bytes
+
+    /// The same characters with as many bytes, and with more.
+    nonisolated static let spellings = [("\u{E9}a\u{301}\n", "e\u{301}\u{E1}\n"), ("\u{E9}\n", "e\u{301}\n")]
+
+    func bytes(_ url: URL) throws -> Data {
+        return try Data(contentsOf: url)
+    }
+
+    /// Nobody knows which one is right, so both are there until the user chooses, however often the app starts.
+    @Test(arguments: Self.spellings, [true, false])
+    func bothSpellingsSurviveUntilOneIsChosen(texts: (disk: String, unsaved: String), keepingEdits: Bool) async throws {
+        let url = try self.notes.write("a.org", texts.disk)
+        await RecoveryStore.leave(RecoveryRecord(document: url, baseDigest: nil, text: texts.unsaved), in: self.recovery.url)
+        for _ in 0 ..< 2 {
+            let library = await self.relaunch()
+            #expect(library.conflicts == [url])
+            await library.closeView(try await library.openView(on: url))
+            #expect(self.text(of: url, in: library)?.isIdentical(to: texts.unsaved) == true)
+            await library.shutDown()
+            #expect(try self.bytes(url) == Data(texts.disk.utf8))
+            #expect(self.recordExists(for: url) == true)
+        }
+        let library = await self.relaunch()
+        _ = await library.resolveConflict(in: url, keepingEdits: keepingEdits)
+        await library.shutDown()
+        #expect(try self.bytes(url) == Data((keepingEdits == true ? texts.unsaved : texts.disk).utf8))
+        #expect(self.recordExists(for: url) == false)
+    }
+
+    @Test(arguments: Self.spellings)
+    func anotherSpellingIsSavedAndReloaded(first: String, second: String) async throws {
+        let header = ":PROPERTIES:\n:ID: x\n:END:\n"
+        let url = try self.notes.write("a.org", header + first)
+        let library = self.makeLibrary()
+        await library.scan()
+        let view = try await library.openView(on: url)
+        let start = header.utf8.count
+        _ = library.replace(start ..< start + first.utf8.count, with: second, in: url)
+        #expect(await library.save(url) == .saved)
+        #expect(try self.bytes(url) == Data((header + second).utf8))
+        // Another app changes it back, first with nothing unsaved, then with an edit.
+        try self.notes.write("a.org", header + first)
+        await self.report(url, to: library)
+        #expect(self.text(of: url, in: library)?.isIdentical(to: header + first) == true)
+        #expect(library.live.recoveryJournal(for: url)?.baseDigest == NoteFiles.version(of: Data((header + first).utf8)).value)
+        _ = library.replace(start ..< start + first.utf8.count, with: second, in: url)
+        try self.notes.write("a.org", header + first + "!")
+        await self.report(url, to: library)
+        #expect(library.conflicts == [url])
+        await library.closeView(view)
+        await library.shutDown()
+    }
+
+    /// Saving unsaved edits that only differ in the spelling, after a crash.
+    @Test(arguments: Self.spellings)
+    func anotherSpellingSurvivesACrash(disk: String, unsaved: String) async throws {
+        let url = try self.notes.write("a.org", disk)
+        await RecoveryStore.leave(RecoveryRecord(document: url, baseDigest: NoteFiles.version(of: Data(disk.utf8)).value, text: unsaved), in: self.recovery.url)
+        let library = await self.relaunch()
+        await library.shutDown()
+        #expect(try self.bytes(url).suffix(unsaved.utf8.count) == Data(unsaved.utf8))
+        #expect(self.recordExists(for: url) == false)
+    }
+
+    // MARK: - Edits that are taken back during a conflict
+
+    enum Ending: CaseIterable {
+        case save, close, quit, event
+    }
+
+    /// Nothing is unsaved then, so the note is what the file says, and the choice is gone.
+    @Test(arguments: Ending.allCases)
+    func withoutEditsAConflictTakesTheFile(ending: Ending) async throws {
+        let old = Self.withID
+        let new = Self.withID.replacing("Milch", with: "Brot")
+        let url = try self.notes.write("a.org", old)
+        let library = self.makeLibrary()
+        await library.scan()
+        let view = try await self.edit(url, in: library, typing: "mine")
+        #expect(await waitUntil { self.recordExists(for: url) })
+        try self.notes.write("a.org", new)
+        await self.report(url, to: library)
+        #expect(library.conflicts == [url])
+        _ = library.replace(old.utf8.count ..< old.utf8.count + 4, with: "", in: url)
+        #expect(library.live.isDirty(url) == false)
+        var expected = new
+        switch ending {
+            case .save:
+                #expect(await library.save(url) == .saved)
+                #expect(self.text(of: url, in: library) == new)
+            case .close:
+                #expect(await library.closeView(view) == .saved)
+                #expect(library.openNotes.isEmpty == true)
+            case .quit:
+                await library.shutDown()
+            case .event:
+                // The other app writes once more before the note is saved.
+                expected = new + "Mehr\n"
+                try self.notes.write("a.org", expected)
+                await self.report(url, to: library)
+                #expect(self.text(of: url, in: library) == expected)
+        }
+        #expect(self.recorder.events.last == .conflict(url))
+        #expect(library.conflicts.isEmpty == true)
+        #expect(library.live.fileKey(for: url).flatMap { library.live.workspace.files[$0]?.tree.source } == expected)
+        await library.shutDown()
+        #expect(try self.notes.read("a.org") == expected)
+        #expect(self.recordExists(for: url) == false)
+        let next = await self.relaunch()
+        #expect(next.openNotes.isEmpty == true)
+        #expect(next.live.fileKey(for: url).flatMap { next.live.workspace.files[$0]?.tree.source } == expected)
+        await next.shutDown()
     }
 
     @Test func openingClosingAndEditingKeepAnUnsettledText() async throws {

@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 import Testing
 
 @testable import Internote
@@ -306,9 +307,49 @@ struct QueryControllerTests {
         #expect(self.titles.isEmpty == true)
     }
 
+    /// A search that didn't work found nothing out, so it doesn't say that there are no notes.
+    @Test func aSearchThatFailsSaysSoAndCanBeTriedAgain() async throws {
+        let failure = IndexFailure()
+        let store = try NoteIndexStore(url: self.folder.url.appending(path: "failing.sqlite"), willUse: failure.check)
+        try await store.upsert(NoteRecord.testing(path: "a.org", title: "Shopping", body: "milk"))
+        self.controller.store = store
+        var opened: [String] = []
+        self.controller.onOpen = { path, _ in opened.append(path) }
+        self.open()
+        defer { self.controller.close() }
+        failure.set(IndexFailure.busy)
+        await self.type("milk")
+        #expect(self.titles.isEmpty == true)
+        #expect(self.status == "The search didn't work. Press Return to try again.")
+        #expect(self.controller.statusLabel.textColor == .systemRed)
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(self.status == "The search didn't work. Press Return to try again.")
+        failure.set(nil)
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(self.titles == ["Shopping"])
+        #expect(self.status == "1 note")
+        #expect(opened.isEmpty == true)
+        // Looked for again, the notes of the same query are still worth showing.
+        failure.set(IndexFailure.busy)
+        self.controller.reload()
+        await self.controller.loadTask?.value
+        #expect(self.titles == ["Shopping"])
+        #expect(self.status == "The search didn't work. These notes may be out of date.")
+        await self.query("shop")
+        #expect(self.titles.isEmpty == true)
+        // Another index, and no query at all, have nothing to do with it.
+        self.controller.store = self.store
+        await self.controller.loadTask?.value
+        #expect(self.titles == ["Shopping"])
+        self.controller.store = store
+        await self.controller.loadTask?.value
+        await self.query("")
+        #expect(self.status.hasPrefix("Example: ") == true || self.controller.panel.field.stringValue.isEmpty == false)
+    }
+
     @Test func aRowShowsTheNoteAndWhatWasFound() async throws {
         let text = "Buy \(NoteSummary.matchStart)milk\(NoteSummary.matchEnd)\nand bread"
-        let note = NoteSummary(path: "a", title: "Shopping", contexts: ["Garden_Work", "Home"], tags: [], modified: .now, sharing: nil, excerpt: text)
+        let note = NoteSummary(path: "a", title: "Shopping", contexts: ["Garden_Work", "Home"], tags: [], modified: .now, sharing: nil, version: DiskVersion("1"), excerpt: text)
         let view = QueryResultView(note: note)
         #expect(view.textField?.stringValue == "Shopping")
         #expect(view.contextsLabel.stringValue == "@Garden Work  @Home")

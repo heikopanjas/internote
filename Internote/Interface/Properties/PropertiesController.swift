@@ -102,7 +102,7 @@ internal final class PropertiesController: NSObject, ButtonPopup {
         let fileRow = self.grid.cell(for: self.revealButton)?.row
         fileRow?.rowAlignment = .none
         fileRow?.yPlacement = .center
-        self.grid.setContentHuggingPriority(.required, for: .vertical)
+        self.grid.setContentHuggingPriority(SettingsLayout.gridHugging, for: .vertical)
         let content = self.panel.content
         for view in [self.grid, self.emptyLabel] {
             view.translatesAutoresizingMaskIntoConstraints = false

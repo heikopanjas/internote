@@ -4,6 +4,82 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.8, words that were taken back)
+
+- fixed a bug of 0.48.6 that the first run on github found: when words typed during a save were taken back and the watcher told about the saved file right then, the search index got the words that aren't in the file, and kept them until the note changed again. the files were never affected, and no build with it was published
+- the test that failed there only sometimes gets into that order; a new one always does
+- the run also showed no broken layout constraints on macos 26
+- version bump: 0.48.7 to 0.48.8 (PATCH - bug fix)
+
+### 2026-12-30 (v0.48.7, layout, printing, dates and packages)
+
+- the last findings of the review of 2026-12-29: f47, f48, f50 and f51
+- f51: the 1,771 layout warnings of a test run had one cause, a grid that kept its height with the highest priority. it showed too: labels stood 1.5 points below the text of their menus, and the field for the shortcut was too flat. lining rows up by their middle, as the review proposed, was tried first and dropped, since it only hid the cause
+- f51: `./build.sh --test` fails for broken constraints now. on github they are only reported, until a run there has shown that they are gone on its macos too
+- f47: a title or properties that are too long for the first page go on on the next one. before, they ran off the paper and the first line of the text was lost
+- f48: a day or time that doesn't exist, such as february 31, is no date anymore, and dates in files are gregorian whatever calendar the mac has. whether a day exists is checked without a time zone, as a note can come from a place where the skipped hour of spring exists
+- f50: a release is only built with the packages that were tested. checked with two commits of intertext: a branch that moves on between the jobs changes nothing, and a build that took the newer one is refused
+- version bump: 0.48.6 to 0.48.7 (PATCH - bug fixes)
+
+### 2026-12-30 (v0.48.6, index and search)
+
+- findings f42 to f45 and f54 of the review of 2026-12-29
+- f44: a search or list that can't read the index says so and can be tried again, instead of looking empty. the sidebar keeps its notes meanwhile, and an ai query isn't sent while the notes of a context or tag couldn't be looked for. decided so because a message in the popup alone could be missed, and the user counts on those notes
+- f44: damage is noticed by reads too and repaired once, only after the tables were checked: sqlite uses the same code for a wrong statement. notes that couldn't be stored or removed are tried again without waiting for the next change
+- f42: new dates of a file whose text stayed the same, as after a sync or a restored backup, reach the list
+- f45: the sidebar reads one list instead of one for each entry. measured with 5,000 notes and 400 tags in a debug build: 0.8 to 1.1 s before, about 50 ms now. a load for an outdated text is cancelled, and notes that didn't change load nothing anymore
+- f43: the row numbers of a structured query are one bound value, and at most 64 prepared statements are kept
+- f54: the picker of queries and ai messages leaves out new names directly instead of searching all names for each row
+- notes of the same second are sorted by path now; their order depended on when they were indexed
+- version bump: 0.48.5 to 0.48.6 (PATCH - bug fixes)
+
+### 2026-12-30 (v0.48.5, drafts, metadata and answers)
+
+- findings f11, f12, f37, f41 and f46 of the review of 2026-12-29
+- f11: a save that can't copy the access rights and extended attributes of a note, such as finder tags, fails and leaves the file as it is. before, they were lost without a word. checked first: attributes the system protects copy without an error, so no note becomes impossible to save
+- f12: a saved draft is gone from its file at once, and its record names the note it becomes, so a crash in between doesn't bring it back as a second note. a draft file that can't be read is kept aside and named in a message, instead of being overwritten by the next draft
+- f37: changing the notes folder closes the link popup, and return counts only for the search it was pressed in
+- f41: a note in the trash never goes along with an ai query, also when it is open or was selected, and the popup says so. the review recommended this: nobody expects a deleted note to be sent, and links to one were refused already
+- f46: an answer is saved once, and the end of a save no longer closes or changes the popup for another question. an answer that couldn't be saved and was replaced meanwhile can be copied from the message
+- version bump: 0.48.4 to 0.48.5 (PATCH - bug fixes)
+
+### 2026-12-30 (v0.48.4, all p1 findings of the review)
+
+- fixed the remaining p1 findings of the review of 2026-12-29: f10, f19, f20, f25 to f33, f35, f38 to f40 and f53. f14 to f18 and f34 are in intertext 0.22.0, which this version needs, with parts of f27, f30 and f33
+- drawers, blocks and tags (f25 to f28): one reader each for the file drawer, blocks and file tags. a new title or tag no longer goes above a drawer that comes after blank lines, a title in a source block is left alone, a broken drawer shows instead of hiding text, `#+FILETAGS: @Trash foo` means the same to the index, the trash and a model, and pasted headings lose a known id with any line ending
+- links (f29 to f33, f35): an id that several notes or headings have leads nowhere, with a message, since any choice could be the wrong note. ids are found without sqlite now. headings are never found by their place anymore, a link that waits for an id goes in only where it was asked for, and labels and paths are written so that org reads the same
+- typing (f19, f20): what is typed while the source is ahead of the text goes to its place in the new source, and never is dropped. where both changed the same words, both stay and a notice says so
+- index (f38, f39): opening a note tells the index about its file. a locked index stays, instead of being deleted and rebuilt, and nothing but the index's own files is ever removed. new: a message when the index can't be opened, since an empty list looked as if the notes were gone
+- ai (f10, f40): a selection stays one when a context or tag of its note is added, and after stop no question about a link comes anymore
+- trash (f53): the system's trash gets only the version of a note the list showed
+- the index has version 8 and is rebuilt once, because file tags are read differently
+- two tests of printing changed: they expected that any end closes a block and that a broken drawer is left out, which is what f26 is about
+- version bump: 0.48.3 to 0.48.4 (PATCH - bug fixes)
+
+### 2026-12-30 (v0.48.3, closing the library)
+
+- fixed f09 of the review: quitting and changing the notes folder decided after one save, and an edit that came in while they waited for the draft, a question or the tabs could be lost without a word when neither the note nor its recovery record could be written
+- the library now closes itself: it saves and asks until every open note is saved or has the text that was agreed to, and takes no more changes from that moment on. a check in the app alone could not do that, since changes also come from the disk, checkboxes and the sidebar
+- editing is off from the first decision on, in the tabs and in the new note panel, and comes back with cancel. undo changed a frozen note before
+- the draft is kept before the notes are saved now, so the library is the last thing that is decided
+- found by a test: a recovery record that was planned before a save could still be written after shutting down, where the next library reads it
+- version bump: 0.48.2 to 0.48.3 (PATCH - bug fix)
+
+### 2026-12-30 (v0.48.2, exact bytes and conflicts without edits)
+
+- fixed f07 and f08 of the review, both with intertext 0.21.2, which this version needs
+- f07: a text that only differs in how its characters are spelled, such as é as one scalar or as two, counted as the same. such an edit wasn't saved, and a recovery record with one was deleted. sources are compared by their bytes now
+- the undo history behind the source view is only used again for the same bytes. the check whether the text shows the source compares bytes too, though the revisions kept it right before
+- f08: when the edits are taken back during a conflict, the note takes the file's text with the next save, on closing, and on quitting. before, the note and the index kept the old text and the bar stayed. this is the first of the two ways the review names, since there is nothing left to choose
+- left over from f05: the first text below a header that ends with a cr got a newline too many
+- version bump: 0.48.1 to 0.48.2 (PATCH - bug fixes)
+
+### 2026-12-29 (v0.48.1, release and manual checks 23:56)
+
+- 0.48.1 is released. the new check of the sparkle feed passed in its first run on github, and the online feed fits the published zip
+- the maintainer ran the four manual checks left from december 24: voiceover, a read-only folder, a pending conflict after a relaunch, and a volume without atomic exchange. all succeeded
+- the review plan has both, so only its 46 other findings are open
+
 ### 2026-12-29 (v0.48.1, release blocking findings 23:20)
 
 - fixed the findings that hold a release: f01 to f06 and f49 here, f13 in intertext 0.21.1

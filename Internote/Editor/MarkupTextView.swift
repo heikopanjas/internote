@@ -306,12 +306,35 @@ internal class MarkupTextView: NSTextView, @preconcurrency NSTextContentStorageD
         return LinkEdit(text: self.hiddenText.text.mutableString).place(for: self.selectedRange())
     }
 
-    /// Writes a link at the caret, around the selection, or in place of the link that is there. Returns whether it could.
-    internal func insert(linkTo target: String, title: String?) -> Bool {
-        guard self.isEditable == true, let place = self.linkPlace, let link = LinkEdit.link(to: target, title: title, at: place) else {
+    /// A link that is about to be written, and the text and the selection it was asked for in.
+    internal struct PendingLink {
+        fileprivate let place: LinkEdit.Place
+        fileprivate let title: String?
+        fileprivate let text: NSString
+        fileprivate let selection: NSRange
+    }
+
+    /// Where a link with this title would go now: at the caret, around the selection, or in place of the link that is there. Nil when none can.
+    internal func pendingLink(title: String?) -> PendingLink? {
+        guard self.isEditable == true, let place = self.linkPlace, LinkEdit.link(to: "x", title: title, at: place) != nil else {
+            return nil
+        }
+        return PendingLink(place: place, title: title, text: NSString(string: self.string), selection: self.selectedRange())
+    }
+
+    /// Writes the link where it was asked for. Making its target can take a moment, so this returns false when the text or the selection is another one
+    /// by now. Only the ID that a heading of the same note got for the link may have come in between.
+    internal func insert(_ link: PendingLink, to target: String) -> Bool {
+        let (range, inserted) = TextDifference.between(link.text, and: self.string as NSString)
+        let isSame = range.length == 0 && (inserted.isEmpty == true || inserted.wholeMatch(of: /(?i)(?:[ \t]*:PROPERTIES:\s+)?[ \t]*:ID:[^\r\n]*\s+(?::END:\s*)?/) != nil)
+        let shift = { (place: NSRange) in
+            return place.location >= range.location ? NSRange(location: place.location + (inserted as NSString).length, length: place.length) : place
+        }
+        let place = LinkEdit.Place(range: shift(link.place.range), label: link.place.label)
+        guard self.isEditable == true, isSame == true, self.selectedRange() == shift(link.selection), let written = LinkEdit.link(to: target, title: link.title, at: place) else {
             return false
         }
-        self.apply(HiddenText.Edit(range: place.range, replacement: link, caret: place.range.location + (link as NSString).length))
+        self.apply(HiddenText.Edit(range: place.range, replacement: written, caret: place.range.location + (written as NSString).length))
         return true
     }
 

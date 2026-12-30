@@ -13,14 +13,20 @@ internal enum PageBreaks {
         internal var isBlank = false
         /// Whether the text after it belongs to it, as after a heading.
         internal var leadsOn = false
+
+        /// The line in a text that starts further down, after this many other paragraphs.
+        internal func moved(by distance: CGFloat, paragraphs: Int) -> Line {
+            return Line(top: self.top + distance, bottom: self.bottom + distance, paragraph: self.paragraph + paragraphs, isBlank: self.isBlank, leadsOn: self.leadsOn)
+        }
     }
 
-    /// The lines of each page. Blank lines at the top of a page are left out. There is always a page, also without a line.
-    internal static func pages(_ lines: [Line], firstHeight: CGFloat, height: CGFloat) -> [Range<Int>] {
+    /// The lines of each page. Blank lines at the top of a page are left out. There is always a page, also without a line,
+    /// and a line that is higher than a page has one of its own.
+    internal static func pages(_ lines: [Line], height: CGFloat) -> [Range<Int>] {
         var pages: [Range<Int>] = []
         var start = Self.next(in: lines, from: 0)
         while start < lines.count {
-            let limit = lines[start].top + (pages.isEmpty == true ? firstHeight : height)
+            let limit = lines[start].top + height
             var end = start + 1
             while end < lines.count, lines[end].bottom <= limit {
                 end += 1

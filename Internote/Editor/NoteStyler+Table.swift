@@ -127,11 +127,11 @@ extension NoteStyler {
             }
         }
         let source = string.substring(with: cell)
-        for match in source.matches(of: /\[\[([^\[\]]+)\]\]/) {
+        for match in OrgLinks.matches(in: source) where match.label == nil {
             var attributes = self.typography.attributes(text: self.style(look.block.textStyle, isHeader: isHeader), block: look.block.blockStyle, language: self.language)
-            attributes[.link] = String(match.1)
+            attributes[.link] = String(match.target)
             attributes[.foregroundColor] = NSColor.controlAccentColor
-            pieces.append((cell.location + NSRange(match.range, in: source).location, NSAttributedString(string: String(match.1), attributes: attributes)))
+            pieces.append((cell.location + NSRange(match.range, in: source).location, NSAttributedString(string: String(match.target), attributes: attributes)))
         }
         let text = NSMutableAttributedString()
         for piece in pieces.sorted(by: { $0.location < $1.location }) {

@@ -3,7 +3,7 @@
 
 Press =⌘P= to print the open note. *File › Export as PDF…* saves it as a file.
 
-The first page has the title and the properties you show above the text. The other pages have a small title, and every page has its number. The sharing is never printed.
+The first page starts with the title and the properties you show above the text. The other pages have a small title, and every page has its number. The sharing is never printed.
 
 Pages use the font and spacing from your [[file:look.org][settings]], in a smaller size that suits paper. A heading always stays with the text below it.
 

@@ -395,20 +395,20 @@ internal struct NoteStyler {
     ) -> [NSRange] {
         var targets: [NSRange] = []
         let source = text.mutableString.substring(with: lines)
-        for match in source.matches(of: /\[\[([^\[\]]+)\](?:\[([^\[\]]+)\])?\]/) {
+        for match in OrgLinks.matches(in: source) {
             let range = NSRange(match.range, in: source)
             let start = lines.location + range.location
             guard covered.contains(start) == false else {
                 continue
             }
-            let target = NSRange(match.1.startIndex ..< match.1.endIndex, in: source)
+            let target = NSRange(match.target.startIndex ..< match.target.endIndex, in: source)
             var shown = NSRange(location: lines.location + target.location, length: target.length)
-            if let description = match.2 {
+            if let description = match.label {
                 let label = NSRange(description.startIndex ..< description.endIndex, in: source)
                 shown = NSRange(location: lines.location + label.location, length: label.length)
             }
             else {
-                let destination = String(match.1)
+                let destination = String(match.target)
                 text.addAttributes([.link: destination, .toolTip: destination, .foregroundColor: NSColor.controlAccentColor], range: shown)
                 covered.add(in: shown)
                 targets.append(shown)

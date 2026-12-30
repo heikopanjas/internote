@@ -267,6 +267,9 @@
     "Copy  ⇧⌘C" : {
 
     },
+    "Copy Answer" : {
+
+    },
     "Couldn't be read: %@." : {
 
     },
@@ -311,6 +314,9 @@
 
     },
     "Don't Allow  ⌘D" : {
+
+    },
+    "Don't Copy" : {
 
     },
     "Edit" : {
@@ -406,6 +412,9 @@
     "In both" : {
 
     },
+    "In the Trash, not sent: %@." : {
+
+    },
     "In the note header" : {
 
     },
@@ -430,6 +439,9 @@
     "Internote asks you before a link is read, except for public notes." : {
 
     },
+    "Internote can't list your notes right now." : {
+
+    },
     "Internote cannot find your notes folder anymore. Choose it again to continue." : {
 
     },
@@ -443,6 +455,9 @@
 
     },
     "Internote couldn't keep your unsaved new note." : {
+
+    },
+    "Internote couldn't look for the notes of %@. Press Return to try again, or remove them." : {
 
     },
     "Internote couldn't make this link." : {
@@ -459,6 +474,12 @@
       }
     },
     "Internote couldn't reach %@. Check your internet connection." : {
+
+    },
+    "Internote couldn't read its index. This list may be incomplete or out of date." : {
+
+    },
+    "Internote couldn't read the draft of your new note." : {
 
     },
     "Internote couldn't save %lld notes." : {
@@ -488,10 +509,16 @@
     "Iowan Old Style" : {
 
     },
+    "It kept the file, so you can see what is in it:\n%@" : {
+
+    },
     "Italic" : {
 
     },
     "Its file no longer exists." : {
+
+    },
+    "Its index couldn't be opened, perhaps because another copy of Internote is using it. Your notes are safe. Quit Internote and open it again." : {
 
     },
     "Ivory" : {
@@ -849,6 +876,9 @@
     "Settings…" : {
 
     },
+    "Several notes or headings have the ID of this link." : {
+
+    },
     "Sharing" : {
 
     },
@@ -999,6 +1029,9 @@
     "The first %lld notes" : {
 
     },
+    "The heading has an ID that doesn't work for links, or that is used twice. Show the source (⌘.) to correct it." : {
+
+    },
     "The lock beside a note’s title says whether the note may be shared: a public one may, a protected one only after you agree, a private one never. This is the choice for notes that don’t say." : {
 
     },
@@ -1009,6 +1042,15 @@
 
     },
     "The properties show in the note header." : {
+
+    },
+    "The search didn't work. Press Return to try again." : {
+
+    },
+    "The search didn't work. These notes may be out of date." : {
+
+    },
+    "The search for notes didn't work." : {
 
     },
     "The target of this link isn't in your notes." : {
@@ -1042,6 +1084,9 @@
 
     },
     "This parenthesis was never opened." : {
+
+    },
+    "This passage was changed elsewhere while you were typing. Check what is there now." : {
 
     },
     "Tight" : {
@@ -1130,6 +1175,9 @@
 
     },
     "Writing…" : {
+
+    },
+    "You asked another question meanwhile. Copy the answer to paste it somewhere else." : {
 
     },
     "Your %@ credit or spending limit is used up." : {

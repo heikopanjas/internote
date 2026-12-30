@@ -18,29 +18,37 @@ internal struct AttachmentCollector {
     }
 
     internal let library: NotesLibrary
-    /// Nil without an index, in which case contexts and tags have no notes.
+    /// Nil without an index, in which case nobody knows the notes of contexts and tags.
     internal let store: NoteIndexStore?
     internal var limit = Self.standardLimit
     /// The sharing of notes without one of their own.
     internal var standardSharing = NoteSharing.protected
 
-    /// What the user picked by hand always goes along, whatever its size. Then come the notes of contexts and tags, the newest first, as
-    /// long as there is room; one that is too long doesn't keep out the shorter ones after it. Deleted notes stay out, and private ones
-    /// in every case, a selection from one included. So do notes whose file has another text than the open note, and a selection from a text
+    /// What the user picked by hand goes along whatever its size. Then come the notes of contexts and tags, the newest first, as
+    /// long as there is room; one that is too long doesn't keep out the shorter ones after it. Deleted and private notes
+    /// stay out in every case, also when they were picked by hand, a selection from one included. Of a note with something selected only that goes along, whatever contexts and tags the note has: the
+    /// user chose a part of it. Notes stay out too whose file has another text than the open note, and a selection from a text
     /// that isn't there anymore.
     internal func attachments(for sources: [AISource]) async -> AIAttachments {
         var result = AIAttachments()
         var attached: Set<URL> = []
+        var excerpted: Set<URL> = []
         for source in sources {
             switch source {
                 case .selection(let text, let shown, let url):
+                    excerpted.insert(url.standardizedFileURL)
                     guard let current = await self.library.current(url) else {
                         result.leftOut.append(self.library.title(of: url))
                         break
                     }
-                    let note = self.found(current, modified: nil).note
+                    let found = self.found(current, modified: nil)
+                    let note = found.note
                     if note.sharing == .private {
                         result.withheld.append(note.title)
+                        attached.insert(current.url)
+                    }
+                    else if found.isDeleted == true {
+                        result.deleted.append(note.title)
                         attached.insert(current.url)
                     }
                     else if current.isUnsettled == true || current.source.utf8.suffix(shown.utf8.count).elementsEqual(shown.utf8) == false {
@@ -62,9 +70,13 @@ internal struct AttachmentCollector {
             return mention
         }
         var room = self.limit - result.characterCount
-        for note in await self.notes(with: mentions) {
+        guard let tagged = await self.notes(with: mentions) else {
+            result.unsearched = mentions
+            return result
+        }
+        for note in tagged {
             let url = self.library.folder.appending(path: note.path).standardizedFileURL
-            guard attached.insert(url).inserted == true else {
+            guard excerpted.contains(url) == false, attached.insert(url).inserted == true else {
                 continue
             }
             // Hardly any note fits into the last bit, so the rest isn't even read.
@@ -80,13 +92,13 @@ internal struct AttachmentCollector {
         return result
     }
 
-    /// The notes with any of the contexts and tags, the newest first.
-    private func notes(with mentions: [Mention]) async -> [NoteSummary] {
+    /// The notes with any of the contexts and tags, the newest first; nil when the index can't say.
+    private func notes(with mentions: [Mention]) async -> [NoteSummary]? {
         guard mentions.isEmpty == false else {
             return []
         }
         let queries = mentions.map { $0.kind == .context ? Query.context($0.name) : .tag($0.name) }
-        return (try? await self.store?.notes(matching: .any(queries), limit: nil)) ?? []
+        return try? await self.store?.notes(matching: .any(queries), limit: nil)
     }
 
     /// Adds one note. With `mentions` it comes from one of these contexts and tags and has to fit into `room`.
@@ -103,6 +115,9 @@ internal struct AttachmentCollector {
         }
         if found.note.sharing == .private {
             result.withheld.append(found.note.title)
+        }
+        else if found.isDeleted == true {
+            result.deleted.append(found.note.title)
         }
         else if found.isUnsettled == true || found.note.text.count > room {
             result.leftOut.append(found.note.title)

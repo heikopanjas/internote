@@ -51,6 +51,10 @@ internal enum NoteFiles {
         guard stat(url.path(percentEncoded: false), &info) == 0, info.st_mode & S_IFMT == S_IFREG else {
             return nil
         }
+        return Self.dates(info)
+    }
+
+    private static func dates(_ info: stat) -> NoteFileDates {
         return NoteFileDates(created: Self.date(info.st_birthtimespec), modified: Self.date(info.st_mtimespec))
     }
 
@@ -73,7 +77,7 @@ internal enum NoteFiles {
             guard let text = String(data: data, encoding: .utf8) else {
                 return .unreadable(String(localized: "The file isn't UTF-8 text."))
             }
-            return .content(NoteFileContent(url: url, text: text, version: Self.version(of: data)))
+            return .content(NoteFileContent(url: url, text: text, version: Self.version(of: data), dates: Self.dates(info)))
         }
         catch {
             return .unreadable(error.localizedDescription)

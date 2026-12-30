@@ -1,15 +1,23 @@
 import Foundation
 import SQLite3
 
-/// One connection to an SQLite database, with a cache of prepared statements.
+/// One connection to an SQLite database, with a cache of the prepared statements that were used last.
 ///
 /// Not thread-safe: `NoteIndexStore`, an actor, is its only owner. Foreign keys are on.
 internal final class SQLiteConnection {
+    /// How long to wait for a lock of another connection, in milliseconds.
+    private static let patience: Int32 = 2_000
     /// Tells SQLite to copy bound text, which Swift frees after the call.
     private static let transient = unsafeBitCast(-1, to: sqlite3_destructor_type.self)
 
+    /// The most prepared statements that are kept. A structured query has a statement for each shape it can have, so there is no end of them.
+    internal static let statementLimit = 64
+
     private let handle: OpaquePointer
-    private var statements: [String: OpaquePointer] = [:]
+    /// With the number of the run that used it last.
+    private var statements: [String: (pointer: OpaquePointer, lastRun: Int)] = [:]
+    /// How many statements ran.
+    internal private(set) var runCount = 0
 
     /// Opens or creates the database file at `url`.
     internal init(url: URL) throws {
@@ -22,12 +30,13 @@ internal final class SQLiteConnection {
             throw error
         }
         self.handle = opened
+        sqlite3_busy_timeout(opened, Self.patience)
         try self.execute("PRAGMA foreign_keys = ON")
     }
 
     deinit {
         for statement in self.statements.values {
-            sqlite3_finalize(statement)
+            sqlite3_finalize(statement.pointer)
         }
         sqlite3_close_v2(self.handle)
     }
@@ -49,6 +58,11 @@ internal final class SQLiteConnection {
         var rows: [Row] = []
         try self.step(sql, values) { rows.append(row($0)) }
         return rows
+    }
+
+    /// How many prepared statements are kept.
+    internal var statementCount: Int {
+        return self.statements.count
     }
 
     /// The rowid of the last inserted row.
@@ -113,14 +127,20 @@ internal final class SQLiteConnection {
     }
 
     private func prepared(_ sql: String) throws -> OpaquePointer {
+        self.runCount += 1
         if let statement = self.statements[sql] {
-            return statement
+            self.statements[sql]?.lastRun = self.runCount
+            return statement.pointer
         }
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(self.handle, sql, -1, &statement, nil) == SQLITE_OK, let prepared = statement else {
             throw self.lastError()
         }
-        self.statements[sql] = prepared
+        if self.statements.count >= Self.statementLimit, let oldest = self.statements.min(by: { $0.value.lastRun < $1.value.lastRun }) {
+            sqlite3_finalize(oldest.value.pointer)
+            self.statements[oldest.key] = nil
+        }
+        self.statements[sql] = (prepared, self.runCount)
         return prepared
     }
 

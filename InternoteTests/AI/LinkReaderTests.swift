@@ -254,6 +254,23 @@ struct LinkReaderTests {
         #expect(self.log.reports == [LinkReport(request: .note("Neuer Titel"), outcome: outcome)])
     }
 
+    /// A model gets none of several notes with the same ID, and none that lost the ID a moment ago.
+    @Test func anIDHasToNameOneNote() async throws {
+        try self.base.notes.write("copy.org", ":PROPERTIES:\n:ID: 3b6f\n:END:\nKopie\n")
+        await self.library.scan()
+        let several = await self.read("id:3b6f", with: self.reader("[[id:3b6f]]"))
+        #expect(several.isError == true)
+        #expect(several.text.hasPrefix("Several notes have this ID") == true)
+        try self.base.notes.write("copy.org", "Kopie\n")
+        try self.base.notes.write("list.org", "Ersatz\n")
+        await self.library.scan()
+        try self.base.notes.write("copy.org", ":PROPERTIES:\n:ID: neu\n:END:\nKopie\n")
+        await self.library.scan()
+        try self.base.notes.write("copy.org", "Ersetzt\n")
+        #expect(await self.read("id:neu", with: self.reader("[[id:neu]]")).isError == true)
+        #expect(self.log.asked.isEmpty == true)
+    }
+
     @Test func aNoteDeletedDuringTheQuestionIsNotRead() async throws {
         let reader = self.reader("[[id:3b6f]]")
         let notes = self.base.notes

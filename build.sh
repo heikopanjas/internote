@@ -30,6 +30,9 @@ NOTARIZE_PROFILE="${NOTARIZE_PROFILE:-Panjas-Notarize}"
 # Set by CI, whose notarytool profile is in a temporary keychain and whose run number becomes CFBundleVersion.
 NOTARIZE_KEYCHAIN="${NOTARIZE_KEYCHAIN:-}"
 BUILD_NUMBER="${BUILD_NUMBER:-1}"
+# Also set by CI: the packages the tests ran with, from Scripts/package-versions.py. A release with others fails.
+TESTED_PACKAGES="${TESTED_PACKAGES:-}"
+RELEASE_PACKAGES="${BUILD_DIR}/${APP_NAME}-${VERSION}.packages.json"
 # Apple Silicon only. Debug builds and tests name the architecture; an archive must use the generic destination.
 DEBUG_DESTINATION="platform=macOS,arch=arm64"
 RELEASE_DESTINATION="generic/platform=macOS"
@@ -63,6 +66,7 @@ Signed builds need the "${PROFILE_NAME}" provisioning profile in:
 Notarization uses the notarytool keychain profile ${NOTARIZE_PROFILE}.
 Override it with NOTARIZE_PROFILE=<name>, and its keychain with NOTARIZE_KEYCHAIN=<path>.
 BUILD_NUMBER=<n> sets the build number of a release (1 by default).
+TESTED_PACKAGES=<file> makes a release fail unless it is built with the packages in this file.
 EOF
 }
 
@@ -101,6 +105,10 @@ fi
 
 if [ "$RELEASE" = true ]; then
     CLEAN=true
+    if [ -n "$TESTED_PACKAGES" ] && [ ! -f "$TESTED_PACKAGES" ]; then
+        echo "Error: the list of tested packages is missing: ${TESTED_PACKAGES}" >&2
+        exit 1
+    fi
 fi
 
 require_tools() {
@@ -138,7 +146,9 @@ require_profile() {
 
 # With pipefail the exit status is still that of xcodebuild.
 xcodebuild_common() {
-    xcodebuild -project "$PROJECT" -scheme "$SCHEME" -derivedDataPath "$BUILD_DIR" -clonedSourcePackagesDirPath "$PACKAGES_DIR" "$@" 2>&1 |
+    # With a list of tested packages Xcode must not look for newer ones.
+    xcodebuild -project "$PROJECT" -scheme "$SCHEME" -derivedDataPath "$BUILD_DIR" -clonedSourcePackagesDirPath "$PACKAGES_DIR" \
+        ${TESTED_PACKAGES:+-onlyUsePackageVersionsFromResolvedFile} "$@" 2>&1 |
         "${ROOT}/Scripts/hide-stale-files.sh"
 }
 
@@ -189,6 +199,9 @@ run_tests() {
     "${ROOT}/Scripts/sync-strings.sh" --check
     echo "==> Checking coverage..."
     "${ROOT}/Scripts/coverage-gate.sh" "$RESULT_BUNDLE"
+    echo "==> Checking the layout..."
+    # The runner has another macOS than the one the layout is checked on by hand, so there it is only reported.
+    "${ROOT}/Scripts/layout-gate.sh" ${GITHUB_ACTIONS:+--report} "$RESULT_BUNDLE"
     echo "==> Tests, lint, and coverage passed."
 }
 
@@ -210,12 +223,17 @@ build_release() {
     require_profile
     echo "==> Cleaning (Release)..."
     xcodebuild_common -destination "$RELEASE_DESTINATION" clean -quiet
-    rm -rf "$ARCHIVE_PATH" "$EXPORT_PATH" "${BUILD_DIR}/${APP_NAME}.zip"
+    rm -rf "$ARCHIVE_PATH" "$EXPORT_PATH" "${BUILD_DIR}/${APP_NAME}.zip" "$RELEASE_PACKAGES"
     mkdir -p "$BUILD_DIR"
 
     echo "==> Archiving (Release)..."
     xcodebuild_common -configuration Release -destination "$RELEASE_DESTINATION" -archivePath "$ARCHIVE_PATH" \
         CURRENT_PROJECT_VERSION="$BUILD_NUMBER" archive -quiet
+    echo "==> Checking the packages..."
+    "${ROOT}/Scripts/package-versions.py" record "$RELEASE_PACKAGES"
+    if [ -n "$TESTED_PACKAGES" ]; then
+        "${ROOT}/Scripts/package-versions.py" check "$TESTED_PACKAGES" >/dev/null
+    fi
     echo "==> Exporting with Developer ID signing..."
     xcodebuild -exportArchive -archivePath "$ARCHIVE_PATH" -exportPath "$EXPORT_PATH" -exportOptionsPlist "$EXPORT_PLIST" -quiet
 

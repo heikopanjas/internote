@@ -41,7 +41,21 @@ jobs:
           include-hidden-files: true
           overwrite: true
 
-      # Intertext is followed on a branch, so the app must be built with the commit that was tested here.
+      # Intertext is followed on a branch, so the app must be built with the commit that was tested here. The resolved file makes Xcode take it, and
+      # the record, from the sources that were really checked out, lets the build prove that it did.
+      - name: Record The Tested Packages
+        run: Scripts/package-versions.py record .build/tested-packages.json
+
+      - name: Upload The Tested Packages
+        uses: actions/upload-artifact@v7
+        with:
+          name: tested-packages
+          path: .build/tested-packages.json
+          if-no-files-found: error
+          # .build is a hidden folder.
+          include-hidden-files: true
+          overwrite: true
+
       - name: Upload Package Versions
         uses: actions/upload-artifact@v7
         with:

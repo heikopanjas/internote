@@ -13,14 +13,16 @@ Internote keeps the key in your keychain. If you use iCloud Keychain, your other
 
 * Ask
 
-Press =⇧⌘I=, type your question, and press Return. The open note goes along with it, or only the text you selected.
+Press =⇧⌘I=, type your question, and press Return. The open note goes along with it, or only the text you selected. A selection stays one, also when you add a context or tag that its note has.
 
 To add more notes, type =@= or =#= and choose a context or a tag. The line below the question says how many notes and characters go along, and to whom.
 
 - *Private* notes never go along. The popup names the ones it holds back.
+- Notes in the *Trash* stay out too, even when one is open. Put the note back to ask about it.
 - A note whose file another app changed while you have unsaved edits stays out until you choose a version.
 - For *protected* notes Internote asks each time. =⌘↩= sends them, =⌘D= leaves them out.
 - Contexts and tags add up to 200,000 characters, the newest notes first. The popup names the notes that didn't fit.
+- If Internote can't look for the notes of a context or tag, it sends nothing. Press Return to try again, or remove the context or tag.
 
 Escape stops an answer.
 

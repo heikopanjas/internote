@@ -46,6 +46,8 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     internal var onInsert: (String) -> Void = { _ in }
     /// Saves an answer as a new note, and returns whether that worked.
     internal var onSave: (String) async -> Bool = { _ in false }
+    /// Called with an answer that couldn't be saved and doesn't show anymore, since another question took its place.
+    internal var onUnsaved: (String) -> Void = { _ in }
     internal var onOpenLink: (String) -> Void = { _ in }
     /// The websites that aren't asked about.
     internal var allowedWebsites: () -> [WebDomain] = { [] }
@@ -68,6 +70,12 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     internal private(set) var collectTask: Task<Void, Never>?
     internal private(set) var answerTask: Task<Void, Never>?
     internal private(set) var saveTask: Task<Void, Never>?
+    /// While an answer is saved, none is saved again.
+    private var isSaving = false
+    /// Counts the questions that were sent, so the end of a save is told to the answer it belongs to.
+    private var answerCount = 0
+    /// Counts how often the popup opened. A save closes only the one it was started in.
+    private var showCount = 0
     /// What became of the links the model asked for.
     internal private(set) var reports: [LinkReport] = []
     /// Waits for the user's word on a link.
@@ -146,6 +154,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
             return false
         }
         self.sources = [self.currentSource()].compactMap(\.self) + mentions
+        self.showCount += 1
         self.panel.show(over: window, under: anchor)
         self.sourcesChanged()
         self.showState()
@@ -273,6 +282,14 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         self.view.withheldLabel.isHidden = withheld.isEmpty
         self.view.withheldLabel.stringValue = String(localized: "Private, not sent: \(Self.list(withheld)).")
         self.view.withheldLabel.toolTip = withheld.joined(separator: "\n")
+        let deleted = self.attachments?.deleted ?? []
+        self.view.deletedLabel.isHidden = deleted.isEmpty
+        self.view.deletedLabel.stringValue = String(localized: "In the Trash, not sent: \(Self.list(deleted)).")
+        self.view.deletedLabel.toolTip = deleted.joined(separator: "\n")
+        let unsearched = (self.attachments?.unsearched ?? []).map { "\($0.kind.rawValue)\($0.name)" }
+        self.view.unsearchedLabel.isHidden = unsearched.isEmpty
+        self.view.unsearchedLabel.stringValue = String(
+            localized: "Internote couldn't look for the notes of \(unsearched.joined(separator: ", ")). Press Return to try again, or remove them.")
         self.updateHeight()
     }
 
@@ -336,6 +353,11 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         guard self.message.isEmpty == false, self.state.isRunning == false, self.isOutdated == false, let attachments = self.attachments else {
             return
         }
+        guard attachments.unsearched.isEmpty == true else {
+            // Notes the user counts on may be missing, so nothing goes out before they were looked for.
+            self.sourcesChanged()
+            return
+        }
         guard attachments.notes.allSatisfy({ $0.sharing == .public }) == true else {
             self.earlierState = self.state
             self.show(.confirming(attachments.notes))
@@ -357,6 +379,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         let query = AIQuery(
             message: self.message, attachments: notes, choice: self.shownChoice, canReadLinks: self.canReadLinks(in: LinkScope(message: self.message, attachments: notes)),
             websites: self.allowedWebsites())
+        self.answerCount += 1
         self.text = ""
         self.reports = []
         self.state = .waiting
@@ -385,16 +408,35 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     private var handlers: AIAnswerHandlers {
         return AIAnswerHandlers(
-            onProgress: { self.receive($0) }, allows: { await self.ask(about: $0) }, onReading: { self.show(.reading($0)) }, onReport: { self.add($0) })
+            onProgress: { progress in
+                Self.unlessStopped { self.receive(progress) }
+            }, allows: { await self.ask(about: $0) },
+            onReading: { request in
+                Self.unlessStopped { self.show(.reading(request)) }
+            },
+            onReport: { report in
+                Self.unlessStopped { self.add(report) }
+            })
     }
 
-    /// Asks the user about a link and waits for the answer, also while the popup is closed.
+    /// Runs `work` unless the answer whose task this is was stopped. What it still had under way then no longer matters to anyone.
+    private static func unlessStopped(_ work: () -> Void) -> Void {
+        if Task.isCancelled == false {
+            work()
+        }
+    }
+
+    /// Asks the user about a link and waits for the answer, also while the popup is closed. An answer that was stopped before it came to asking doesn't
+    /// ask anymore: nobody would expect the question, and it would wait forever.
     private func ask(about request: LinkRequest) async -> Bool {
+        guard Task.isCancelled == false else {
+            return false
+        }
         self.show(.asking(request))
         self.announce(self.view.questionLabel.stringValue)
         let isAllowed = await withCheckedContinuation { self.decision = $0 }
-        self.show(.waiting)
-        return isAllowed
+        Self.unlessStopped { self.show(.waiting) }
+        return isAllowed && Task.isCancelled == false
     }
 
     private func show(_ state: State) -> Void {
@@ -571,6 +613,7 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
             button.isHidden = canUse == false
         }
         self.view.insertButton.isEnabled = self.canInsert()
+        self.view.saveButton.isEnabled = self.isSaving == false
         self.view.question = nil
         self.view.questionLabel.toolTip = nil
         self.view.website = nil
@@ -645,9 +688,13 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
 
     @objc internal func copyAnswer(_ sender: Any?) -> Void {
         if self.canUseAnswer == true {
-            self.pasteboard.clearContents()
-            self.pasteboard.setString(self.text, forType: .string)
+            self.copy(self.text)
         }
+    }
+
+    internal func copy(_ answer: String) -> Void {
+        self.pasteboard.clearContents()
+        self.pasteboard.setString(answer, forType: .string)
     }
 
     /// Puts the answer into the note and closes the popup, so the user sees it there.
@@ -658,16 +705,30 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         }
     }
 
+    /// Saves the answer that shows now, once. Its end only matters here while that answer still shows and nothing else is asked.
     @objc internal func saveAnswer(_ sender: Any?) -> Void {
-        guard self.canUseAnswer == true else {
+        guard self.canUseAnswer == true, self.isSaving == false else {
             return
         }
+        let text = self.text
+        let answer = self.answerCount
+        let shown = self.showCount
+        self.isSaving = true
+        self.showState()
         self.saveTask = Task {
-            if await self.onSave(self.text) == true {
-                self.close()
-            }
-            else {
+            let isSaved = await self.onSave(text)
+            self.isSaving = false
+            let isCurrent = answer == self.answerCount && self.state.isRunning == false
+            if isSaved == false, isCurrent == true {
                 self.finish(.failed(String(localized: "Internote couldn't save the answer as a note.")))
+                return
+            }
+            self.showState()
+            if isSaved == false {
+                self.onUnsaved(text)
+            }
+            else if isCurrent == true, shown == self.showCount {
+                self.close()
             }
         }
     }

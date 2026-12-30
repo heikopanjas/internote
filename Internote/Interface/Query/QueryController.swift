@@ -25,6 +25,7 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, ButtonPopup
     internal var store: NoteIndexStore? {
         didSet {
             if self.store !== oldValue {
+                self.hasFailed = false
                 self.show([], selecting: nil)
                 self.reload()
             }
@@ -35,6 +36,10 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, ButtonPopup
     internal private(set) var openTask: Task<Void, Never>?
     private var loadCount = 0
     private var hasQuery = false
+    /// Whether the last search couldn't read the index.
+    private var hasFailed = false
+    /// The query whose notes show.
+    private var shownQuery: Query?
     private var error: QueryError?
     /// Whether an unfinished query is reported too, since Return was pressed.
     private var isReportingUnfinished = false
@@ -104,15 +109,37 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, ButtonPopup
         self.loadCount += 1
         let number = self.loadCount
         self.hasQuery = query != nil
+        self.loadTask?.cancel()
         guard let query = query, let store = self.store else {
+            self.hasFailed = false
             self.show([], selecting: nil)
             return
         }
         self.loadTask = Task {
-            let notes = (try? await store.notes(matching: query)) ?? []
-            if number == self.loadCount {
-                self.show(notes, selecting: path)
+            let result: Result<[NoteSummary], any Error>
+            do {
+                result = .success(try await store.notes(matching: query))
             }
+            catch {
+                result = .failure(error)
+            }
+            guard number == self.loadCount else {
+                return
+            }
+            // The notes of the same query are still the best there is; those of another one, or of an index that is closed, would be wrong.
+            var notes = self.shownQuery == query ? self.notes : []
+            self.hasFailed = false
+            switch result {
+                case .success(let found):
+                    notes = found
+                case .failure(let error):
+                    self.hasFailed = true
+                    if error as? SQLiteError == .closed {
+                        notes = []
+                    }
+            }
+            self.shownQuery = query
+            self.show(notes, selecting: path)
         }
     }
 
@@ -127,6 +154,10 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, ButtonPopup
     private var statusText: String {
         if let error = self.reportedError {
             return error.message
+        }
+        guard self.hasFailed == false else {
+            return self.notes.isEmpty == true
+                ? String(localized: "The search didn't work. Press Return to try again.") : String(localized: "The search didn't work. These notes may be out of date.")
         }
         switch self.notes.count {
             case 0:
@@ -147,7 +178,7 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, ButtonPopup
     private func updateStatus() -> Void {
         self.list.keysLabel.isHidden = self.notes.isEmpty
         self.markError()
-        self.list.say(self.statusText, isError: self.reportedError != nil, isShown: self.isShown)
+        self.list.say(self.statusText, isError: self.reportedError != nil || self.hasFailed == true, isShown: self.isShown)
     }
 
     /// Shows in red which part of the query is wrong. A composition, such as a dead key's, has a look of its own.
@@ -196,6 +227,9 @@ internal final class QueryController: NSObject, NSTextFieldDelegate, ButtonPopup
             await self.loadTask?.value
             if let note = self.selectedNote {
                 self.open(note, inNewTab: inNewTab)
+            }
+            else if self.hasFailed == true {
+                self.reload()
             }
             else {
                 self.isReportingUnfinished = true

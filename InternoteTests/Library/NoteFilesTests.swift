@@ -72,7 +72,9 @@ struct NoteFilesTests {
 
     @Test func readReturnsTextAndVersionOfUTF8Files() throws {
         let url = try self.notes.write("a.org", "Grüße\n")
-        #expect(NoteFiles.read(url) == .content(NoteFileContent(url: url, text: "Grüße\n", version: NoteFiles.version(of: Data("Grüße\n".utf8)))))
+        let content = try #require(NoteFiles.read(url).content)
+        #expect(content == NoteFileContent(url: url, text: "Grüße\n", version: NoteFiles.version(of: Data("Grüße\n".utf8)), dates: content.dates))
+        #expect(content.dates != nil)
     }
 
     @Test func readTellsMissingFromUnreadableFiles() throws {

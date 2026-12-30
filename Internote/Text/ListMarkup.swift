@@ -17,11 +17,13 @@ internal enum ListMarkup {
         guard text.contains(Self.noBreakSpace) == true else {
             return text
         }
-        return text.split(separator: "\n", omittingEmptySubsequences: false).map { line in
+        return SourceLines(text).map { source in
+            let line = source.text
+            let ending = String(decoding: source.ending, as: UTF8.self)
             guard let markup = line.prefixMatch(of: /[ \t]*(?:[-+*]+|\d+[.)])[ \t\u{00A0}]+(?:\[[ xX\-\u{00A0}]\][ \t\u{00A0}]*)?/) else {
-                return String(line)
+                return line + ending
             }
-            return markup.output.replacingOccurrences(of: Self.noBreakSpace, with: " ") + line[markup.range.upperBound...]
-        }.joined(separator: "\n")
+            return markup.output.replacingOccurrences(of: Self.noBreakSpace, with: " ") + line[markup.range.upperBound...] + ending
+        }.joined()
     }
 }

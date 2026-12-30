@@ -1,7 +1,7 @@
 import Foundation
 import IntertextHost
 
-/// How a file gets into a note's place. Each returns 0 or the error code of the system.
+/// How a file gets into a note's place, with everything the old one had. Each returns 0 or the error code of the system.
 internal struct FileMoves: Sendable {
     internal static let live = FileMoves()
 
@@ -9,6 +9,13 @@ internal struct FileMoves: Sendable {
     internal var exchange: @Sendable (URL, URL) -> Int32 = Self.exchange
     /// Gives a file another name, only while no file has that one, and returns `EEXIST` when there is one.
     internal var place: @Sendable (URL, URL) -> Int32 = { Self.place($0, at: $1) }
+
+    /// Gives the second file the access control list and the extended attributes of the first, such as Finder tags. A volume without them has none to lose.
+    internal var copyMetadata: @Sendable (URL, URL) -> Int32 = { original, copy in
+        let result = copyfile(original.path(percentEncoded: false), copy.path(percentEncoded: false), nil, copyfile_flags_t(COPYFILE_ACL | COPYFILE_XATTR))
+        let code = errno
+        return result == 0 || code == ENOTSUP ? 0 : code
+    }
 
     /// The volume is asked first: FAT reports success and replaces the second file instead.
     private static func exchange(_ first: URL, _ second: URL) -> Int32 {

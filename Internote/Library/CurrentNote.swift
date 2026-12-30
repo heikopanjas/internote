@@ -14,7 +14,7 @@ internal struct CurrentNote: Sendable {
     internal let fileSource: String?
 
     internal var title: String {
-        return NoteRecord.title(of: self.document, fileName: self.url.deletingPathExtension().lastPathComponent)
+        return NoteRecord.title(of: self.document, source: self.source, fileName: self.url.deletingPathExtension().lastPathComponent)
     }
 
     /// Whether nobody knows yet which text is the note's.
@@ -35,7 +35,7 @@ internal struct CurrentNote: Sendable {
 
     /// Whether it still has one of these contexts and tags, the way the index finds it: file tags, `#+CATEGORY:`, and those of headings.
     internal func hasAny(of mentions: [Mention]) -> Bool {
-        let own = self.document.metadata.tags.map { Mention(orgTag: $0) } + NoteRecord.sourceMentions(in: self.document)
+        let own = NoteFileTags.mentions(in: self.source) + NoteRecord.sourceMentions(in: self.document)
         return own.contains { name in mentions.contains(where: name.isSame) }
     }
 }

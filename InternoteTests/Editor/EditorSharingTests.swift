@@ -184,7 +184,7 @@ struct EditorSharingTests {
         #expect(self.editor.sharing == .public)
         #expect(self.editor.canEditHeader == true)
         #expect(self.editor.header.sharingBadge.own == .public)
-        self.editor.freeze()
+        self.editor.isFrozen = true
         #expect(self.editor.header.sharingBadge.isEnabled == false)
         #expect(self.editor.canEditHeader == false)
         self.editor.set(sharing: .private)

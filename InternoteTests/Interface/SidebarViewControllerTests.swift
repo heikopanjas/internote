@@ -1,4 +1,5 @@
 import AppKit
+import IntertextHost
 import Testing
 
 @testable import Internote
@@ -13,7 +14,7 @@ struct SidebarViewControllerTests {
 
     static func note(_ path: String, _ title: String, sharing: NoteSharing? = nil) -> NoteSummary {
         return NoteSummary(
-            path: path, title: title, contexts: [], tags: [], modified: Date(timeIntervalSince1970: 0), sharing: sharing, excerpt: "")
+            path: path, title: title, contexts: [], tags: [], modified: Date(timeIntervalSince1970: 0), sharing: sharing, version: DiskVersion(title), excerpt: "")
     }
 
     static var content: SidebarContent {
@@ -231,8 +232,8 @@ struct SidebarViewControllerTests {
     @Test func deleteMovesTheSelectedNoteOnly() throws {
         let sidebar = SidebarViewController()
         var deleted: [String] = []
-        sidebar.onDelete = { path, isTrashed in
-            #expect(isTrashed == false)
+        sidebar.onDelete = { path, version in
+            #expect(version == nil)
             deleted.append(path)
         }
         sidebar.show(Self.content)
@@ -261,7 +262,7 @@ struct SidebarViewControllerTests {
         let sidebar = SidebarViewController()
         var deleted: [String] = []
         var restored: [String] = []
-        sidebar.onDelete = { path, isTrashed in deleted.append("\(path) \(isTrashed)") }
+        sidebar.onDelete = { path, version in deleted.append("\(path) \(version?.value ?? "")") }
         sidebar.onPutBack = { restored.append($0) }
         var content = Self.content
         content.counts.contexts.append(NameCount(name: "Trash", count: 1))
@@ -279,7 +280,7 @@ struct SidebarViewControllerTests {
         sidebar.putBack(item)
         sidebar.delete(nil)
         #expect(restored == [path])
-        #expect(deleted == ["\(path) true"])
+        #expect(deleted == ["a.org Erste"])
         // Once released, the note isn't looked for elsewhere: its entry is selected.
         sidebar.releaseSelectedNote()
         content.notes[.trash] = []
@@ -371,7 +372,7 @@ struct SidebarViewControllerTests {
         let sidebar = SidebarViewController()
         sidebar.onSelectNote("a.org")
         sidebar.onOpenInNewTab("a.org")
-        sidebar.onDelete("a.org", false)
+        sidebar.onDelete("a.org", nil)
         sidebar.onPutBack("a.org")
     }
 

@@ -148,6 +148,51 @@ struct NoteReplacementTests {
         #expect(try self.files() == ["a.org"])
     }
 
+    // MARK: - What else belongs to a file
+
+    /// Without its tags and access rights the new file would be less than the old one, so that one stays as it is.
+    @Test func aFailedCopyOfTheMetadataStopsTheSave() throws {
+        let moves = FileMoves(
+            exchange: { _, _ in
+                Issue.record("nothing may be exchanged")
+                return 0
+            },
+            copyMetadata: { _, _ in ENOSPC })
+        #expect(try self.replaceOld(moves) == .failed("No space left on device."))
+        #expect(try self.notes.read("a.org") == "old")
+        #expect(try self.files() == ["a.org"])
+    }
+
+    @Test func copyingMetadataSaysWhatWentWrong() throws {
+        let file = try self.notes.write("a.org", "old")
+        #expect(FileMoves.live.copyMetadata(self.notes.url("missing.org"), file) == ENOENT)
+        #expect(FileMoves.live.copyMetadata(file, try self.notes.write("b.org", "new")) == 0)
+    }
+
+    @Test func accessControlListsStay() throws {
+        let url = try self.notes.write("a.org", "old")
+        let path = url.path(percentEncoded: false)
+        let list = try #require(acl_from_text("!#acl 1\ngroup:ABCDEFAB-CDEF-ABCD-EFAB-CDEF0000000C:everyone:12:allow:read\n"))
+        defer { acl_free(UnsafeMutableRawPointer(list)) }
+        try #require(acl_set_file(path, ACL_TYPE_EXTENDED, list) == 0)
+        let before = try #require(Self.accessControlList(of: path))
+        #expect(NoteFiles.replace(url, with: "new", expecting: NoteFiles.version(of: Data("old".utf8)), keepingIn: self.kept) == .saved(NoteFiles.version(of: Data("new".utf8))))
+        #expect(try self.notes.read("a.org") == "new")
+        #expect(Self.accessControlList(of: path) == before)
+    }
+
+    static func accessControlList(of path: String) -> String? {
+        guard let list = acl_get_file(path, ACL_TYPE_EXTENDED) else {
+            return nil
+        }
+        defer { acl_free(UnsafeMutableRawPointer(list)) }
+        guard let text = acl_to_text(list, nil) else {
+            return nil
+        }
+        defer { acl_free(text) }
+        return String(cString: text)
+    }
+
     // MARK: - Volumes that can't exchange names
 
     /// Lets `write` happen each time a file is about to take a free name, with how often that happened before.

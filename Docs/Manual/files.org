@@ -34,6 +34,8 @@ If a file changes while you have unsaved edits in the same note, a bar above the
 - *Keep My Edits* writes your version over the one on disk.
 - *Use the File* drops your edits and shows the version on disk.
 
+If you take back your edits instead, there is nothing to choose anymore, and the note shows the version on disk.
+
 Internote saves nothing in that note until you decide. Until then the note doesn't go along with an AI query either.
 
 It can happen that another app writes a file in the very moment Internote saves it, even twice in a row. If one of its versions has no place in the note anymore, Internote keeps it as a file of its own and tells you where. *Show in Finder* takes you there. Internote never deletes these files, so you can throw them away once you don't need them.
@@ -47,3 +49,5 @@ If Internote can't save a note, a bar says why. *Try Again* saves it once the re
 * The index
 
 For searching, Internote keeps an index of your notes in your Library folder. It has nothing that isn't in the files, and Internote can build it again at any time.
+
+If Internote can't read the index, the sidebar says so and keeps showing the notes it knew. Your files are safe. Press *Try Again*, or quit Internote and open it again.

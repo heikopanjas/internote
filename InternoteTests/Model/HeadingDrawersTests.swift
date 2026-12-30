@@ -80,6 +80,20 @@ struct HeadingDrawersTests {
         #expect(HeadingDrawers.removingIDs(from: text) { $0 == "x" } == copy)
     }
 
+    /// Whatever the line endings are, and also when the pasted text has an ID twice itself.
+    @Test(arguments: ["\n", "\r\n", "\r"])
+    func copiesLoseTheirIDWhateverTheLineEndings(ending: String) {
+        func text(_ lines: String...) -> String {
+            return lines.joined(separator: ending)
+        }
+        let known = text("* A", ":PROPERTIES:", ":ID: x", ":X: y", ":END:", "b")
+        #expect(HeadingDrawers.removingIDs(from: known) { $0 == "x" }.isIdentical(to: text("* A", ":PROPERTIES:", ":X: y", ":END:", "b")) == true)
+        let twice = text("* A", ":PROPERTIES:", ":ID: n", ":END:", "* B", ":PROPERTIES:", ":ID: n", ":END:", "b")
+        #expect(HeadingDrawers.removingIDs(from: twice) { _ in false }.isIdentical(to: text("* A", ":PROPERTIES:", ":ID: n", ":END:", "* B", "b")) == true)
+        let code = text("#+begin_src org", "* A", ":PROPERTIES:", ":ID: x", ":END:", "#+end_src")
+        #expect(HeadingDrawers.removingIDs(from: code) { _ in true }.isIdentical(to: code) == true)
+    }
+
     @Test func aHeadingWithOnlyADrawerHasNothingToFold() throws {
         for (text, folds) in [("* A\n\(Self.drawer)", false), ("* A\n\(Self.drawer)b\n", true), ("* A\n\(Self.drawer)** B\n", true), ("* A\nb\n", true), ("* A", false)] {
             let outline = Outline(text as NSString)

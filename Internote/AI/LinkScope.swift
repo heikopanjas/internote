@@ -39,8 +39,8 @@ internal struct LinkScope: Equatable, Sendable {
 
     /// Adds the links in a text.
     internal mutating func add(_ text: String, from origin: Origin) -> Void {
-        for match in text.matches(of: /\[\[([^\[\]]+)\]/) {
-            self.add(link: String(match.1), from: origin)
+        for match in OrgLinks.matches(in: text) {
+            self.add(link: String(match.target), from: origin)
         }
         for match in text.matches(of: /https?:\/\/[^\s<>\[\]"]+/.ignoresCase()) {
             // Whether a sign at the end belongs to the address or to the sentence isn't known, so both count.

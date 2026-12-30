@@ -49,24 +49,23 @@ internal final class LinkReader {
             case .page(let address):
                 return await self.readPage(at: address)
             case .note(let destination, let origin):
-                guard let url = await self.note(at: destination, from: origin) else {
+                guard let notes = self.notes() else {
                     return Self.failure("This link leads to no note.")
                 }
-                return await self.readNote(at: url.standardizedFileURL)
+                switch await NoteLinks(library: notes.library).currentTarget(of: destination, from: origin) {
+                    case .note(let url, _), .partMissing(let url, _):
+                        return await self.readNote(at: url.standardizedFileURL)
+                    case .ambiguous:
+                        return Self.failure("Several notes have this ID, so nobody knows which one is meant. Answer without it, and say so.")
+                    case .missing, .external:
+                        return Self.failure("This link leads to no note.")
+                }
             case nil:
                 if let address = WebAddress(link), self.isTrusted(address) == true {
                     return await self.readPage(at: address)
                 }
                 return Self.failure("This address is written neither in the message, nor in a note, nor in anything you have read, so it isn't opened.")
         }
-    }
-
-    private func note(at destination: String, from origin: URL?) async -> URL? {
-        guard let notes = self.notes() else {
-            return nil
-        }
-        let links = NoteLinks(library: notes.library, store: notes.store)
-        return destination.hasPrefix(NoteLinks.idPrefix) == true ? await links.note(withIDIn: destination) : links.note(atFile: destination, from: origin)
     }
 
     private static func failure(_ reason: String) -> LinkResult {

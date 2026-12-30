@@ -22,6 +22,12 @@ struct AppDelegateTests {
         return delegate
     }
 
+    /// The version of a note's file now, as a fresh row of the sidebar has it.
+    func version(of path: String, in delegate: AppDelegate) -> DiskVersion {
+        let url = delegate.library?.folder.appending(path: path)
+        return url.flatMap { NoteFiles.read($0).content?.version } ?? DiskVersion("none")
+    }
+
     /// Launches with a notes folder holding one note and waits until the library has indexed it.
     func launchWithNote() async throws -> (AppDelegate, URL) {
         let folder = try self.test.chooseNotesFolder()
@@ -100,6 +106,24 @@ struct AppDelegateTests {
         #expect(try await delegate.indexer?.store.paths() == ["a.org"])
         #expect(delegate.mainWindow.store != nil)
         await self.finish(delegate)
+    }
+
+    /// The names of a moment ago are better than none, but only those of the same folder.
+    @Test func namesStayWhenTheIndexCantBeRead() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try Data("#+FILETAGS: :kauf:\n".utf8).write(to: url)
+        await delegate.library?.scan()
+        await delegate.indexer?.flush()
+        #expect(await delegate.mentionSuggestions().tags == ["kauf"])
+        await delegate.indexer?.store.close()
+        #expect(await delegate.mentionSuggestions().tags == ["kauf"])
+        await self.finish(delegate)
+        delegate.capture.panel.orderOut(nil)
+        let other = self.launch()
+        await other.libraryTask?.value
+        await other.indexer?.store.close()
+        #expect(await other.mentionSuggestions().tags.isEmpty == true)
+        await self.finish(other)
     }
 
     @Test func appRunsWithoutAnIndexThatCannotBeOpened() async throws {
@@ -566,7 +590,7 @@ struct AppDelegateTests {
         // Selecting a note opens it, so a note that is deleted is usually open.
         await delegate.mainWindow.tabs.open(url).value
         delegate.mainWindow.window.makeFirstResponder(delegate.mainWindow.sidebar.outlineView)
-        delegate.mainWindow.onDelete("a.org", false)
+        delegate.mainWindow.onDelete("a.org", nil)
         #expect(await self.sidebarShows(["Trash": ["a.org"]], in: delegate) == true)
         #expect(delegate.mainWindow.tabs.editors.isEmpty == true)
         #expect(delegate.mainWindow.window.firstResponder === delegate.mainWindow.sidebar.outlineView)
@@ -581,9 +605,9 @@ struct AppDelegateTests {
 
     @Test func deletingAnOpenNoteFromTheTrashRemovesItsFileForGood() async throws {
         let (delegate, url) = try await self.launchWithNote()
-        await delegate.deleteNote("a.org", isTrashed: false)?.value
+        await delegate.deleteNote("a.org")?.value
         await delegate.mainWindow.tabs.open(url).value
-        await delegate.deleteNote("a.org", isTrashed: true)?.value
+        await delegate.deleteNote("a.org", trashedAt: self.version(of: "a.org", in: delegate))?.value
         #expect(self.test.recycler.recycled.map(\.lastPathComponent) == ["a.org"])
         #expect(await self.sidebarShows([:], in: delegate) == true)
         #expect(delegate.library?.noteCount == 0)
@@ -597,7 +621,7 @@ struct AppDelegateTests {
     @Test func aNoteThatWasPutBackElsewhereIsNotRemoved() async throws {
         let (delegate, url) = try await self.launchWithNote()
         // The row still says that the note is in the Trash.
-        await delegate.deleteNote("a.org", isTrashed: true)?.value
+        await delegate.deleteNote("a.org", trashedAt: self.version(of: "a.org", in: delegate))?.value
         #expect(self.test.recycler.recycled.isEmpty == true)
         #expect(self.test.alerts.messages.isEmpty == true)
         #expect(try String(contentsOf: url, encoding: .utf8) == Self.note)
@@ -611,7 +635,7 @@ struct AppDelegateTests {
         #expect(await waitUntil { delegate.library?.title(of: url) == "Text" })
         #expect(await self.sidebarShows(["All Notes": ["a.org"], "Inbox": ["a.org"]], in: delegate) == true)
         // Deleting and putting back work as for any note.
-        await delegate.deleteNote("a.org", isTrashed: false)?.value
+        await delegate.deleteNote("a.org")?.value
         #expect(await self.sidebarShows(["Trash": ["a.org"]], in: delegate) == true)
         await delegate.putBack("a.org")?.value
         #expect(await self.sidebarShows(["All Notes": ["a.org"], "Inbox": ["a.org"]], in: delegate) == true)
@@ -621,9 +645,9 @@ struct AppDelegateTests {
 
     @Test func whatTheSystemRefusesIsSaid() async throws {
         let (delegate, url) = try await self.launchWithNote()
-        await delegate.deleteNote("a.org", isTrashed: false)?.value
+        await delegate.deleteNote("a.org")?.value
         self.test.recycler.error = CocoaError(.featureUnsupported)
-        await delegate.deleteNote("a.org", isTrashed: true)?.value
+        await delegate.deleteNote("a.org", trashedAt: self.version(of: "a.org", in: delegate))?.value
         #expect(self.test.alerts.messages == ["Internote couldn't change “Einkauf”."])
         #expect(self.test.alerts.details == [CocoaError(.featureUnsupported).localizedDescription])
         #expect(await self.sidebarShows(["Trash": ["a.org"]], in: delegate) == true)
@@ -656,10 +680,28 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    /// From the row in the sidebar, which is about the note as the index knows it.
+    @Test func aRowInTheTrashDeletesOnlyTheNoteItShows() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try Data("#+FILETAGS: :@Trash:\nAlt\n".utf8).write(to: url)
+        #expect(await self.sidebarShows(["Trash": ["a.org"]], in: delegate) == true)
+        let row = try #require(try await delegate.indexer?.store.notes(in: .trash).first)
+        #expect(row.version == self.version(of: "a.org", in: delegate))
+        try Data("#+FILETAGS: :@Trash:\nWichtig\n".utf8).write(to: url)
+        await delegate.deleteNote("a.org", trashedAt: row.version)?.value
+        #expect(self.test.recycler.recycled.isEmpty == true)
+        #expect(self.test.alerts.messages.isEmpty == true)
+        await delegate.indexer?.flush()
+        let next = try #require(try await delegate.indexer?.store.notes(in: .trash).first)
+        await delegate.deleteNote("a.org", trashedAt: next.version)?.value
+        #expect(self.test.recycler.recycled == [url])
+        await self.finish(delegate)
+    }
+
     @Test func aFailedDeletionReloadsTheSidebar() async throws {
         let (delegate, _) = try await self.launchWithNote()
         await delegate.mainWindow.reloadTask?.value
-        await delegate.deleteNote("missing.org", isTrashed: false)?.value
+        await delegate.deleteNote("missing.org")?.value
         #expect(delegate.mainWindow.reloadTask != nil)
         await delegate.mainWindow.reloadTask?.value
         await delegate.putBack("missing.org")?.value
@@ -670,7 +712,7 @@ struct AppDelegateTests {
     @Test func deletingNeedsALibrary() {
         let delegate = self.launch()
         defer { self.close(delegate) }
-        #expect(delegate.deleteNote("a.org", isTrashed: false) == nil)
+        #expect(delegate.deleteNote("a.org") == nil)
         #expect(delegate.putBack("a.org") == nil)
     }
 
@@ -964,7 +1006,7 @@ struct AppDelegateTests {
         let end = (editor.textView.string as NSString).range(of: "Hier: ").upperBound
         editor.textView.setSelectedRange(NSRange(location: end, length: 0))
         let heading = try #require(delegate.library?.headings(of: url).first)
-        let note = NoteSummary(path: "a.org", title: "A", contexts: [], tags: [], modified: .now, sharing: nil, excerpt: "")
+        let note = NoteSummary(path: "a.org", title: "A", contexts: [], tags: [], modified: .now, sharing: nil, version: DiskVersion("1"), excerpt: "")
         delegate.mainWindow.link.onChoose(.heading(heading, in: note))
         await delegate.linkTask?.value
         let id = try #require(delegate.library?.headings(of: url).first?.id)
@@ -977,16 +1019,129 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    /// The target of a link takes a moment, and meanwhile the user goes on. The link then goes nowhere rather than into another text.
+    @Test(arguments: ["note", "caret", "text", "folder", "link", "nothing"])
+    func aLinkGoesOnlyWhereItWasAskedFor(change: String) async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let other = url.deletingLastPathComponent().appending(path: "b.org")
+        try Data(Self.note.utf8).write(to: other)
+        try Data((Self.note + "Text\n").utf8).write(to: url)
+        try Data("* Ziel\n".utf8).write(to: url.deletingLastPathComponent().appending(path: "z.org"))
+        await delegate.library?.scan()
+        let tabs = delegate.mainWindow.tabs
+        await tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        let library = try #require(delegate.library)
+        editor.textView.setSelectedRange(NSRange(location: 0, length: 0))
+        let heading = try #require(library.headings(of: library.folder.appending(path: "z.org")).first)
+        let note = NoteSummary(path: "z.org", title: "Z", contexts: [], tags: [], modified: .now, sharing: nil, version: DiskVersion("1"), excerpt: "")
+        // The heading gets its ID, and its file is written; right then something else happens.
+        let forward = library.onEvent
+        library.onEvent = { event in
+            forward(event)
+            guard event.url.lastPathComponent == "z.org" else {
+                return
+            }
+            library.onEvent = forward
+            switch change {
+                case "note":
+                    tabs.open(other)
+                case "caret":
+                    editor.textView.setSelectedRange(NSRange(location: (editor.textView.string as NSString).length, length: 0))
+                case "text":
+                    editor.textView.insertText("x", replacementRange: NSRange(location: 0, length: 0))
+                case "folder":
+                    _ = try? self.switchFolder(delegate, notes: [:])
+                case "link":
+                    delegate.mainWindow.link.onChoose(.address("https://orgmode.org"))
+                default:
+                    break
+            }
+        }
+        delegate.mainWindow.link.onChoose(.heading(heading, in: note))
+        let first = delegate.linkTask
+        await first?.value
+        await delegate.linkTask?.value
+        await editor.switchTask?.value
+        await delegate.libraryTask?.value
+        // Going to another note or folder takes a moment too, and until then the link still goes into the first one.
+        let texts =
+            [editor.textView.string, try String(contentsOf: other, encoding: .utf8)] + (["note", "folder"].contains(change) == true ? [] : [try String(contentsOf: url, encoding: .utf8)])
+        #expect(texts.map { $0.contains("[[id:") } == texts.indices.map { $0 == 0 && change == "nothing" }, "\(change)")
+        #expect(editor.textView.string.contains("orgmode") == (change == "link"))
+        await self.finish(delegate)
+    }
+
+    /// A draft that was saved meanwhile is a note now, and the next one doesn't get its link.
+    @Test func aLinkDoesntGoIntoTheNextDraft() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try Data("* Ziel\n".utf8).write(to: url)
+        await delegate.library?.scan()
+        let library = try #require(delegate.library)
+        delegate.capture.titleView.show("Nur ein Titel")
+        let heading = try #require(library.headings(of: url).first)
+        let forward = library.onEvent
+        library.onEvent = { event in
+            forward(event)
+            if event.url == url {
+                delegate.capture.show(CaptureDraft())
+            }
+        }
+        delegate.capture.link.onChoose(
+            .heading(heading, in: NoteSummary(path: "a.org", title: "A", contexts: [], tags: [], modified: .now, sharing: nil, version: DiskVersion("1"), excerpt: "")))
+        await delegate.linkTask?.value
+        #expect(delegate.capture.draft == CaptureDraft())
+        await self.finish(delegate)
+    }
+
+    /// Only the latest link is followed, and none once the user went somewhere else.
+    @Test func anOldLinkDoesntTakeTheUserAway() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        let folder = url.deletingLastPathComponent()
+        for name in ["b.org", "c.org"] {
+            try Data(Self.note.utf8).write(to: folder.appending(path: name))
+        }
+        await delegate.library?.scan()
+        let tabs = delegate.mainWindow.tabs
+        await tabs.open(url).value
+        delegate.openLink("file:b.org", from: url)
+        let first = delegate.linkTask
+        delegate.openLink("file:c.org", from: url)
+        await first?.value
+        await delegate.linkTask?.value
+        #expect(delegate.mainWindow.editor?.url?.lastPathComponent == "c.org")
+        delegate.openLink("file:b.org", from: url)
+        let opening = tabs.open(url)
+        await delegate.linkTask?.value
+        await opening.value
+        #expect(delegate.mainWindow.editor?.url == url)
+        await self.finish(delegate)
+    }
+
+    @Test func anIDOfSeveralNotesGetsAMessage() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        for name in ["b.org", "c.org"] {
+            try Data(":PROPERTIES:\n:ID: same\n:END:\n".utf8).write(to: url.deletingLastPathComponent().appending(path: name))
+        }
+        await delegate.library?.scan()
+        await delegate.mainWindow.tabs.open(url).value
+        delegate.openLink("id:same", from: url)
+        await delegate.linkTask?.value
+        #expect(delegate.mainWindow.editor?.url == url)
+        #expect(delegate.mainWindow.editor?.notice.isHidden == false)
+        await self.finish(delegate)
+    }
+
     @Test func aHeadingThatIsGoneMakesNoLink() async throws {
         let (delegate, url) = try await self.launchWithNote()
         await delegate.mainWindow.tabs.open(url).value
         let before = delegate.mainWindow.editor?.textView.string
-        let note = NoteSummary(path: "a.org", title: "A", contexts: [], tags: [], modified: .now, sharing: nil, excerpt: "")
-        delegate.mainWindow.link.onChoose(.heading(NoteHeading(title: "Fort", level: 1, place: 0, id: nil, customID: nil), in: note))
+        let note = NoteSummary(path: "a.org", title: "A", contexts: [], tags: [], modified: .now, sharing: nil, version: DiskVersion("1"), excerpt: "")
+        delegate.mainWindow.link.onChoose(.heading(NoteHeading(title: "Fort", level: 1, place: 0, id: nil, customID: nil, version: DiskVersion("1")), in: note))
         await delegate.linkTask?.value
         #expect(self.test.alerts.messages == ["Internote couldn't make this link."])
         #expect(self.test.alerts.details == ["The note has changed. Try again."])
-        delegate.mainWindow.link.onChoose(.note(NoteSummary(path: "fort.org", title: "F", contexts: [], tags: [], modified: .now, sharing: nil, excerpt: "")))
+        delegate.mainWindow.link.onChoose(.note(NoteSummary(path: "fort.org", title: "F", contexts: [], tags: [], modified: .now, sharing: nil, version: DiskVersion("1"), excerpt: "")))
         await delegate.linkTask?.value
         #expect(self.test.alerts.messages.count == 2)
         #expect(delegate.mainWindow.editor?.textView.string == before)
@@ -1181,6 +1336,96 @@ struct AppDelegateTests {
         self.close(delegate)
     }
 
+    /// The draft in the file.
+    var keptDraft: CaptureDraft? {
+        return self.keptRecord?.draft
+    }
+    var keptRecord: DraftRecord? {
+        return (try? Data(contentsOf: self.test.library.draftFile)).flatMap { try? JSONDecoder().decode(DraftRecord.self, from: $0) }
+    }
+
+    /// The app went away right after the note was made. Its file has the ID that the draft's file names.
+    @Test(arguments: [true, false])
+    func aDraftThatBecameANoteIsNotThereTwice(isSaved: Bool) async throws {
+        let draft = CaptureDraft(title: "Idee", text: "Text")
+        let record = DraftRecord(draft, note: isSaved == true ? TestEnvironment.noteID : "another")
+        try FileManager.default.createDirectory(at: self.test.library.draftFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(record).write(to: self.test.library.draftFile)
+        let (delegate, _) = try await self.launchWithNote()
+        #expect(delegate.capture.draft == (isSaved == true ? CaptureDraft() : draft))
+        #expect(self.keptDraft == (isSaved == true ? nil : draft))
+        await self.finish(delegate)
+    }
+
+    /// Before the note is made the draft names it, and right after the save its file is gone, without waiting for the next write.
+    @Test func savingRetiresTheDraftAtOnce() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        delegate.capture.show(CaptureDraft(title: "Idee", text: "Text"))
+        let create = delegate.capture.onSave
+        var named: String?
+        delegate.capture.onSave = { draft in
+            let isSaved = await create(draft)
+            named = self.keptRecord?.note
+            return isSaved
+        }
+        delegate.capture.save()
+        await delegate.capture.saveTask?.value
+        #expect(named == TestEnvironment.noteID)
+        #expect(FileManager.default.fileExists(atPath: self.test.library.draftFile.path(percentEncoded: false)) == false)
+        #expect(delegate.capture.draft == CaptureDraft())
+        #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path(percentEncoded: false)).count == 2)
+        await self.finish(delegate)
+    }
+
+    /// What is started while the panel is cleared is the next draft, and stays.
+    @Test func aNewDraftDuringTheSaveStays() async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        delegate.capture.show(CaptureDraft(title: "Idee", text: "Text"))
+        let next = CaptureDraft(text: "Danach")
+        let end = delegate.capture.onSaveEnd
+        delegate.capture.onSaveEnd = {
+            delegate.capture.show(next)
+            await end()
+        }
+        delegate.capture.save()
+        await delegate.capture.saveTask?.value
+        #expect(self.keptRecord == DraftRecord(next))
+        await self.finish(delegate)
+    }
+
+    @Test func anUnreadableDraftIsReportedAndKept() async throws {
+        let broken = Data("{\"title\":".utf8)
+        try FileManager.default.createDirectory(at: self.test.library.draftFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try broken.write(to: self.test.library.draftFile)
+        self.test.alerts.answer = 1
+        let (delegate, _) = try await self.launchWithNote()
+        await delegate.displacedTask?.value
+        #expect(self.test.alerts.messages == ["Internote couldn't read the draft of your new note."])
+        let copy = try #require(delegate.draftKeeper.unreadable)
+        #expect(self.test.alerts.details.first?.hasSuffix(copy.path(percentEncoded: false)) == true)
+        #expect(self.test.revealer.revealed == [copy])
+        self.test.alerts.answer = 0
+        #expect(delegate.applicationShouldTerminate(NSApplication.shared) == .terminateLater)
+        await delegate.quitTask?.value
+        #expect(try Data(contentsOf: copy) == broken)
+        self.close(delegate)
+    }
+
+    /// An answer that another one replaced is only in the message, so it can be copied from there.
+    @Test(arguments: [0, 1])
+    func anUnsavedAnswerCanBeCopied(button: Int) async throws {
+        let (delegate, _) = try await self.launchWithNote()
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("com.panjas.internote.tests.unsaved.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        delegate.mainWindow.aiQuery.pasteboard = pasteboard
+        self.test.alerts.answer = button
+        delegate.mainWindow.aiQuery.onUnsaved("Antwort")
+        #expect(await waitUntil { self.test.alerts.messages.isEmpty == false && (button == 1 || pasteboard.string(forType: .string) != nil) })
+        #expect(pasteboard.string(forType: .string) == (button == 0 ? "Antwort" : nil))
+        #expect(self.test.alerts.messages == ["Internote couldn't save the answer as a note."])
+        await self.finish(delegate)
+    }
+
     @Test func aDraftSurvivesQuitting() async throws {
         let (delegate, _) = try await self.launchWithNote()
         delegate.capture.show()
@@ -1190,7 +1435,7 @@ struct AppDelegateTests {
         delegate.capture.set(sharing: .private)
         let draft = delegate.capture.draft
         // Also without quitting, as before a crash.
-        #expect(await waitUntil { delegate.draftKeeper.kept() == draft })
+        #expect(await waitUntil { self.keptDraft == draft })
         delegate.capture.textView.insertText("!", replacementRange: NSRange(location: NSNotFound, length: 0))
         _ = delegate.applicationShouldTerminate(NSApplication.shared)
         #expect(await waitUntil { self.test.terminator.replies == [true] })
@@ -1209,7 +1454,7 @@ struct AppDelegateTests {
         next.capture.save()
         await next.capture.saveTask?.value
         #expect(next.capture.draft == CaptureDraft())
-        #expect(await waitUntil { next.draftKeeper.kept() == nil })
+        #expect(await waitUntil { self.keptDraft == nil })
         await self.finish(next)
     }
 
@@ -1254,6 +1499,145 @@ struct AppDelegateTests {
         #expect(editor.textView.isEditable == false)
         #expect(editor.titleView.textView.isEditable == false)
         self.close(delegate)
+    }
+
+    /// How the library is given up.
+    enum Ending: CaseIterable {
+        case quit, folder
+    }
+
+    /// Every note is saved, and then one is edited that can be written neither to its file nor as a record.
+    func launchWithLateEdit() async throws -> (delegate: AppDelegate, note: URL, unblock: () throws -> Void) {
+        let (delegate, url) = try await self.launchWithNote()
+        let library = try #require(delegate.library)
+        await delegate.mainWindow.tabs.open(url).value
+        try await self.edit(url, in: delegate)
+        let paths = [url.deletingLastPathComponent(), self.test.recovery.url].map { $0.path(percentEncoded: false) }
+        let forward = library.onEvent
+        var isFirst = true
+        library.onEvent = { event in
+            forward(event)
+            if case .indexed = event, isFirst == true {
+                isFirst = false
+                let end = library.live.session.documents[url]?.text.utf8Count ?? 0
+                _ = library.replace(end ..< end, with: "# Spät\n", in: url)
+                for path in paths {
+                    try? FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: path)
+                }
+            }
+        }
+        return (delegate, url, { _ = try paths.map(self.makeWritable) })
+    }
+
+    /// Cancel leaves everything as it was, and nothing goes away without a question.
+    @Test(arguments: Ending.allCases)
+    func aLateEditIsNeverLostUnasked(ending: Ending) async throws {
+        let (delegate, url, unblock) = try await self.launchWithLateEdit()
+        let library = try #require(delegate.library)
+        let editor = try #require(delegate.mainWindow.editor)
+        var wasEditable = true
+        self.test.alerts.onShow = { wasEditable = editor.textView.isEditable }
+        let end = {
+            if ending == .quit {
+                _ = delegate.applicationShouldTerminate(NSApplication.shared)
+                await delegate.quitTask?.value
+            }
+            else {
+                _ = try self.switchFolder(delegate, notes: [:])
+                await delegate.libraryTask?.value
+            }
+        }
+        try await end()
+        #expect(self.test.alerts.messages == ["Internote couldn't save “Einkauf”."])
+        #expect(self.test.alerts.details.first?.hasSuffix("will be lost.") == true)
+        #expect(wasEditable == false)
+        #expect(delegate.library === library)
+        #expect(library.isClosed == false)
+        #expect(self.test.terminator.replies == (ending == .quit ? [false] : []))
+        try unblock()
+        // The note can be edited again, and what is saved has the late edit too.
+        #expect(delegate.mainWindow.editor === editor)
+        #expect(editor.textView.isEditable == true)
+        #expect(editor.titleView.textView.isEditable == true)
+        #expect(delegate.capture.textView.isEditable == true)
+        editor.followSource()
+        editor.textView.insertText("Danach ", replacementRange: NSRange(location: 0, length: 0))
+        try await end()
+        #expect(self.test.alerts.messages.count == 1)
+        let text = try String(contentsOf: url, encoding: .utf8)
+        #expect(text.contains("# Spät\n") == true)
+        #expect(text.contains("Danach ") == true)
+        #expect(library.isClosed == true)
+        #expect((delegate.library === library) == (ending == .quit))
+        // A note from elsewhere, such as an AI answer, comes too late for quitting, and goes into the new folder.
+        #expect((await delegate.createNote(from: CaptureDraft(title: "Neu", text: "x")) == nil) == (ending == .quit))
+        await self.finish(delegate)
+    }
+
+    /// Everything the window still offers while the app quits changes nothing.
+    @Test func whileTheAppQuitsNothingChanges() async throws {
+        let (delegate, url, folder) = try await self.launchWithUnsavableNote()
+        let second = url.deletingLastPathComponent().appending(path: "b.org")
+        try self.makeWritable(folder)
+        try Data(Self.note.utf8).write(to: second)
+        await delegate.library?.scan()
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        editor.textView.insertText("Neu ", replacementRange: NSRange(location: 0, length: 0))
+        let source = { delegate.library?.live.session.documents[url]?.text.string }
+        let before = source()
+        delegate.capture.textView.string = "Entwurf"
+        let general = try #require(delegate.settingsWindow.panes.first as? GeneralSettingsViewController)
+        _ = general.view
+        let other = try self.test.folders.makeFolder("Other")
+        var opening: Task<Void, Never>?
+        self.test.alerts.onShow = {
+            self.test.alerts.onShow = {}
+            editor.textView.undo(nil)
+            editor.textView.redo(nil)
+            editor.titleView.textView.undo(nil)
+            editor.set(Mention(kind: .tag, name: "neu"), isOn: true)
+            editor.set(sharing: .private)
+            #expect(delegate.mainWindow.aiQuery.canInsert() == false)
+            delegate.capture.show()
+            delegate.capture.set(sharing: .private)
+            delegate.capture.set(Mention(kind: .tag, name: "neu"), isOn: true)
+            delegate.capture.save()
+            #expect(source() == before)
+            #expect(delegate.capture.panel.isVisible == false)
+            #expect(delegate.capture.draft == CaptureDraft(title: "", text: "Entwurf"))
+            // A tab that opens now is no way around it, and another folder waits.
+            opening = delegate.mainWindow.tabs.open(second, inNewTab: true)
+            general.useFolder(other)
+        }
+        _ = delegate.applicationShouldTerminate(NSApplication.shared)
+        await delegate.quitTask?.value
+        #expect(self.test.terminator.replies == [false])
+        #expect(self.test.alerts.messages.count == 1)
+        #expect(delegate.library?.folder == NoteFiles.canonical(url.deletingLastPathComponent()))
+        try self.makeWritable(folder)
+        await opening?.value
+        await delegate.libraryTask?.value
+        #expect(delegate.library?.folder == NoteFiles.canonical(other))
+        #expect(delegate.mainWindow.tabs.isFrozen == false)
+        #expect(try String(contentsOf: url, encoding: .utf8).contains("Neu ") == true)
+        // The draft doesn't belong to a folder.
+        #expect(delegate.capture.draft.body == "Entwurf")
+        await self.finish(delegate)
+    }
+
+    @Test func aTabThatOpensWhileFrozenCantBeEdited() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        delegate.mainWindow.tabs.isFrozen = true
+        await delegate.mainWindow.tabs.open(url).value
+        let editor = try #require(delegate.mainWindow.editor)
+        #expect(editor.textView.isEditable == false)
+        #expect(editor.header.sharingBadge.isEnabled == false)
+        delegate.mainWindow.tabs.isFrozen = false
+        #expect(editor.textView.isEditable == true)
+        #expect(editor.header.sharingBadge.isEnabled == true)
+        await self.finish(delegate)
     }
 
     @Test func cancellingOneFolderChangeLeavesALaterOneAlone() async throws {
@@ -1374,7 +1758,7 @@ struct AppDelegateTests {
         #expect(delegate.mainWindow.editor?.url == url)
         #expect(delegate.mainWindow.editor?.banner.isHidden == false)
         // Neither does deleting it give up its tab.
-        await delegate.deleteNote("a.org", isTrashed: false)?.value
+        await delegate.deleteNote("a.org")?.value
         #expect(delegate.mainWindow.tabs.openURLs == [url])
         try self.makeWritable(folder)
         await self.finish(delegate)
@@ -1409,7 +1793,7 @@ struct AppDelegateTests {
             }
             if delegate.library == nil {
                 #expect(delegate.mainWindow.sidebar.nodes.flatMap(\.subtree).allSatisfy { $0.notePath == nil } == true)
-                #expect(delegate.deleteNote("a.org", isTrashed: true) == nil)
+                #expect(delegate.deleteNote("a.org", trashedAt: self.version(of: "a.org", in: delegate)) == nil)
             }
             await Task.yield()
         }

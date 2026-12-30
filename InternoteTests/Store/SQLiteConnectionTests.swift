@@ -55,6 +55,19 @@ struct SQLiteConnectionTests {
         #expect(try self.names() == ["a", "b", "c"])
     }
 
+    /// The ones used last stay prepared, and an old one still works, prepared anew.
+    @Test func onlySoManyStatementsAreKept() throws {
+        try self.connection.run("INSERT INTO items (name) VALUES ('a')")
+        for number in 0 ..< 1_000 {
+            #expect(try self.connection.query("SELECT name, \(number) FROM items") { $0.integer(1) } == [Int64(number)])
+            #expect(try self.names() == ["a"])
+            #expect(self.connection.statementCount <= SQLiteConnection.statementLimit)
+        }
+        #expect(self.connection.statementCount == SQLiteConnection.statementLimit)
+        #expect(try self.connection.query("SELECT name, 0 FROM items") { $0.text(0) } == ["a"])
+        #expect(self.connection.runCount > 2_000)
+    }
+
     @Test func transactionsCommitOrRollBack() throws {
         try self.connection.transaction {
             try self.connection.run("INSERT INTO items (name) VALUES ('kept')")

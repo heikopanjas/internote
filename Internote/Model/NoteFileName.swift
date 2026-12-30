@@ -10,7 +10,8 @@ internal struct NoteFileName: Equatable, Sendable {
     /// The name without extension and clash number.
     internal let stem: String
 
-    internal init(date: Date, title: String, calendar: Calendar = .current) {
+    internal init(date: Date, title: String, timeZone: TimeZone = .current) {
+        let calendar = OrgTimestamp.calendar(in: timeZone)
         let numbers = [Calendar.Component.year, .month, .day, .hour, .minute, .second].map { calendar.component($0, from: date) }
         let stamp = String(format: "%04d%02d%02dT%02d%02d%02d", numbers[0], numbers[1], numbers[2], numbers[3], numbers[4], numbers[5])
         let slug = Self.slug(title)

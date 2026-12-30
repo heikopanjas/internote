@@ -10,6 +10,10 @@ internal enum SettingsLayout {
     /// The previews of the Typography and Source panes, beside the controls, and the space around their text.
     internal static let previewSize = NSSize(width: 460, height: 500)
     internal static let previewInset = NSSize(width: 20, height: 20)
+    /// How strongly a grid keeps its height. The grid has the same priority for its rule that a row starts and ends with each view in it, so it has to
+    /// be less than what makes a view as high as it is, 750: at `.required` all views of a row would have to be equally high. And it is more than
+    /// what a window keeps its size with, so the window follows when a row comes or goes, instead of a row getting higher.
+    internal static let gridHugging = NSLayoutConstraint.Priority(NSLayoutConstraint.Priority.windowSizeStayPut.rawValue + 100)
     /// Extra space above the first row of a group.
     internal static let groupSpacing: CGFloat = 14
 
@@ -39,7 +43,11 @@ internal enum SettingsLayout {
         grid.columnSpacing = 12
         grid.rowAlignment = .firstBaseline
         // A taller preview beside the grid must not pull its rows apart.
-        grid.setContentHuggingPriority(.required, for: .vertical)
+        grid.setContentHuggingPriority(Self.gridHugging, for: .vertical)
+        for view in rows.joined() {
+            // A checkbox would rather get higher than leave room, as in a window that is still as high as with one more row.
+            view.setContentHuggingPriority(.required, for: .vertical)
+        }
         return grid
     }
 

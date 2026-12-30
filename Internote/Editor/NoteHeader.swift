@@ -6,27 +6,16 @@ internal enum NoteHeader {
     /// The UTF-8 offset where the note's body starts: the end of the header, or 0 without one. A drawer without its `:END:`
     /// is no header.
     internal static func end(of source: String) -> Int {
-        var end = 0
-        var isInDrawer = false
-        var hasHeader = false
-        for line in SourceLines(source) {
+        // One after blank lines counts too, but those would be hidden with it, so it shows.
+        let drawer = FileDrawer.range(in: source).flatMap { $0.lowerBound == 0 ? $0 : nil }
+        var end = drawer?.upperBound ?? 0
+        for line in SourceLines(source) where line.start >= end {
             let content = line.text
-            let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-            if line.start == 0, trimmed == ":PROPERTIES:" {
-                isInDrawer = true
-            }
-            else if isInDrawer == true {
-                isInDrawer = trimmed != ":END:"
-                hasHeader = isInDrawer == false
-                end = isInDrawer == true ? end : line.end
-            }
-            else if Self.isKeyword(content) == true || (hasHeader == true && trimmed.isEmpty == true && line.ending.isEmpty == false) {
-                hasHeader = true
-                end = line.end
-            }
-            else {
+            let isBlank = content.allSatisfy(\.isWhitespace) == true && line.ending.isEmpty == false
+            guard Self.isKeyword(content) == true || (end > 0 && isBlank == true) else {
                 break
             }
+            end = line.end
         }
         return end
     }

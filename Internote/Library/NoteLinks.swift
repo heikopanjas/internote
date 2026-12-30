@@ -1,8 +1,12 @@
 import Foundation
 import IntertextCore
 import IntertextIndex
+import IntertextOrg
 
 /// Finds the notes that links in notes lead to, and the places in them.
+///
+/// IDs are looked up only here, in Intertext's index of all notes, which has the edits that aren't saved yet. Several notes or headings can claim the same
+/// ID; then a link with it leads nowhere, since any choice could be the wrong one.
 @MainActor
 internal struct NoteLinks {
     internal nonisolated static let idPrefix = "id:"
@@ -10,22 +14,36 @@ internal struct NoteLinks {
     /// What follows it is a place in the file, such as `*Heading`; a single colon belongs to a name.
     private nonisolated static let separator = "::"
 
-    internal let library: NotesLibrary
-    /// Nil without an index, in which case no note is found by its ID.
-    internal let store: NoteIndexStore?
+    /// Who has an ID.
+    private enum Claim {
+        case none
+        case several
+        /// A note, or a heading or another part of it, at a place in its source.
+        case one(URL, place: Int?)
+    }
 
-    /// Where a link in `note` leads. Without a note, as in the capture panel, there is nothing a link within a note could be about.
-    internal func target(of destination: String, from note: URL?) async -> NoteLinkTarget {
-        let parts = destination.components(separatedBy: Self.separator)
-        let part = parts.count > 1 ? parts.dropFirst().joined(separator: Self.separator) : ""
+    internal let library: NotesLibrary
+
+    /// Where a link in `note` leads, after its file was read again, which another app may have changed or replaced just now.
+    internal func currentTarget(of destination: String, from note: URL?) async -> NoteLinkTarget {
+        switch self.target(of: destination, from: note) {
+            case .note(let url, _), .partMissing(let url, _):
+                await self.library.refresh(url)
+                return self.target(of: destination, from: note)
+            case let other:
+                return other
+        }
+    }
+
+    /// Where a link in `note` leads, as it is written there. Without a note, as in the capture panel, there is nothing a link within a note could be about.
+    internal func target(of destination: String, from note: URL?) -> NoteLinkTarget {
+        let destination = OrgLinkEscape.unescaped(destination)
         if destination.hasPrefix(Self.idPrefix) == true {
-            if let heading = self.heading(withIDIn: destination) {
-                return .note(heading.note, place: heading.place)
-            }
-            return await self.note(withIDIn: destination).map { self.target(of: part, in: $0) } ?? .missing
+            return self.target(ofID: String(destination.dropFirst(Self.idPrefix.count)))
         }
         if destination.hasPrefix(Self.filePrefix) == true {
-            return self.note(atFile: destination, from: note).map { self.target(of: part, in: $0) } ?? .missing
+            let parts = destination.dropFirst(Self.filePrefix.count).components(separatedBy: Self.separator)
+            return self.note(atPath: parts[0], from: note).map { self.target(of: parts.dropFirst().joined(separator: Self.separator), in: $0) } ?? .missing
         }
         if let url = URL(string: destination), url.scheme != nil {
             return .external(url)
@@ -35,38 +53,58 @@ internal struct NoteLinks {
 
     // MARK: - Notes
 
-    /// The note with the link's ID, or the one with the heading that has it.
-    internal func note(withIDIn destination: String) async -> URL? {
-        guard let path = try? await self.store?.path(forID: Self.id(in: destination)) else {
-            return self.heading(withIDIn: destination)?.note
-        }
-        return self.library.folder.appending(path: path)
-    }
-
     /// The path starts at `note`, the one the link is in; without one at the notes folder. Only notes the folder has are found.
-    internal func note(atFile destination: String, from note: URL?) -> URL? {
-        let path = destination.dropFirst(Self.filePrefix.count).components(separatedBy: Self.separator)[0]
+    private func note(atPath path: String, from note: URL?) -> URL? {
         let url = (note?.deletingLastPathComponent() ?? self.library.folder).appending(path: path).standardizedFileURL
         let isNote = self.library.live.fileKey(for: url) != nil && NoteFiles.isNote(url, in: self.library.folder) == true
         return isNote == true && FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) == true ? url : nil
     }
 
-    private static func id(in destination: String) -> String {
-        return destination.dropFirst(Self.idPrefix.count).components(separatedBy: Self.separator)[0]
+    // MARK: - IDs
+
+    /// An ID may have two colons in it, so the longest one that somebody has counts, and what follows it is a part of the note, such as `*Heading`.
+    private func target(ofID text: String) -> NoteLinkTarget {
+        self.library.indexEdits()
+        let pieces = text.components(separatedBy: Self.separator)
+        for count in (1 ... pieces.count).reversed() {
+            switch self.claim(of: pieces.prefix(count).joined(separator: Self.separator)) {
+                case .none:
+                    continue
+                case .several:
+                    return .ambiguous
+                case .one(let url, place: nil):
+                    return self.target(of: pieces.dropFirst(count).joined(separator: Self.separator), in: url)
+                case .one(let url, let place):
+                    return .note(url, place: place)
+            }
+        }
+        return .missing
+    }
+
+    /// Emacs tells IDs apart by their case. Here one that only differs in it is still found, unless there are several.
+    private func claim(of id: String) -> Claim {
+        let exact = self.exactClaim(of: id)
+        guard case .none = exact else {
+            return exact
+        }
+        let similar = self.library.live.workspace.index.ids.filter { $0.caseInsensitiveCompare(id) == .orderedSame }
+        return similar.count > 1 ? .several : similar.first.map(self.exactClaim) ?? .none
+    }
+
+    private func exactClaim(of id: String) -> Claim {
+        let live = self.library.live
+        let found = live.workspace.index.resolve(.id(id), from: FileKey(root: "", path: ""))
+        // An ID that the workspace only keeps ready for a note isn't in its file, so nothing can link to it.
+        guard found.target != .unresolved(.ambiguousID) else {
+            return .several
+        }
+        guard let key = found.target.file, let url = live.url(for: key), found.span != nil || live.workspace.files[key]?.idInsertion == nil else {
+            return .none
+        }
+        return .one(url, place: found.span?.start.utf8Offset)
     }
 
     // MARK: - Places in notes
-
-    /// The heading, or the other part of a note, that has the link's ID itself.
-    private func heading(withIDIn destination: String) -> (note: URL, place: Int)? {
-        self.library.indexEdits()
-        // IDs count in all notes, so it doesn't matter which one the link is in.
-        let found = self.library.live.workspace.index.resolve(.id(Self.id(in: destination)), from: FileKey(root: "", path: ""))
-        guard let span = found.span, let key = found.target.file, let url = self.library.live.url(for: key) else {
-            return nil
-        }
-        return (url, span.start.utf8Offset)
-    }
 
     private func target(of part: String, in note: URL) -> NoteLinkTarget {
         guard part.isEmpty == false else {

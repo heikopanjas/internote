@@ -53,6 +53,24 @@ struct AttachmentCollectorTests {
         #expect(result.notes.map(\.source) == ["<note title=\"Einkauf\" excerpt=\"yes\">\n- [ ] Milch\n</note>"])
     }
 
+    /// The user chose a part of the note, so its context doesn't bring the rest along, in whatever order they are added.
+    @Test func aSelectionStaysOneWhenItsTagIsAttachedToo() async throws {
+        let selection = AISource.selection("- [ ] Milch", of: "- [ ] Milch\n\n", in: self.url("list"))
+        let context = AISource.mention(Mention(kind: .context, name: "Zwei_Orte"))
+        for sources in [[selection, Self.shopping, context], [Self.shopping, context, selection], [selection, selection, Self.shopping]] {
+            let result = await self.collect(sources)
+            let expected = sources.filter { $0 == selection }.map { _ in "- [ ] Milch" } + ["Brot"]
+            #expect(result.notes.map(\.text) == expected)
+            #expect(result.notes.map(\.isExcerpt) == expected.map { $0 != "Brot" })
+            #expect(result.characterCount == expected.reduce(0) { $0 + $1.count })
+        }
+        // The note itself, picked by hand, is another matter.
+        #expect(await self.collect([selection, .note(self.url("list"))]).notes.map(\.isExcerpt) == [true, false])
+        // Nor does it come along when the selection can't.
+        let old = AISource.selection("Alt", of: "Alt\n", in: self.url("list"))
+        #expect(await self.collect([old, context]) == AIAttachments(leftOut: ["Einkauf"]))
+    }
+
     @Test func editsThatAreNotSavedYetGoAlong() async throws {
         _ = try await self.library.openView(on: self.url("other"))
         _ = self.library.replace(0 ..< 0, with: "Neu: ", in: self.url("other"))
@@ -76,8 +94,26 @@ struct AttachmentCollectorTests {
         let result = await self.collect([Self.shopping])
         #expect(result.notes.map(\.title) == ["Einkauf"])
         #expect(result.leftOut.isEmpty == true)
-        // Opened by the user, it goes along like any other.
-        #expect(await self.collect([.note(self.url("old"))]).notes.map(\.contexts) == [[]])
+    }
+
+    /// Also when the user picked it. A context or a tag doesn't bring it along, so nobody expects it there.
+    @Test func aDeletedNoteNeverGoesAlong() async throws {
+        let url = self.url("old")
+        let trashed = "#+TITLE: Alt\n#+FILETAGS: :shopping:@Trash:\n\nBrot\n"
+        #expect(await self.collect([.note(url)]).notes.count == 1)
+        try self.base.notes.write("old.org", trashed)
+        let selection = AISource.selection("Brot", of: "Brot\n", in: url)
+        for sources in [[.note(url)], [selection], [selection, .note(url)], [.note(url), Self.shopping]] as [[AISource]] {
+            let result = await self.collect(sources)
+            #expect(result.deleted == ["Alt"])
+            #expect(result.notes.contains { $0.title == "Alt" } == false)
+            #expect(result.withheld.isEmpty == true && result.leftOut.isEmpty == true)
+        }
+        // With both, that it is private comes first.
+        try self.base.notes.write("old.org", "#+INTERNOTE_SHARING: private\n" + trashed)
+        for source in [.note(url), selection] {
+            #expect(await self.collect([source]) == AIAttachments(withheld: ["Alt"]))
+        }
     }
 
     /// Whichever way a private note is attached, nothing of it goes along.
@@ -239,9 +275,25 @@ struct AttachmentCollectorTests {
         #expect(result == AIAttachments(withheld: ["Mac"]))
     }
 
-    @Test func withoutAnIndexTagsHaveNoNotes() async {
+    /// Nobody knows then which notes are missing, so it is said for which names they are.
+    @Test func withoutAnIndexTheNotesOfTagsAreUnknown() async {
         let collector = AttachmentCollector(library: self.library, store: nil)
-        #expect(await collector.attachments(for: [Self.shopping]) == AIAttachments())
+        #expect(await collector.attachments(for: [Self.shopping]) == AIAttachments(unsearched: [Mention(kind: .tag, name: "Shopping")]))
+        #expect(await collector.attachments(for: []) == AIAttachments())
+    }
+
+    @Test(arguments: [IndexFailure.busy, IndexFailure.unreadable])
+    func aSearchThatFailsIsNoEmptyGroup(error: SQLiteError) async throws {
+        let failure = IndexFailure()
+        let store = try NoteIndexStore(url: self.base.recovery.url.appending(path: "failing.sqlite"), willUse: failure.check)
+        let collector = AttachmentCollector(library: self.library, store: store)
+        failure.set(error)
+        let result = await collector.attachments(for: [.note(self.url("list")), Self.shopping])
+        // What the user picked by hand is known without the index.
+        #expect(result.notes.map(\.title) == ["Einkauf"])
+        #expect(result.unsearched == [Mention(kind: .tag, name: "Shopping")])
+        failure.set(nil)
+        #expect(await collector.attachments(for: [Self.shopping]).unsearched.isEmpty == true)
     }
 
     @Test func thereIsNoLimitOfNotes() async throws {

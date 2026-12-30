@@ -72,6 +72,38 @@ struct QueryStoreTests {
         #expect(try await store.notes(matching: .word(word)) == store.search(word, in: .all))
     }
 
+    /// The snippets as a statement with the row numbers written into it finds them.
+    func excerpts(of rows: [String], for relevance: String) throws -> [String: String] {
+        let connection = try SQLiteConnection(url: self.folder.url.appending(path: "index.sqlite"))
+        let names = rows.map { "'\($0)'" }.joined(separator: ",")
+        let found = try connection.query(
+            "SELECT path, snippet(notes_fts, 2, char(2), char(3), '…', 12) FROM notes_fts WHERE notes_fts MATCH ? AND +rowid IN (SELECT rowid FROM notes WHERE path IN (\(names)))",
+            [.text(relevance)]
+        ) { ($0.text(0), $0.text(1)) }
+        return Dictionary(uniqueKeysWithValues: found)
+    }
+
+    /// Every result needs the excerpts of other notes, and still no statement of its own.
+    @Test func aThousandResultsNeedTheSameStatements() async throws {
+        let store = try self.store()
+        for number in 0 ..< 1_000 {
+            try await store.upsert(NoteRecord.testing(path: "n\(number)", modified: number, tags: ["t\(number)a"], body: "Zeile\nmilk bread \(number)"))
+        }
+        for limit in [0, 1, NoteIndexStore.searchLimit, nil] {
+            let notes = try await store.notes(matching: .word("milk"), limit: limit)
+            #expect(notes.count == limit ?? 1_000)
+            let expected = try self.excerpts(of: notes.map(\.path), for: "\"milk\"*")
+            #expect(notes.allSatisfy { expected[$0.path] == $0.excerpt && $0.excerpt.contains(NoteSummary.matchStart) } == true)
+        }
+        let query = { (number: Int) in Query.and([.tag("t\(number)a"), .word("milk")]) }
+        #expect(try await store.notes(matching: query(0)).map(\.path) == ["n0"])
+        let statements = try await store.usage().statements
+        for number in 0 ..< 1_000 {
+            #expect(try await store.notes(matching: query(number)).map(\.path) == ["n\(number)"])
+        }
+        #expect(try await store.usage().statements == statements)
+    }
+
     @Test(arguments: ["milk\"", "a*b", "NEAR(milk bread)", "title:Milk", "x'; DROP TABLE notes; --", "^milk", "{a b}", "ä̈ö"])
     func textIsOnlyText(text: String) async throws {
         let store = try self.store()
