@@ -18,8 +18,8 @@ import Foundation
 internal enum NoteTemplate {
     private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
 
-    internal static func text(id: String, created: Date, draft: CaptureDraft, calendar: Calendar = .current) -> String {
-        var lines = [":PROPERTIES:", ":ID:       \(id)", ":CREATED:  \(Self.timestamp(created, calendar: calendar))", ":END:"]
+    internal static func text(id: String, created: Date, draft: CaptureDraft, timeZone: TimeZone = .current) -> String {
+        var lines = [":PROPERTIES:", ":ID:       \(id)", ":CREATED:  \(Self.timestamp(created, timeZone: timeZone))", ":END:"]
         if draft.title.isEmpty == false {
             lines.append("#+TITLE: \(draft.title)")
         }
@@ -36,7 +36,8 @@ internal enum NoteTemplate {
     }
 
     /// An inactive org timestamp with an English weekday, such as `[2026-12-20 Sun 15:27]`.
-    internal static func timestamp(_ date: Date, calendar: Calendar = .current) -> String {
+    internal static func timestamp(_ date: Date, timeZone: TimeZone = .current) -> String {
+        let calendar = OrgTimestamp.calendar(in: timeZone)
         let part = { (component: Calendar.Component) -> Int in
             return calendar.component(component, from: date)
         }

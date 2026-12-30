@@ -1,6 +1,6 @@
 # Internote and Intertext review and fix plan
 
-**29 December 2026 · Open findings · Proposed work order**
+**29 December 2026 · Findings and proposed work order · All resolved on 30 December 2026**
 
 **Hold the next user-facing Internote build for F01–F06.** A contested save lost the newest external edit in a disposable directory. Five other paths can weaken sharing or include data from a private revision in an AI attachment. No provider received any data during this review. **Hold the next Intertext release for F13.** Shared history can undo the wrong character after a peer document closes. Internote normally uses AppKit undo, so that reproduction applies directly to framework clients.
 
@@ -55,12 +55,16 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F44](#f44) | Internote 0.48.6 | `NoteIndexerTests` for retries, a path that is used again, and a single rebuild; the tests of the sidebar, both popups, `AttachmentCollector` and the AI popup with reads that fail. An incomplete AI query is not sent. |
 | [F45](#f45) | Internote 0.48.6 | `NoteIndexStoreTests.theSidebarHasWhatEachFilterFinds` and `theSidebarNeedsFewStatements`. With 5,000 notes and 400 tags a load took 0.8 to 1.1 s before and about 50 ms after, in a debug build. |
 | [F46](#f46) | Internote 0.48.5 | `AIQueryControllerTests` with a suspended save, for a second click and for another question, and both ways the save can end. |
+| [F47](#f47) | Internote 0.48.7 | `NotePagesTests.aLongHeaderGoesOnOnTheNextPage` on three sizes of paper and in two of text. The old code lost the first line of the text; pages of an ordinary note look the same as before. |
+| [F48](#f48) | Internote 0.48.7 | `OrgTimestampTests`, with days and times that don't exist, leap days, both changes of daylight saving time, and the Gregorian year in files and names. |
 | [F49](#f49) | Internote 0.48.1 | `test_release.py`, `make-appcast.sh` with a throwaway key, and the release of 0.48.1, whose online feed has the address and length of the published zip. |
+| [F50](#f50) | Internote 0.48.7 | `test_package_versions.py`, and a trial with Xcode and two commits of Intertext: the tested one stays after the branch moved on, and another one is refused. The first run on GitHub is still to come. |
+| [F51](#f51) | Internote 0.48.7 | `GridLayoutTests` and `Scripts/layout-gate.sh`: no broken constraints in the whole test run, from 1,771. The cause was the priority of the grids' height. The rendered tabs and popup were compared by eye. |
 | [F52](#f52) | Intertext 0.23.0 | A clean build with Swift 6.2.4 and 6.4.4 has no warnings. `WorkspaceMoveTests.editsThatDontFitFailTheTest` shows that the helper still fails. |
 | [F53](#f53) | Internote 0.48.4 | `NotesLibraryTests.anotherDeletedNoteAtTheSamePlaceStays` and `AppDelegateTests.aRowInTheTrashDeletesOnlyTheNoteItShows`. |
 | [F54](#f54) | Internote 0.48.6 | `MentionPickerTests.onlyNamesThatNotesHaveAreOfferedElsewhere`, for order, unknown names and growth in both modes. |
 
-These are all P0 and all P1 findings, and 16 P2 and P3 findings, among them all that are about Intertext. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. What was fixed after 0.48.1 is not released yet. The other 4 findings are open, F47, F50 and F51 with P2 and F48 with P3. The counts and descriptions below are those of the review.
+These are all 54 findings. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. What was fixed after 0.48.1 is not released yet. No finding is open. The counts and descriptions below are those of the review.
 
 ## First actions
 

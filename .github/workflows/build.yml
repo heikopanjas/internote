@@ -46,6 +46,12 @@ jobs:
           name: package-resolved
           path: Internote.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 
+      - name: Get The Record Of The Tested Packages
+        uses: actions/download-artifact@v8
+        with:
+          name: tested-packages
+          path: ${{ runner.temp }}/tested
+
       - name: Import Signing Certificate
         env:
           APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
@@ -102,6 +108,8 @@ jobs:
           # Grows with every run of this workflow, on any branch. Renaming build.yml would start it again at 1.
           BUILD_NUMBER: ${{ github.run_number }}
           NOTARIZE: ${{ github.ref == 'refs/heads/main' && '--notarize' || '' }}
+          # The build fails unless the archive has these.
+          TESTED_PACKAGES: ${{ runner.temp }}/tested/tested-packages.json
         run: ./build.sh --release ${NOTARIZE:+"$NOTARIZE"}
 
       - name: List Changes
@@ -116,8 +124,7 @@ jobs:
             echo
             echo "## Packages"
             echo
-            jq -r '.pins[] | "- \(.identity) \(.state.version // .state.branch) (\(.state.revision[:7]))"' \
-              Internote.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+            jq -r '.[] | "- \(.identity) \(.version) (\(.revision[:7]))"' .build/Internote-*.packages.json
           } > .build/CHANGES.md
           cat .build/CHANGES.md
 
@@ -127,6 +134,7 @@ jobs:
           name: package
           path: |
             .build/Internote-*.zip
+            .build/Internote-*.packages.json
             .build/CHANGES.md
           if-no-files-found: error
           # .build is a hidden folder.

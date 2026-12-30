@@ -1,7 +1,7 @@
 import AppKit
 
 /// The pages of a printed note on one size of paper: the title and the properties at the top of the first one, the title small on the
-/// others, and the page number at the bottom.
+/// others, and the page number at the bottom. A title or properties that are longer than a page go on on the next one, like any text.
 @MainActor
 internal final class NotePages {
     /// The margins as fractions of the paper, about 24 millimeters on A4.
@@ -10,17 +10,18 @@ internal final class NotePages {
     /// The title's size beside a first-level heading, as in the note header.
     private static let titleScale: CGFloat = 1.2
     private static let smallScale = 0.8
+    /// The space below the title, as a part of the text size.
+    private static let titleGap = 0.4
 
     internal let paper: NSSize
     private let note: PrintedNote
-    private let text: PrintedText
-    private let title: NSAttributedString
-    private let properties: NSAttributedString
+    /// The title, the properties, and the text. They keep the layout that the lines are drawn from.
+    private let texts: [PrintedText]
+    /// The lines of all of them, one below the other.
+    private let lines: [PrintedText.Line]
     private let pages: [Range<Int>]
-    /// The place of the text on every page, and the height the title and the properties take of it on the first.
+    /// The place of the text on every page.
     private let area: NSRect
-    private let titleHeight: CGFloat
-    private let headerHeight: CGFloat
 
     internal init(note: PrintedNote, paper: NSSize) {
         self.note = note
@@ -30,22 +31,27 @@ internal final class NotePages {
         let settings = note.settings
         let heading = NoteStyler(settings: settings).styled("* x").attribute(.font, at: 2, effectiveRange: nil) as? NSFont
         let titleFont = heading.flatMap { NSFont(descriptor: $0.fontDescriptor, size: $0.pointSize * Self.titleScale) }
-        self.title = NSAttributedString(string: note.title ?? "", attributes: [.font: titleFont as Any, .foregroundColor: NSColor.black])
-        self.properties = NSAttributedString(string: note.properties, attributes: Self.smallAttributes(settings))
-        let height = { (string: NSAttributedString) -> CGFloat in
-            return string.length == 0 ? 0 : string.boundingRect(with: NSSize(width: area.width, height: .greatestFiniteMagnitude), options: Self.wrapping).height.rounded(.up)
-        }
-        let titleHeight = height(self.title)
-        let gap = settings.pointSize * 0.4
-        self.titleHeight = titleHeight == 0 ? 0 : titleHeight + gap
-        let propertiesHeight = height(self.properties)
-        let used = self.titleHeight + propertiesHeight
-        self.headerHeight = used == 0 ? 0 : used + settings.lineHeight
-        self.text = PrintedText(note.text, width: area.width)
-        self.pages = PageBreaks.pages(self.text.lines.map(\.place), firstHeight: area.height - self.headerHeight, height: area.height)
+        let title = NSAttributedString(string: note.title ?? "", attributes: [.font: titleFont as Any, .foregroundColor: NSColor.black])
+        let properties = NSAttributedString(string: note.properties, attributes: Self.smallAttributes(settings))
+        self.texts = [title, properties, note.text].map { PrintedText($0, width: area.width) }
+        self.lines = Self.stacked(self.texts, gaps: [settings.pointSize * Self.titleGap, settings.lineHeight, 0])
+        self.pages = PageBreaks.pages(self.lines.map(\.place), height: area.height)
     }
 
-    private static let wrapping: NSString.DrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
+    /// The lines of several texts below each other, each followed by a gap. Blank lines at the start of a text are left out. The gap of an empty text
+    /// counts too, but nothing comes before the first line.
+    private static func stacked(_ texts: [PrintedText], gaps: [CGFloat]) -> [PrintedText.Line] {
+        var stacked: [PrintedText.Line] = []
+        var top: CGFloat = 0
+        for (text, gap) in zip(texts, gaps) {
+            let lines = text.lines.drop { $0.place.isBlank }
+            let distance = top - (lines.first?.place.top ?? 0)
+            let paragraphs = (stacked.last?.place.paragraph ?? -1) + 1
+            stacked += lines.map { $0.moved(by: distance, paragraphs: paragraphs) }
+            top = stacked.isEmpty == true ? 0 : (lines.isEmpty == true ? top : stacked[stacked.count - 1].place.bottom) + gap
+        }
+        return stacked
+    }
 
     private static func smallAttributes(_ settings: TypographySettings) -> [NSAttributedString.Key: Any] {
         let font = NotesFontProvider.shared.font(family: settings.fontFamily, size: settings.pointSize * Self.smallScale)
@@ -60,20 +66,13 @@ internal final class NotePages {
 
     /// Draws a page, counted from 0, into a flipped context whose origin is the paper's upper left corner.
     internal func draw(_ page: Int, in context: CGContext) -> Void {
-        var y = self.area.minY
-        if page == 0 {
-            self.title.draw(with: NSRect(x: self.area.minX, y: y, width: self.area.width, height: self.titleHeight), options: Self.wrapping)
-            self.properties.draw(
-                with: NSRect(x: self.area.minX, y: y + self.titleHeight, width: self.area.width, height: self.headerHeight - self.titleHeight), options: Self.wrapping)
-            y += self.headerHeight
-        }
-        else {
+        if page > 0 {
             self.drawSmall(self.note.name, at: self.area.minY / 2, isCentered: false)
         }
         self.drawSmall("\(page + 1) / \(self.count)", at: self.paper.height - self.area.minY / 2, isCentered: true)
-        let lines = self.text.lines[self.pages[page]]
+        let lines = self.lines[self.pages[page]]
         for line in lines {
-            let origin = CGPoint(x: self.area.minX + line.x, y: y + line.place.top - lines[lines.startIndex].place.top)
+            let origin = CGPoint(x: self.area.minX + line.x, y: self.area.minY + line.place.top - lines[lines.startIndex].place.top)
             line.fragment.draw(at: origin, in: context)
             for link in line.links {
                 let place = CGRect(x: origin.x + link.x.lowerBound, y: origin.y, width: link.x.upperBound - link.x.lowerBound, height: line.place.bottom - line.place.top)

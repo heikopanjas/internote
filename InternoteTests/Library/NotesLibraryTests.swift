@@ -296,7 +296,7 @@ struct NotesLibraryTests {
 
     @Test func createdNotesAreWrittenAndIndexed() async throws {
         let library = self.makeLibrary()
-        let name = NoteFileName(date: NoteFileNameTests.date, title: "Einkauf", calendar: NoteFileNameTests.calendar)
+        let name = NoteFileName(date: NoteFileNameTests.date, title: "Einkauf", timeZone: NoteFileNameTests.calendar.timeZone)
         let url = try #require(await library.createNote(text: Self.withID, fileName: name))
         #expect(url == self.notes.url("20261220T152704-einkauf.org"))
         #expect(try self.notes.read("20261220T152704-einkauf.org") == Self.withID)
@@ -317,7 +317,7 @@ struct NotesLibraryTests {
     }
 
     @Test func creatingGivesUpAfterTooManyClashes() async throws {
-        let name = NoteFileName(date: NoteFileNameTests.date, title: "busy", calendar: NoteFileNameTests.calendar)
+        let name = NoteFileName(date: NoteFileNameTests.date, title: "busy", timeZone: NoteFileNameTests.calendar.timeZone)
         for attempt in 1 ... NotesLibrary.maximumNameAttempts {
             try self.notes.write(name.name(attempt: attempt), "taken")
         }

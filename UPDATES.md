@@ -4,6 +4,16 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.7, layout, printing, dates and packages)
+
+- the last findings of the review of 2026-12-29: f47, f48, f50 and f51
+- f51: the 1,771 layout warnings of a test run had one cause, a grid that kept its height with the highest priority. it showed too: labels stood 1.5 points below the text of their menus, and the field for the shortcut was too flat. lining rows up by their middle, as the review proposed, was tried first and dropped, since it only hid the cause
+- f51: `./build.sh --test` fails for broken constraints now. on github they are only reported, until a run there has shown that they are gone on its macos too
+- f47: a title or properties that are too long for the first page go on on the next one. before, they ran off the paper and the first line of the text was lost
+- f48: a day or time that doesn't exist, such as february 31, is no date anymore, and dates in files are gregorian whatever calendar the mac has. whether a day exists is checked without a time zone, as a note can come from a place where the skipped hour of spring exists
+- f50: a release is only built with the packages that were tested. checked with two commits of intertext: a branch that moves on between the jobs changes nothing, and a build that took the newer one is refused
+- version bump: 0.48.6 to 0.48.7 (PATCH - bug fixes)
+
 ### 2026-12-30 (v0.48.6, index and search)
 
 - findings f42 to f45 and f54 of the review of 2026-12-29

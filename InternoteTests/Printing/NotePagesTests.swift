@@ -88,6 +88,49 @@ struct NotePagesTests {
         #expect(try Self.document(Self.note(body: body), paper: NSSize(width: 842, height: 1_191)).pageCount < document.pageCount)
     }
 
+    /// A title and properties that need more than one page, on paper as small as a card. Everything is there once, on the paper, and in its order.
+    @Test(arguments: [NSSize(width: 595, height: 842), NSSize(width: 298, height: 420), NSSize(width: 210, height: 298)], [11.0, 28.0])
+    func aLongHeaderGoesOnOnTheNextPage(paper: NSSize, size: Double) throws {
+        let title = "Qaa " + (0 ..< 120).map { "Wort\($0)" }.joined(separator: " ") + " Qbb"
+        let properties = "@Qcc " + (0 ..< 300).map { "#tag\($0)" }.joined(separator: " ") + " #Qdd"
+        var settings = TypographySettings()
+        settings.customTextSize = size
+        let body = "\n\nQee hier.\n\n" + String(repeating: "Mitte.\n\n", count: 30) + "Qff dort.\n"
+        let note = PrintedNote(title: title, name: "Name", properties: properties, body: body, language: nil, settings: settings)
+        let document = try Self.document(note, paper: paper)
+        let pages = (0 ..< document.pageCount).compactMap { document.page(at: $0) }
+        #expect(pages.count > 1 && pages.count < 400)
+        let words = ["Qaa", "Qbb", "@Qcc", "#Qdd", "Qee", "Qff"]
+        var places: [Int] = []
+        for word in words {
+            let found = document.findString(word, withOptions: [])
+            #expect(found.count == 1, "\(word)")
+            let page = try #require(found.first?.pages.first)
+            let bounds = try #require(found.first).bounds(for: page)
+            #expect(NSRect(origin: .zero, size: paper).contains(bounds) == true, "\(word) \(bounds)")
+            places.append(document.index(for: page) * 10_000 + Int(paper.height - bounds.midY))
+        }
+        #expect(places == places.sorted())
+        #expect(document.string?.components(separatedBy: "Mitte.").count == 31)
+        #expect(pages.dropFirst().allSatisfy { $0.string?.contains("Name") == true } == true)
+    }
+
+    /// The text follows the header with a gap, whatever the header has, and without one it starts at the top.
+    @Test func theTextStartsBelowWhatThereIs() throws {
+        let top = { (title: String?, properties: String) throws -> CGFloat in
+            let document = try Self.document(Self.note(title: title, properties: properties, body: "\n\nText\n"))
+            let found = try #require(document.findString("Text", withOptions: .caseInsensitive).first)
+            return Self.paper.height - found.bounds(for: try #require(found.pages.first)).maxY
+        }
+        let bare = try top(nil, "")
+        let titled = try top("Titel", "")
+        let full = try top("Titel", "@Reisen")
+        #expect(bare < Self.paper.height * 0.11)
+        #expect(titled > bare + 20)
+        #expect(full > titled + 8)
+        #expect(try top(nil, "@Reisen") < titled)
+    }
+
     @Test func aNoteWithoutTitleOrTextHasAPage() throws {
         let empty = try Self.document(Self.note(title: nil, properties: "", body: ""))
         #expect(empty.pageCount == 1)
