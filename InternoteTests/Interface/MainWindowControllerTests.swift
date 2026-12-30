@@ -202,6 +202,83 @@ struct MainWindowControllerTests {
         #expect(self.children(controller, .all).isEmpty == true)
     }
 
+    func failing() async throws -> (store: NoteIndexStore, failure: IndexFailure) {
+        let failure = IndexFailure()
+        let store = try NoteIndexStore(url: self.folder.url.appending(path: "failing.sqlite"), willUse: failure.check)
+        for record in [NoteIndexStoreTests.shopping, NoteIndexStoreTests.meeting] {
+            try await store.upsert(record)
+        }
+        return (store, failure)
+    }
+
+    /// An index that can't be read is not an empty one. What was there stays, with a word about it, until reading works again.
+    @Test(arguments: [IndexFailure.busy, IndexFailure.unreadable, IndexFailure.corrupt])
+    func aListThatCantBeReadKeepsItsNotes(error: SQLiteError) async throws {
+        let (store, failure) = try await self.failing()
+        let controller = self.make()
+        controller.store = store
+        await controller.reload()
+        let shown = self.children(controller, .all).map(\.notePath)
+        #expect(shown.count == 2)
+        #expect(controller.sidebar.hasFailed == false)
+        #expect(controller.sidebar.failureRow.isHidden == true)
+        controller.sidebar.view.layoutSubtreeIfNeeded()
+        let top = controller.sidebar.outlineView.enclosingScrollView?.frame.maxY ?? 0
+        failure.set(error)
+        await controller.reload()
+        #expect(controller.sidebar.hasFailed == true)
+        #expect(controller.sidebar.failureRow.isHidden == false)
+        #expect(self.children(controller, .all).map(\.notePath) == shown)
+        controller.sidebar.view.layoutSubtreeIfNeeded()
+        #expect(controller.sidebar.outlineView.enclosingScrollView?.frame.maxY ?? 0 < top)
+        failure.set(nil)
+        controller.sidebar.retryButton.performClick(nil)
+        await controller.reloadTask?.value
+        #expect(controller.sidebar.hasFailed == false)
+        #expect(controller.sidebar.failureRow.isHidden == true)
+        // Another index has nothing to do with it.
+        failure.set(error)
+        await controller.reload()
+        controller.store = try await self.store()
+        #expect(controller.sidebar.hasFailed == false)
+        await controller.reload()
+        #expect(self.children(controller, .all).count == 3)
+    }
+
+    /// The rows of a fast typist's earlier texts are never loaded to the end, and what shows is about the last one.
+    @Test func typingEndsWhatIsLoadingForTheTextBefore() async throws {
+        let (store, failure) = try await self.failing()
+        let controller = self.make()
+        controller.store = store
+        await controller.reloadTask?.value
+        let uses = failure.uses
+        for text in ["m", "mu", "mul", "mull", "mulle", "muller"] {
+            controller.sidebar.searchField.stringValue = text
+            controller.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification))
+        }
+        await controller.reloadTask?.value
+        #expect(self.children(controller, .all).map(\.notePath) == [NoteIndexStoreTests.meeting.path])
+        // The counts and the list, once.
+        #expect(failure.uses == uses + 2)
+    }
+
+    /// Changes that keep coming, as during a scan, don't end the load that is running, or the list would never change.
+    @Test func changesWaitForTheLoadThatIsRunning() async throws {
+        let (store, failure) = try await self.failing()
+        let controller = self.make()
+        controller.store = store
+        await controller.reloadTask?.value
+        let uses = failure.uses
+        async let running: Void = controller.reload()
+        await Task.yield()
+        controller.scheduleReload()
+        let scheduled = controller.reloadTask
+        await running
+        #expect(controller.sidebar.hasFailed == false)
+        await scheduled?.value
+        #expect(failure.uses == uses + 4)
+    }
+
     @Test func closedIndexShowsNothing() async throws {
         let controller = self.make()
         let store = try await self.store()

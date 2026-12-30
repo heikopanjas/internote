@@ -47,6 +47,8 @@ internal final class NotesLibrary {
     /// How many turns there were, and the last one of each note, so a scan knows what changed while it read the folder.
     private var turnCount = 0
     private var lastTurns: [URL: Int] = [:]
+    /// The dates each note's file had when it was read last. They can change without the text.
+    private var fileDates: [URL: NoteFileDates] = [:]
 
     internal init(folder: URL, configuration: LibraryConfiguration) {
         self.folder = NoteFiles.canonical(folder)
@@ -284,7 +286,14 @@ internal final class NotesLibrary {
     private func report(_ content: NoteFileContent) -> Void {
         let isKnown = self.live.diskVersion(of: content.url) == content.version
         let hadConflict = self.live.conflict(in: content.url) != nil
+        let isTouched = content.dates != nil && content.dates != self.fileDates[content.url]
+        if isTouched == true {
+            self.fileDates[content.url] = content.dates
+        }
         if isKnown == true, hadConflict == false {
+            if isTouched == true {
+                self.onEvent(.touched(content.url.standardizedFileURL))
+            }
             return
         }
         let change = try? self.live.fileChanged(at: content.url, text: content.text, version: content.version)
@@ -318,6 +327,7 @@ internal final class NotesLibrary {
     }
 
     private func reportRemoval(of url: URL) -> Void {
+        self.fileDates[url] = nil
         let hadConflict = self.live.conflict(in: url) != nil
         if (try? self.live.fileRemoved(at: url)) == .removed {
             self.onEvent(.removed(url.standardizedFileURL))

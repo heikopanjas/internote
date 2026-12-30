@@ -286,6 +286,10 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
         self.view.deletedLabel.isHidden = deleted.isEmpty
         self.view.deletedLabel.stringValue = String(localized: "In the Trash, not sent: \(Self.list(deleted)).")
         self.view.deletedLabel.toolTip = deleted.joined(separator: "\n")
+        let unsearched = (self.attachments?.unsearched ?? []).map { "\($0.kind.rawValue)\($0.name)" }
+        self.view.unsearchedLabel.isHidden = unsearched.isEmpty
+        self.view.unsearchedLabel.stringValue = String(
+            localized: "Internote couldn't look for the notes of \(unsearched.joined(separator: ", ")). Press Return to try again, or remove them.")
         self.updateHeight()
     }
 
@@ -347,6 +351,11 @@ internal final class AIQueryController: NSObject, NSTextFieldDelegate, NSTextVie
     /// Sends the message, after a question when there are protected notes.
     private func send() -> Void {
         guard self.message.isEmpty == false, self.state.isRunning == false, self.isOutdated == false, let attachments = self.attachments else {
+            return
+        }
+        guard attachments.unsearched.isEmpty == true else {
+            // Notes the user counts on may be missing, so nothing goes out before they were looked for.
+            self.sourcesChanged()
             return
         }
         guard attachments.notes.allSatisfy({ $0.sharing == .public }) == true else {

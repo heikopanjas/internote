@@ -159,6 +159,29 @@ struct LinkControllerTests {
         #expect(self.controller.panel.field.stringValue.isEmpty == true)
     }
 
+    @Test func aSearchThatFailsSaysSoAndCanBeTriedAgain() async throws {
+        let failure = IndexFailure()
+        let failing = try NoteIndexStore(url: self.folder.url.appending(path: "failing.sqlite"), willUse: failure.check)
+        try await failing.upsert(NoteRecord.testing(path: "a.org", title: "Shopping", body: "milk"))
+        var chosen: [LinkChoice] = []
+        self.controller.onChoose = { chosen.append($0) }
+        self.controller.store = failing
+        failure.set(IndexFailure.unreadable)
+        await self.open()
+        defer { self.controller.close() }
+        #expect(self.controller.list.statusLabel.stringValue == "The search didn't work. Press Return to try again.")
+        await self.type("orgmode.org")
+        #expect(self.titles == ["https://orgmode.org"])
+        #expect(self.controller.list.statusLabel.stringValue == "The search for notes didn't work.")
+        self.controller.panel.field.selectText(nil)
+        await self.type("milk")
+        failure.set(nil)
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        #expect(self.titles == ["Shopping"])
+        #expect(self.controller.list.statusLabel.stringValue == "Type to find a note, or enter a web address")
+        #expect(chosen.isEmpty == true)
+    }
+
     /// Return is about the search it was pressed for, not about one that follows.
     @Test func typingOnTakesReturnBack() async {
         var chosen: [LinkChoice] = []

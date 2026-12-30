@@ -18,7 +18,7 @@ internal struct AttachmentCollector {
     }
 
     internal let library: NotesLibrary
-    /// Nil without an index, in which case contexts and tags have no notes.
+    /// Nil without an index, in which case nobody knows the notes of contexts and tags.
     internal let store: NoteIndexStore?
     internal var limit = Self.standardLimit
     /// The sharing of notes without one of their own.
@@ -70,7 +70,11 @@ internal struct AttachmentCollector {
             return mention
         }
         var room = self.limit - result.characterCount
-        for note in await self.notes(with: mentions) {
+        guard let tagged = await self.notes(with: mentions) else {
+            result.unsearched = mentions
+            return result
+        }
+        for note in tagged {
             let url = self.library.folder.appending(path: note.path).standardizedFileURL
             guard excerpted.contains(url) == false, attached.insert(url).inserted == true else {
                 continue
@@ -88,13 +92,13 @@ internal struct AttachmentCollector {
         return result
     }
 
-    /// The notes with any of the contexts and tags, the newest first.
-    private func notes(with mentions: [Mention]) async -> [NoteSummary] {
+    /// The notes with any of the contexts and tags, the newest first; nil when the index can't say.
+    private func notes(with mentions: [Mention]) async -> [NoteSummary]? {
         guard mentions.isEmpty == false else {
             return []
         }
         let queries = mentions.map { $0.kind == .context ? Query.context($0.name) : .tag($0.name) }
-        return (try? await self.store?.notes(matching: .any(queries), limit: nil)) ?? []
+        return try? await self.store?.notes(matching: .any(queries), limit: nil)
     }
 
     /// Adds one note. With `mentions` it comes from one of these contexts and tags and has to fit into `room`.

@@ -4,6 +4,18 @@ This file is the append-only log of project decisions and notable changes, maint
 
 <!-- {changelog} -->
 
+### 2026-12-30 (v0.48.6, index and search)
+
+- findings f42 to f45 and f54 of the review of 2026-12-29
+- f44: a search or list that can't read the index says so and can be tried again, instead of looking empty. the sidebar keeps its notes meanwhile, and an ai query isn't sent while the notes of a context or tag couldn't be looked for. decided so because a message in the popup alone could be missed, and the user counts on those notes
+- f44: damage is noticed by reads too and repaired once, only after the tables were checked: sqlite uses the same code for a wrong statement. notes that couldn't be stored or removed are tried again without waiting for the next change
+- f42: new dates of a file whose text stayed the same, as after a sync or a restored backup, reach the list
+- f45: the sidebar reads one list instead of one for each entry. measured with 5,000 notes and 400 tags in a debug build: 0.8 to 1.1 s before, about 50 ms now. a load for an outdated text is cancelled, and notes that didn't change load nothing anymore
+- f43: the row numbers of a structured query are one bound value, and at most 64 prepared statements are kept
+- f54: the picker of queries and ai messages leaves out new names directly instead of searching all names for each row
+- notes of the same second are sorted by path now; their order depended on when they were indexed
+- version bump: 0.48.5 to 0.48.6 (PATCH - bug fixes)
+
 ### 2026-12-30 (v0.48.5, drafts, metadata and answers)
 
 - findings f11, f12, f37, f41 and f46 of the review of 2026-12-29

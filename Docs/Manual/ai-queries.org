@@ -22,6 +22,7 @@ To add more notes, type =@= or =#= and choose a context or a tag. The line below
 - A note whose file another app changed while you have unsaved edits stays out until you choose a version.
 - For *protected* notes Internote asks each time. =⌘↩= sends them, =⌘D= leaves them out.
 - Contexts and tags add up to 200,000 characters, the newest notes first. The popup names the notes that didn't fit.
+- If Internote can't look for the notes of a context or tag, it sends nothing. Press Return to try again, or remove the context or tag.
 
 Escape stops an answer.
 

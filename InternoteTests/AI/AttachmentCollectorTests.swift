@@ -275,9 +275,25 @@ struct AttachmentCollectorTests {
         #expect(result == AIAttachments(withheld: ["Mac"]))
     }
 
-    @Test func withoutAnIndexTagsHaveNoNotes() async {
+    /// Nobody knows then which notes are missing, so it is said for which names they are.
+    @Test func withoutAnIndexTheNotesOfTagsAreUnknown() async {
         let collector = AttachmentCollector(library: self.library, store: nil)
-        #expect(await collector.attachments(for: [Self.shopping]) == AIAttachments())
+        #expect(await collector.attachments(for: [Self.shopping]) == AIAttachments(unsearched: [Mention(kind: .tag, name: "Shopping")]))
+        #expect(await collector.attachments(for: []) == AIAttachments())
+    }
+
+    @Test(arguments: [IndexFailure.busy, IndexFailure.unreadable])
+    func aSearchThatFailsIsNoEmptyGroup(error: SQLiteError) async throws {
+        let failure = IndexFailure()
+        let store = try NoteIndexStore(url: self.base.recovery.url.appending(path: "failing.sqlite"), willUse: failure.check)
+        let collector = AttachmentCollector(library: self.library, store: store)
+        failure.set(error)
+        let result = await collector.attachments(for: [.note(self.url("list")), Self.shopping])
+        // What the user picked by hand is known without the index.
+        #expect(result.notes.map(\.title) == ["Einkauf"])
+        #expect(result.unsearched == [Mention(kind: .tag, name: "Shopping")])
+        failure.set(nil)
+        #expect(await collector.attachments(for: [Self.shopping]).unsearched.isEmpty == true)
     }
 
     @Test func thereIsNoLimitOfNotes() async throws {

@@ -49,3 +49,5 @@ If Internote can't save a note, a bar says why. *Try Again* saves it once the re
 * The index
 
 For searching, Internote keeps an index of your notes in your Library folder. It has nothing that isn't in the files, and Internote can build it again at any time.
+
+If Internote can't read the index, the sidebar says so and keeps showing the notes it knew. Your files are safe. Press *Try Again*, or quit Internote and open it again.

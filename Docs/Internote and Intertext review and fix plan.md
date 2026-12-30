@@ -45,11 +45,16 @@ The consolidated review has **54 open findings**. Local probes or builds reprodu
 | [F39](#f39) | Internote 0.48.4 | `NoteIndexStoreTests` with an exclusive lock, missing permission and a folder at each of the three paths. The app says when it has no index. |
 | [F40](#f40) | Internote 0.48.4 | `AIQueryControllerTests` for Stop before the question, during it and right after consent. |
 | [F41](#f41) | Internote 0.48.5 | `AttachmentCollectorTests.aDeletedNoteNeverGoesAlong` and `AIQueryControllerTests`, also for a note deleted after the preview. The recommendation was adopted: notes in the Trash stay out. |
+| [F42](#f42) | Internote 0.48.6 | `NoteIndexerTests.newDatesOfAFileReachTheIndex`, in both directions, with a replaced file and dates that change while the row is written. The comparison with a rebuilt index includes the dates. |
+| [F43](#f43) | Internote 0.48.6 | `QueryStoreTests.aThousandResultsNeedTheSameStatements`, also compared with row numbers written into the statement, and `SQLiteConnectionTests.onlySoManyStatementsAreKept`. |
+| [F44](#f44) | Internote 0.48.6 | `NoteIndexerTests` for retries, a path that is used again, and a single rebuild; the tests of the sidebar, both popups, `AttachmentCollector` and the AI popup with reads that fail. An incomplete AI query is not sent. |
+| [F45](#f45) | Internote 0.48.6 | `NoteIndexStoreTests.theSidebarHasWhatEachFilterFinds` and `theSidebarNeedsFewStatements`. With 5,000 notes and 400 tags a load took 0.8 to 1.1 s before and about 50 ms after, in a debug build. |
 | [F46](#f46) | Internote 0.48.5 | `AIQueryControllerTests` with a suspended save, for a second click and for another question, and both ways the save can end. |
 | [F49](#f49) | Internote 0.48.1 | `test_release.py`, `make-appcast.sh` with a throwaway key, and the release of 0.48.1, whose online feed has the address and length of the published zip. |
 | [F53](#f53) | Internote 0.48.4 | `NotesLibraryTests.anotherDeletedNoteAtTheSamePlaceStays` and `AppDelegateTests.aRowInTheTrashDeletesOnlyTheNoteItShows`. |
+| [F54](#f54) | Internote 0.48.6 | `MentionPickerTests.onlyNamesThatNotesHaveAreOfferedElsewhere`, for order, unknown names and growth in both modes. |
 
-These are all P0 and all P1 findings, and five P2 findings. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. What was fixed after 0.48.1 is not released yet. The other 15 findings are open, 13 P2 and 2 P3. The counts and descriptions below are those of the review.
+These are all P0 and all P1 findings, and ten P2 findings. Internote 0.48.1 is the stable version since 2026-12-29 and contains Intertext 0.21.1, which itself is only published as a prerelease so far. The manual checks of December 24 succeeded. What was fixed after 0.48.1 is not released yet. The other 10 findings are open, 8 P2 and 2 P3. The counts and descriptions below are those of the review.
 
 ## First actions
 

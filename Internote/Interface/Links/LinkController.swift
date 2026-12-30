@@ -33,6 +33,8 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
     internal private(set) var chooseTask: Task<Void, Never>?
     /// Counts the searches, so what belongs to an earlier one, or to an earlier popup, is told apart.
     private var loadCount = 0
+    /// Whether the last search couldn't read the index.
+    private var hasFailed = false
     /// What was typed to find the note whose headings show.
     private var noteText = ""
 
@@ -89,6 +91,8 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         self.loadCount += 1
         let number = self.loadCount
         let text = self.panel.field.stringValue
+        self.loadTask?.cancel()
+        self.hasFailed = false
         if let note = self.note {
             self.show(Self.matching(text, in: self.headings(note.path)).map { .heading($0, in: note) })
             return
@@ -96,9 +100,11 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         let address = LinkAddress.address(text).map { [LinkChoice.address($0)] } ?? []
         let store = self.store
         self.loadTask = Task {
-            let found = (try? await store?.search(text, in: .all)) ?? []
+            // Without an index there are no notes to find.
+            let found = store == nil ? [] : try? await store?.search(text, in: .all)
             if number == self.loadCount {
-                self.show(address + self.sorted(found, isSearch: text.isEmpty == false).map { .note($0) })
+                self.hasFailed = found == nil
+                self.show(address + self.sorted(found ?? [], isSearch: text.isEmpty == false).map { .note($0) })
             }
         }
     }
@@ -120,7 +126,7 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         let height = self.note == nil ? QueryResultView.height : LinkRowView.height
         self.list.show(choices.map(Self.row), height: height, selecting: 0, in: self.panel)
         self.list.keysLabel.stringValue = self.note == nil ? String(localized: "↩ Link   ⇥ Headings") : String(localized: "↩ Link   ⇧⇥ Notes")
-        self.list.say(self.status, isShown: self.isShown)
+        self.list.say(self.status, isError: self.hasFailed, isShown: self.isShown)
     }
 
     private static func row(_ choice: LinkChoice) -> PopupListView.Row {
@@ -138,6 +144,10 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
         if self.note != nil {
             return self.choices.count == 1
                 ? String(localized: "1 heading") : self.choices.isEmpty == true ? String(localized: "No headings") : String(localized: "\(self.choices.count) headings")
+        }
+        guard self.hasFailed == false else {
+            return self.choices.isEmpty == true
+                ? String(localized: "The search didn't work. Press Return to try again.") : String(localized: "The search for notes didn't work.")
         }
         return self.choices.isEmpty == true && self.panel.field.stringValue.isEmpty == false
             ? String(localized: "No notes") : String(localized: "Type to find a note, or enter a web address")
@@ -161,7 +171,12 @@ internal final class LinkController: NSObject, NSTextFieldDelegate, WindowPopup 
                 self.list.moveSelection(by: -1)
             case #selector(NSResponder.insertNewline(_:)):
                 self.afterSearching { controller in
-                    controller.selected.map(controller.choose)
+                    if let choice = controller.selected {
+                        controller.choose(choice)
+                    }
+                    else if controller.hasFailed == true {
+                        controller.search()
+                    }
                 }
             case #selector(NSResponder.insertTab(_:)):
                 self.afterSearching { controller in

@@ -30,6 +30,8 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
     private var linkCount = 0
     /// The latest message about a version of a note that was kept as a file.
     internal private(set) var displacedTask: Task<Void, Never>?
+    /// The names an index had when it was asked last.
+    private var knownSuggestions: (store: NoteIndexStore, names: MentionSuggestions)?
     /// The latest attempt to quit. While it runs, nothing can be changed, and another notes folder waits.
     internal private(set) var quitTask: Task<Void, Never>?
     /// How many times a folder was opened, to tell the latest choice.
@@ -420,13 +422,18 @@ internal final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVal
         return await library.createNote(text: text, fileName: NoteFileName(date: now, title: draft.name))
     }
 
-    /// The contexts and tags the index knows, for the mention pickers; none without an index. The Trash isn't offered: choosing it
+    /// The contexts and tags the index knows, for the mention pickers; none without an index, and those of the last time when it can't be read. The Trash isn't offered: choosing it
     /// would delete the note.
     internal func mentionSuggestions() async -> MentionSuggestions {
-        guard let counts = try? await self.indexer?.store.counts() else {
+        guard let store = self.indexer?.store else {
             return MentionSuggestions()
         }
-        return MentionSuggestions(contexts: counts.contexts.filter { $0.key != NoteTrash.key }.map(\.name), tags: counts.tags.map(\.name))
+        if let counts = try? await store.counts() {
+            let names = MentionSuggestions(contexts: counts.contexts.filter { $0.key != NoteTrash.key }.map(\.name), tags: counts.tags.map(\.name))
+            self.knownSuggestions = (store, names)
+            return names
+        }
+        return self.knownSuggestions.flatMap { $0.store === store ? $0.names : nil } ?? MentionSuggestions()
     }
 
     /// Saves every note with unsaved edits, with a context or a tag that is still being typed.

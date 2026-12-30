@@ -11,6 +11,19 @@ import IntertextHost
 internal final class SidebarViewController: NSViewController, NSOutlineViewDataSource, NSOutlineViewDelegate, NSMenuItemValidation {
     internal let outlineView = SidebarOutlineView()
     internal let searchField = NSSearchField()
+    /// Says that the list couldn't be read, between the search field and the tree.
+    internal let failureRow = NSStackView()
+    internal let retryButton = NSButton(title: String(localized: "Try Again"), target: nil, action: nil)
+    /// Called to read the list again.
+    internal var onRetry: () -> Void = {}
+    /// Whether the tree shows what was read before, since reading it again failed.
+    internal var hasFailed = false {
+        didSet {
+            self.showFailure()
+        }
+    }
+    /// Where the tree starts, with and without the row about a failure.
+    private var treeTops: (failed: NSLayoutConstraint, usual: NSLayoutConstraint)?
     internal private(set) var nodes: [SidebarNode] = []
     /// The filter of the selected entry, or of the entry the selected note is under.
     internal private(set) var selectedFilter: NoteFilter = .all
@@ -102,7 +115,8 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
         self.paper.frame = view.bounds
         view.addSubview(self.paper)
         self.showTone()
-        for subview in [self.searchField, scrollView] as [NSView] {
+        self.configureFailureRow()
+        for subview in [self.searchField, self.failureRow, scrollView] as [NSView] {
             subview.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview(subview)
         }
@@ -110,12 +124,45 @@ internal final class SidebarViewController: NSViewController, NSOutlineViewDataS
             self.searchField.topAnchor.constraint(equalTo: view.topAnchor, constant: 8),
             self.searchField.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
             self.searchField.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10),
-            scrollView.topAnchor.constraint(equalTo: self.searchField.bottomAnchor, constant: 6),
+            self.failureRow.topAnchor.constraint(equalTo: self.searchField.bottomAnchor, constant: 8),
+            self.failureRow.leadingAnchor.constraint(equalTo: self.searchField.leadingAnchor),
+            self.failureRow.trailingAnchor.constraint(equalTo: self.searchField.trailingAnchor),
             scrollView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        self.treeTops = (
+            scrollView.topAnchor.constraint(equalTo: self.failureRow.bottomAnchor, constant: 6), scrollView.topAnchor.constraint(equalTo: self.searchField.bottomAnchor, constant: 6)
+        )
         self.view = view
+        self.showFailure()
+    }
+
+    private func configureFailureRow() -> Void {
+        let label = NSTextField(wrappingLabelWithString: String(localized: "Internote couldn't read its index. This list may be incomplete or out of date."))
+        label.font = NSFont.systemFont(ofSize: NSFont.smallSystemFontSize)
+        label.textColor = .systemOrange
+        label.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        self.retryButton.controlSize = .small
+        self.retryButton.font = label.font
+        self.retryButton.target = self
+        self.retryButton.action = #selector(self.retry(_:))
+        self.failureRow.orientation = .vertical
+        self.failureRow.alignment = .leading
+        self.failureRow.spacing = 6
+        self.failureRow.setViews([label, self.retryButton], in: .leading)
+    }
+
+    private func showFailure() -> Void {
+        self.failureRow.isHidden = self.hasFailed == false
+        // Never both at once, not even for a moment.
+        self.treeTops?.failed.isActive = false
+        self.treeTops?.usual.isActive = self.hasFailed == false
+        self.treeTops?.failed.isActive = self.hasFailed
+    }
+
+    @objc private func retry(_ sender: Any?) -> Void {
+        self.onRetry()
     }
 
     private func showTone() -> Void {

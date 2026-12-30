@@ -309,6 +309,29 @@ struct MentionPickerTests {
         #expect(time(many) < time(few) * 24)
     }
 
+    /// Queries and AI messages only offer names that notes have, in the same order.
+    @Test(arguments: [MentionPicker.Use.completing, .attaching])
+    func onlyNamesThatNotesHaveAreOfferedElsewhere(use: MentionPicker.Use) {
+        let names = ["Alt", "Büro", "Neubau", "Bau", "bauen"]
+        let rows = { (typed: String) in MentionPicker.rows(for: typed, in: names, use: use) }
+        #expect(rows("") == names.map { .existing($0) })
+        #expect(rows("bau") == [.existing("Bau"), .existing("bauen"), .existing("Neubau")])
+        #expect(rows("neu") == [.existing("Neubau")])
+        #expect(rows("unbekannt").isEmpty == true)
+        #expect(MentionPicker.rows(for: "", in: [], use: use).isEmpty == true)
+        // In a note a new name can be made, and without names a hint says so.
+        #expect(MentionPicker.rows(for: "neu", in: names) == [.existing("Neubau"), .create("neu")])
+        #expect(MentionPicker.rows(for: "", in: []) == [.hint])
+        let few = (0 ..< 1_000).map { "Name\($0)" }
+        let many = (0 ..< 8_000).map { "Name\($0)" }
+        for typed in ["", "7", "unbekannt"] {
+            let time = { (names: [String]) in
+                return Self.time { _ = MentionPicker.rows(for: typed, in: names, use: use) }
+            }
+            #expect(time(many) < time(few) * 24)
+        }
+    }
+
     @Test func losingTheWindowOrScrollingAwayClosesTheList() async throws {
         await self.type("@")
         NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: self.window)

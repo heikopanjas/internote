@@ -20,10 +20,10 @@ struct NoteIndexerTests {
         return self.recovery.url.appending(path: "index.sqlite")
     }
 
-    func make() throws -> (NotesLibrary, NoteIndexer) {
+    func make(failure: IndexFailure = IndexFailure()) throws -> (NotesLibrary, NoteIndexer) {
         let library = NotesLibrary(folder: self.notes.url, configuration: .testing(recovery: self.recovery.url))
-        let store = try NoteIndexStore(url: self.indexFile)
-        let indexer = NoteIndexer(library: library, store: store)
+        let store = try NoteIndexStore(url: self.indexFile, willUse: failure.check)
+        let indexer = NoteIndexer(library: library, store: store, retryDelay: .milliseconds(20))
         library.onEvent = indexer.handle
         return (library, indexer)
     }
@@ -40,7 +40,12 @@ struct NoteIndexerTests {
         #expect(Set(rows.map(\.path)) == ["a.org", "sub/b.org"])
         #expect(rows.first { $0.path == "a.org" }?.title == "Einkauf")
         #expect(try await indexer.store.counts().contexts == [NameCount(name: "Haushalt", count: 1)])
-        #expect(changes >= 3)
+        #expect(changes == 2)
+        // Nothing is new now, so no list has to load again.
+        await library.scan()
+        await library.handle([FileWatcher.Event(url: self.notes.url("a.org"), needsRescan: false)])
+        await indexer.reconcile()
+        #expect(changes == 2)
         await library.shutDown()
         await indexer.shutDown()
     }
@@ -133,7 +138,9 @@ struct NoteIndexerTests {
         await #expect(throws: SQLiteError.closed) {
             _ = try await indexer.store.paths()
         }
+        // Neither waits for a queue that nobody works on anymore.
         await indexer.reconcile()
+        await indexer.flush()
         _ = library
     }
 
@@ -155,11 +162,11 @@ struct NoteIndexerTests {
         await indexer.shutDown()
     }
 
-    /// Every stored column of an index but the dates of the files.
+    /// Every stored column of an index.
     func contents(of url: URL) throws -> [String] {
         let connection = try SQLiteConnection(url: url)
         return try [
-            "SELECT path || '|' || ifnull(id, '-') || '|' || title || '|' || disk_version || '|' || is_trashed || '|' || ifnull(sharing, '-') FROM notes",
+            "SELECT path || '|' || ifnull(id, '-') || '|' || title || '|' || disk_version || '|' || is_trashed || '|' || ifnull(sharing, '-') || '|' || created || '|' || modified FROM notes",
             "SELECT path || '|' || key || '|' || name FROM note_tags", "SELECT path || '|' || key || '|' || name FROM note_contexts",
             "SELECT path || '|' || title || '|' || body || '|' || tags FROM notes_fts"
         ].flatMap { sql in
@@ -348,6 +355,159 @@ struct NoteIndexerTests {
         try SQLiteConnection(url: self.indexFile).execute("ALTER TABLE gone RENAME TO note_contexts")
         let fourth = try self.notes.write("d.org", "Vierte\n")
         await library.handle([FileWatcher.Event(url: fourth, needsRescan: false)])
+        #expect(try await self.isUpToDate(indexer) == true)
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
+    func setModified(_ seconds: Int, of path: String) throws {
+        let date = Date(timeIntervalSince1970: TimeInterval(seconds))
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: self.notes.url(path).path(percentEncoded: false))
+    }
+
+    /// The same text with other dates, however it gets them, sorts as a rebuilt index would.
+    @Test func newDatesOfAFileReachTheIndex() async throws {
+        let first = try self.notes.write("a.org", Self.note)
+        try self.notes.write("b.org", "Zweite\n")
+        let (library, indexer) = try self.make()
+        var changes = 0
+        indexer.onChange = { changes += 1 }
+        await library.scan()
+        let order = {
+            await indexer.flush()
+            return try await indexer.store.notes(in: .all).map(\.path)
+        }
+        try self.setModified(10_000, of: "a.org")
+        await library.scan()
+        #expect(try await order() == ["b.org", "a.org"])
+        #expect(try await self.isUpToDate(indexer) == true)
+        try self.setModified(2_000_000_000, of: "a.org")
+        await library.handle([FileWatcher.Event(url: first, needsRescan: false)])
+        #expect(try await order() == ["a.org", "b.org"])
+        #expect(try await indexer.store.sidebar(matching: "").notes[.all]?.map(\.path) == ["a.org", "b.org"])
+        // Another file with the same bytes.
+        try self.notes.remove("a.org")
+        try self.notes.write("a.org", Self.note)
+        try self.setModified(20_000, of: "a.org")
+        await library.scan()
+        #expect(try await order() == ["b.org", "a.org"])
+        #expect(try await self.isUpToDate(indexer) == true)
+        let known = changes
+        await library.scan()
+        await indexer.flush()
+        #expect(changes == known)
+        // A new text and new dates right after it, while the row is still being written.
+        try self.notes.write("a.org", Self.note + "- [ ] Brot\n")
+        async let scan: Void = library.scan()
+        try self.setModified(2_100_000_000, of: "a.org")
+        await scan
+        await library.scan()
+        #expect(try await self.isUpToDate(indexer) == true)
+        #expect(try await order() == ["a.org", "b.org"])
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
+    /// Whatever fails is done later without another event: after a lock, which nothing more is tried during, and after any other error.
+    @Test(arguments: [IndexFailure.busy, IndexFailure.unreadable])
+    func whatFailedIsTriedAgain(error: SQLiteError) async throws {
+        try self.notes.write("a.org", Self.note)
+        try self.notes.write("gone.org", "Alt\n")
+        let failure = IndexFailure()
+        let (library, indexer) = try self.make(failure: failure)
+        await library.scan()
+        await indexer.flush()
+        failure.set(error)
+        try self.notes.write("a.org", Self.note + "- [ ] Brot\n")
+        try self.notes.write("b.org", "Neu\n")
+        try self.notes.remove("gone.org")
+        await library.scan()
+        await indexer.reconcile()
+        #expect(try self.contents(of: self.indexFile).contains { $0.hasPrefix("gone.org") } == true)
+        var changes = 0
+        indexer.onChange = { changes += 1 }
+        failure.set(nil)
+        #expect(await waitUntil { changes > 0 })
+        #expect(try await self.isUpToDate(indexer) == true)
+        #expect(try await indexer.store.paths() == ["a.org", "b.org"])
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
+    /// A row that couldn't be removed is about a note that is there again: the new one stays.
+    @Test func aNoteThatIsThereAgainKeepsItsRow() async throws {
+        let url = try self.notes.write("a.org", Self.note)
+        let failure = IndexFailure()
+        let (library, indexer) = try self.make(failure: failure)
+        await library.scan()
+        await indexer.flush()
+        try self.notes.remove("a.org")
+        failure.set(IndexFailure.unreadable, times: 1)
+        await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        await indexer.flush()
+        try self.notes.write("a.org", "#+TITLE: Wieder da\n")
+        await library.handle([FileWatcher.Event(url: url, needsRescan: false)])
+        await indexer.flush()
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(try await indexer.store.notes(in: .all).map(\.title) == ["Wieder da"])
+        #expect(try await self.isUpToDate(indexer) == true)
+        // Also when the removal comes after the note is back already.
+        indexer.handle(.removed(url))
+        #expect(try await self.isUpToDate(indexer) == true)
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
+    /// Reading finds the damage here, not a note that is stored.
+    @Test func damageThatAReaderFindsIsRepairedOnce() async throws {
+        try self.notes.write("a.org", Self.note)
+        try self.notes.write("b.org", "Zweite\n")
+        let failure = IndexFailure()
+        let (library, indexer) = try self.make(failure: failure)
+        await library.scan()
+        await indexer.flush()
+        var changes = 0
+        indexer.onChange = { changes += 1 }
+        // Nothing but damage is a reason to start over.
+        failure.set(IndexFailure.unreadable, times: 1)
+        _ = try? await indexer.store.counts()
+        await indexer.flush()
+        #expect(changes == 0)
+        try SQLiteConnection(url: self.indexFile).execute("DROP TABLE note_tags")
+        await #expect(throws: SQLiteError.self) {
+            _ = try await indexer.store.counts()
+        }
+        #expect(await waitUntil { changes == 1 })
+        #expect(try await self.isUpToDate(indexer) == true)
+        #expect(try await indexer.store.counts().all == 2)
+        // The second time it stays as it is.
+        failure.set(IndexFailure.corrupt)
+        _ = try? await indexer.store.counts()
+        await indexer.flush()
+        #expect(await indexer.store.isDamaged == true)
+        #expect(changes == 1)
+        await library.shutDown()
+        await indexer.shutDown()
+    }
+
+    /// The index can't even be made anew at first.
+    @Test func aRebuildThatFailsIsTriedAgain() async throws {
+        try self.notes.write("a.org", Self.note)
+        let (library, indexer) = try self.make()
+        await library.scan()
+        await indexer.flush()
+        try SQLiteConnection(url: self.indexFile).execute("DROP TABLE note_tags")
+        let folder = self.recovery.url.path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        _ = try? await indexer.store.counts()
+        await indexer.flush()
+        await #expect(throws: SQLiteError.unavailable) {
+            _ = try await indexer.store.counts()
+        }
+        var changes = 0
+        indexer.onChange = { changes += 1 }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+        #expect(await waitUntil { changes > 0 })
         #expect(try await self.isUpToDate(indexer) == true)
         await library.shutDown()
         await indexer.shutDown()

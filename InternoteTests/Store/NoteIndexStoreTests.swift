@@ -81,6 +81,24 @@ struct NoteIndexStoreTests {
         #expect(try await store.counts().tags.map(\.name) == ["neu", "work"])
     }
 
+    /// A restored backup or a sync can change the dates alone, in both directions. The words aren't stored again for that.
+    @Test func newDatesOfTheSameTextAreStoredAlone() async throws {
+        let store = try await self.filled()
+        let dated = { (modified: Int, version: String) in
+            NoteRecord.testing(
+                path: Self.idea.path, title: Self.idea.title, modified: modified, diskVersion: version, body: "andere Worte")
+        }
+        #expect(try await store.upsert(dated(900, "v1")) == true)
+        #expect(try await store.notes(in: .all).map(\.path) == [Self.idea.path, Self.shopping.path, Self.meeting.path])
+        #expect(try await store.search("worte", in: .all).isEmpty == true)
+        #expect(try await store.search("idee", in: .all).count == 1)
+        let runs = try await store.usage().runs
+        #expect(try await store.upsert(dated(900, "v1")) == false)
+        #expect(try await store.usage().runs == runs + 1)
+        #expect(try await store.upsert(dated(1, "v1")) == true)
+        #expect(try await store.notes(in: .all).map(\.path) == [Self.shopping.path, Self.meeting.path, Self.idea.path])
+    }
+
     @Test func removedNotesLeaveEverything() async throws {
         let store = try await self.filled()
         try await store.remove(path: Self.shopping.path)
@@ -230,6 +248,90 @@ struct NoteIndexStoreTests {
         #expect(throws: (any Error).self) {
             _ = try NoteIndexStore(url: blocker.appending(path: "index.sqlite"))
         }
+    }
+
+    /// The sidebar gets everything from one list; each entry has to show what a query of its own finds, in the same order.
+    @Test(arguments: ["", "brot", "b", "nichts"])
+    func theSidebarHasWhatEachFilterFinds(text: String) async throws {
+        let store = try await self.filled()
+        for number in 0 ..< 500 {
+            try await store.upsert(
+                NoteRecord.testing(
+                    path: "n\(number).org", contexts: number.isMultiple(of: 3) ? [] : ["Arbeit", "Ort \(number % 5)"], modified: number / 7, tags: ["t\(number % 11)", "Work"],
+                    isTrashed: number.isMultiple(of: 50), body: number.isMultiple(of: 2) ? "Brot Brot \(number)" : "Butter und Brot"))
+        }
+        let content = try await store.sidebar(matching: text)
+        #expect(content.filters.count > 18)
+        #expect(Set(content.notes.keys) == Set(content.filters))
+        for filter in content.filters {
+            #expect(try await store.search(text, in: filter).map(\.path) == content.notes[filter]?.map(\.path), "\(filter)")
+        }
+        #expect(content.isSearching == (text.isEmpty == false))
+        #expect(content.notes[.all]?.count == (text == "" ? 493 : text == "nichts" ? 0 : NoteIndexStore.searchLimit))
+    }
+
+    /// However many entries there are, and without going on for somebody who left.
+    @Test func theSidebarNeedsFewStatements() async throws {
+        let store = try await self.filled()
+        for number in 0 ..< 300 {
+            try await store.upsert(NoteRecord.testing(path: "n\(number).org", tags: ["t\(number)a"], body: "Brot"))
+        }
+        for text in ["", "brot"] {
+            let runs = try await store.usage().runs
+            #expect(try await store.sidebar(matching: text).filters.count > 300)
+            #expect(try await store.usage().runs <= runs + 5)
+        }
+        let runs = try await store.usage().runs
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await store.sidebar(matching: "brot")
+        }
+        await #expect(throws: CancellationError.self) {
+            _ = try await task.value
+        }
+        #expect(try await store.usage().runs == runs)
+    }
+
+    /// Only what is wrong with the file itself is damage. A statement can fail for a reason of its own.
+    @Test(arguments: [(IndexFailure.busy, false), (IndexFailure.unreadable, false), (IndexFailure.corrupt, true), (SQLiteError(code: 1, message: "syntax"), false)])
+    func damageIsToldOnce(error: SQLiteError, isDamage: Bool) async throws {
+        let failure = IndexFailure()
+        let store = try NoteIndexStore(url: self.url, willUse: failure.check)
+        let calls = IndexFailure()
+        await store.setDamageHandler {
+            try? calls.check()
+        }
+        failure.set(error)
+        for _ in 0 ..< 3 {
+            await #expect(throws: error) {
+                _ = try await store.counts()
+            }
+        }
+        #expect(await store.isDamaged == isDamage)
+        #expect(calls.uses == (isDamage == true ? 1 : 0))
+        failure.set(nil)
+        try await store.rebuild()
+        #expect(await store.isDamaged == false)
+    }
+
+    @Test func aStoreThatCantBeMadeAnewSaysSo() async throws {
+        let store = try await self.filled()
+        try SQLiteConnection(url: self.url).execute("DROP TABLE note_tags")
+        await #expect(throws: SQLiteError.self) {
+            _ = try await store.counts()
+        }
+        #expect(await store.isDamaged == true)
+        let folder = self.url.deletingLastPathComponent().path(percentEncoded: false)
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder)
+        await #expect(throws: (any Error).self) {
+            try await store.rebuild()
+        }
+        await #expect(throws: SQLiteError.unavailable) {
+            _ = try await store.counts()
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder)
+        try await store.rebuild()
+        #expect(try await store.counts() == SidebarCounts())
     }
 
     @Test func closedStoreRejectsCalls() async throws {

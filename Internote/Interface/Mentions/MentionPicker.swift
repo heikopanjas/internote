@@ -238,8 +238,8 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
     // MARK: - The list
 
     /// The rows for what is typed: names starting with it, then names containing it, ignoring case and accents, and at last a
-    /// new name when none is the same.
-    internal static func rows(for typed: String, in names: [String]) -> [Row] {
+    /// new name when none is the same. For anything but marking a note there are only the names the notes have.
+    internal static func rows(for typed: String, in names: [String], use: Use = .marking) -> [Row] {
         let typed = Mention.normalized(typed)
         let options: String.CompareOptions = [.caseInsensitive, .diacriticInsensitive]
         var starting: [String] = []
@@ -253,6 +253,9 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
             }
         }
         let rows = (starting + containing).map(Row.existing)
+        guard use == .marking else {
+            return rows
+        }
         if typed.isEmpty == true, rows.isEmpty == true {
             return [.hint]
         }
@@ -264,8 +267,7 @@ internal final class MentionPicker: NSObject, NSTableViewDataSource, NSTableView
         guard let mention = self.mention, let names = self.names else {
             return
         }
-        let rows = Self.rows(for: mention.name, in: names)
-        self.rows = self.use == .marking ? rows : rows.filter { names.contains($0.name ?? "") }
+        self.rows = Self.rows(for: mention.name, in: names, use: self.use)
         self.panel.tableView.selectRowIndexes(self.rows.first?.name == nil ? IndexSet() : IndexSet(integer: 0), byExtendingSelection: false)
         self.place()
     }

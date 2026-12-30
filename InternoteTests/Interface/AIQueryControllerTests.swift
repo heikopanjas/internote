@@ -793,6 +793,31 @@ struct AIQueryControllerTests {
         #expect(self.model.queries.isEmpty == true)
     }
 
+    /// Some notes may be missing, so Return looks for them again instead of sending the rest.
+    @Test func nothingIsSentWhileNotesCantBeLookedFor() async {
+        let incomplete = AIAttachments(unsearched: [Self.home, Mention(kind: .tag, name: "food")])
+        self.controller.collect = { _ in incomplete }
+        await self.open()
+        defer { self.controller.close() }
+        #expect(self.view.unsearchedLabel.isHidden == false)
+        #expect(self.view.unsearchedLabel.stringValue == "Internote couldn't look for the notes of @Home_Office, #food. Press Return to try again, or remove them.")
+        await self.ask()
+        #expect(self.model.queries.isEmpty == true)
+        self.controller.collect = { _ in AIAttachments() }
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        await self.controller.collectTask?.value
+        #expect(self.model.queries.isEmpty == true)
+        #expect(self.view.unsearchedLabel.isHidden == true)
+        #expect(self.controller.panel.field.stringValue == "Was fehlt?")
+        await self.press(#selector(NSResponder.insertNewline(_:)))
+        await self.controller.answerTask?.value
+        #expect(self.model.queries.count == 1)
+        // The last look, right before sending, counts too.
+        self.controller.collect = { _ in incomplete }
+        await self.ask("Und jetzt?")
+        #expect(self.model.queries.count == 1)
+    }
+
     /// Saves wait until the test lets them end.
     func holdSaves() -> (end: (Bool) -> Void, texts: () -> [String]) {
         let (results, end) = AsyncStream.makeStream(of: Bool.self)

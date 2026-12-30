@@ -108,6 +108,24 @@ struct AppDelegateTests {
         await self.finish(delegate)
     }
 
+    /// The names of a moment ago are better than none, but only those of the same folder.
+    @Test func namesStayWhenTheIndexCantBeRead() async throws {
+        let (delegate, url) = try await self.launchWithNote()
+        try Data("#+FILETAGS: :kauf:\n".utf8).write(to: url)
+        await delegate.library?.scan()
+        await delegate.indexer?.flush()
+        #expect(await delegate.mentionSuggestions().tags == ["kauf"])
+        await delegate.indexer?.store.close()
+        #expect(await delegate.mentionSuggestions().tags == ["kauf"])
+        await self.finish(delegate)
+        delegate.capture.panel.orderOut(nil)
+        let other = self.launch()
+        await other.libraryTask?.value
+        await other.indexer?.store.close()
+        #expect(await other.mentionSuggestions().tags.isEmpty == true)
+        await self.finish(other)
+    }
+
     @Test func appRunsWithoutAnIndexThatCannotBeOpened() async throws {
         let blocker = self.test.recovery.url.appending(path: "blocker")
         try Data().write(to: blocker)
